@@ -2,104 +2,28 @@
 
 Native LVGL 9.6 player for the 480×800 NW-ZX300A and 480×854 NW-WM1A. It runs from the musicOS Buildroot rootfs, owns the framebuffer/EGL presenter and Mali-450 GPU scene compositors, drives ALSA `hw:0,0` (CXD3778GF S-Master HX) plus BlueZ/BlueALSA and UAC2 gadget audio, and plays an on-device SQLite music library without Sony's userland.
 
-The same codebase builds the split ARM stack (`musicosd` daemon + `musicos-shell` LVGL frontend + `musicos-launcher`/`musicos-ctl`), a Linux/macOS **desktop debug harness** (`make host`, shared full-UI shell with an in-process real `RpcServer`, see [Desktop debug build](#desktop-debug-build-linuxmacos)) and a browser **WebAssembly experience build** (`make wasm`, see [WebAssembly experience build](#webassembly-experience-build)). The legacy single-process `musicos-player`, `client/musicos_client.*` and `compat_shim/` were physically deleted in ADR-0100 Phase 4. Chronological implementation notes and historical micro-benchmarks are archived in `../docs/archive/player-feature-changelog.md`.
+The same codebase builds the split ARM stack (`musicosd` daemon + `musicos-shell` LVGL frontend + `musicos-ui-classic` + `musicos-airplayd` + `musicos-launcher` / `musicos-ctl`), a Linux/macOS **desktop debug harness** (`make host`, see [Desktop debug build](#desktop-debug-build-linuxmacos)), and a browser **WebAssembly build** (`make wasm`, see [WebAssembly experience build](#webassembly-experience-build)).
+
+For user guides and UI screenshots, see **https://musicos.ntzyz.io/guide/music-library-playback**.
 
 ## Licensing
 
 Original musicOS-authored player code is **GPL-3.0-or-later** except for the **MIT** [Frontend SDK](sdk/LICENSE), [shared wire layer](shared/wire/LICENSE) and separately licensed third-party material. The [IPC protocol specification](../docs/frontend-protocol.md) and its original embedded examples are also MIT. Independent clients may statically link both SDK archives under MIT, including in proprietary applications. The native and reference frontends remain GPL-covered. A narrow GPLv3 section 7 permission covers linking GPL-covered code with the Sony Walkman graphics implementation, not redistribution of proprietary Sony assets. See [license](LICENSE.md), [exception](LICENSE-EXCEPTION.md), [scope map](../LICENSE.md) and [distribution guidance](../THIRD_PARTY_NOTICES.md).
 
-## Screenshots
-
-Device frames were captured with `--dump` (480×800 raw BGRA frames); `host-*` frames come from the Linux SDL3 debug target with deterministic fixtures. USB DAC, Bluetooth, Receiver, Visualizer, and EQ `--dump` states use deterministic demo/fixture snapshots for byte-exact layout regression (`scripts/dump-regress.py`), while the device target binds live ALSA, UAC2 netlink, BlueZ/BlueALSA GDBus, and CXD3778GF `/proc` tone-RAM backends.
-
-| Compact | Expanded | Mini |
-|---|---|---|
-| <img src="screenshots/compact.png" width="240" alt="Compact player"> | <img src="screenshots/expanded.png" width="240" alt="Expanded player"> | <img src="screenshots/mini.png" width="240" alt="Mini player"> |
-| **Compact** | **Expanded** | **Mini** |
-
-| Now playing | Song info (host preview) | Settings |
-|---|---|---|
-| <img src="screenshots/now-playing.png" width="240" alt="Now playing"> | <img src="screenshots/host-trackinfo.png" width="240" alt="Song info sheet"> | <img src="screenshots/settings.png" width="240" alt="Settings"> |
-| **Now playing** | **Song info** | **Settings** |
-
-| Playlists (m3u) | Library | Files |
-|---|---|---|
-| <img src="screenshots/playlists.png" width="240" alt="Playlists"> | <img src="screenshots/library.png" width="240" alt="Library"> | <img src="screenshots/files.png" width="240" alt="Files"> |
-| **Playlists (m3u)** | **Library** | **Files** |
-
-| USB DAC · streaming | USB DAC · ready | USB DAC · off | USB DAC · switching |
-|---|---|---|---|
-| <img src="screenshots/usbdac-streaming.png" width="220" alt="USB DAC streaming"> | <img src="screenshots/usbdac-ready.png" width="220" alt="USB DAC ready"> | <img src="screenshots/usbdac-off.png" width="220" alt="USB DAC off"> | <img src="screenshots/usbdac-connecting.png" width="220" alt="USB DAC switching"> |
-| **Streaming** | **Ready / idle** | **Not enabled** | **Switching** |
-
-| Exit confirmation | Connection details | Disconnected | Error |
-|---|---|---|---|
-| <img src="screenshots/usbdac-exit.png" width="220" alt="USB DAC exit confirmation"> | <img src="screenshots/usbdac-details.png" width="220" alt="USB DAC connection details"> | <img src="screenshots/usbdac-disconnected.png" width="220" alt="USB DAC disconnected"> | <img src="screenshots/usbdac-error.png" width="220" alt="USB DAC error"> |
-| **Exit confirmation** | **Connection details** | **Disconnected** | **Error** |
-
-| Bluetooth · off | Bluetooth · connected | Bluetooth · pairing | Bluetooth · details |
-|---|---|---|---|
-| <img src="screenshots/bt-off.png" width="220" alt="Bluetooth off with source and sink entries"> | <img src="screenshots/bt-connected.png" width="220" alt="Bluetooth connected"> | <img src="screenshots/bt-pairing.png" width="220" alt="Bluetooth pairing"> | <img src="screenshots/bt-details.png" width="220" alt="Bluetooth connection details"> |
-| **关闭 / 发射与接收** | **已连接** | **配对中** | **连接详情** |
-
-| Receiver · waiting | Receiver · streaming | Receiver · details | Receiver · exit confirmation |
-|---|---|---|---|
-| <img src="screenshots/host-btsink-waiting.png" width="220" alt="Bluetooth receiver waiting"> | <img src="screenshots/host-btsink-streaming.png" width="220" alt="Bluetooth receiver streaming"> | <img src="screenshots/host-btsink-details.png" width="220" alt="Bluetooth receiver details"> | <img src="screenshots/host-btsink-exit.png" width="220" alt="Bluetooth receiver exit confirmation"> |
-| **等待连接** | **接收中** | **连接详情** | **退出确认（仅连接后）** |
-
-| Receiver · connecting | Receiver · disconnected | Receiver · error | Receiver · not enabled |
-|---|---|---|---|
-| <img src="screenshots/host-btsink-connecting.png" width="220" alt="Bluetooth receiver connecting"> | <img src="screenshots/host-btsink-disconnected.png" width="220" alt="Bluetooth receiver disconnected"> | <img src="screenshots/host-btsink-error.png" width="220" alt="Bluetooth receiver error"> | <img src="screenshots/host-btsink-idle.png" width="220" alt="Bluetooth receiver not enabled"> |
-| **建立连接** | **已断开** | **不可用** | **未启用** |
-
-| Display settings | Power settings | Dim timeout | Shutdown dialog |
-|---|---|---|---|
-| <img src="screenshots/settings-display.png" width="220" alt="Display settings"> | <img src="screenshots/settings-power.png" width="220" alt="Power settings"> | <img src="screenshots/settings-dim.png" width="220" alt="Dim timeout options"> | <img src="screenshots/power-dialog.png" width="220" alt="Shutdown dialog"> |
-| **显示** | **电源管理** | **变暗时间** | **关机对话框** |
-
-| USB mass storage | USB DAC · settings |
-|---|---|
-| <img src="screenshots/settings-ums.png" width="220" alt="USB mass storage full-screen notice"> | <img src="screenshots/usbdac-settings.png" width="220" alt="USB DAC settings popup"> |
-| **USB 大容量存储（SD 与内部存储均可写）** | **USB DAC 缓冲与延迟设置** |
-
-| Visualizer chooser | Scope + VU | FFT spectrum | Tape (landscape) |
-|---|---|---|---|
-| <img src="screenshots/visualizer-chooser.png" width="220" alt="Visualizer mode chooser"> | <img src="screenshots/visualizer-scope.png" width="220" alt="Dual scope and VU panels"> | <img src="screenshots/visualizer-fft.png" width="220" alt="FFT spectrum"> | <img src="screenshots/visualizer-tape.png" width="360" alt="Landscape cassette deck"> |
-| **模式选择** | **示波器 + VU** | **FFT 频谱** | **磁带（逆时针横屏）** |
-
-| EQ · 通用 | EQ · 专业 | EQ · 专业详情 |
-|---|---|---|
-| <img src="screenshots/eq-simple.png" width="240" alt="EQ simple view"> | <img src="screenshots/eq-pro.png" width="240" alt="EQ professional view"> | <img src="screenshots/eq-pro-detail.png" width="240" alt="EQ professional band detail"> |
-| **通用（3 个宏旋钮）** | **专业（5 段 + Preamp，可滚动）** | **槽位参数弹窗** |
-
-| EQ · Preamp 弹窗 | EQ · 数字键盘 | EQ · Preamp 数字键盘 |
-|---|---|---|
-| <img src="screenshots/eq-pro-preamp.png" width="220" alt="EQ Preamp dialog"> | <img src="screenshots/eq-pro-numpad.png" width="220" alt="EQ numeric keypad"> | <img src="screenshots/eq-pro-preamp-numpad.png" width="220" alt="EQ Preamp numeric keypad"> |
-| **Preamp（自动/手动）** | **精确输入频率/Q/增益** | **Preamp 手动值** |
-
-| EQ · 耳机配置 | EQ · 保存名称 | EQ · 删除确认 |
-|---|---|---|
-| <img src="screenshots/eq-profiles.png" width="220" alt="EQ per-headphone profile sheet"> | <img src="screenshots/eq-profile-name.png" width="220" alt="EQ profile name keyboard"> | <img src="screenshots/eq-profile-delete.png" width="220" alt="EQ profile delete confirmation"> |
-| **按耳机配置** | **字母数字符号键盘** | **删除确认** |
-
-| Light home | Light quick menu | Light library |
-|---|---|---|
-| <img src="screenshots/light-home.png" width="220" alt="Light home"> | <img src="screenshots/light-menu.png" width="220" alt="Light quick menu"> | <img src="screenshots/light-library.png" width="220" alt="Light library with soft grey leading tiles"> |
-
 ## Current features
 
 - **Home & Navigation**:
-  - Three pull-gesture breakpoints (`compact` / `expanded` / `mini` at `0 / -1 / +1`), 10-tile pull-up main menu (`音乐库`, `播放列表`, `文件`, `正在播放`, `均衡器`, `可视化`, `蓝牙`, `蓝牙接收器`, `USB 声卡`, `电源` / `设置`), single-layer snapshot slide transitions (ADR-0041), and global status bar.
-  - GPU scene compositing (`gpu_home`, `gpu_browser`, `gpu_panel`, `gpu_fft`) configurable live via `设置 → 显示 → 硬件加速` (`/opt3/musicOS/data/display.conf`, ADR-0073), dark/light theme (`/opt3/musicOS/data/theme.conf`, ADR-0080), and FreeType fallback font chain with optional stock Sony font priority (`/opt3/musicOS/data/font.conf`, ADR-0089).
+  - Three pull-gesture breakpoints (`compact` / `expanded` / `mini` at `0 / -1 / +1`), pull-up main menu (`Library`, `Playlists`, `Files`, `Now Playing`, `Equalizer`, `Visualizer`, `Bluetooth`, `Bluetooth Receiver`, `USB DAC`, `Settings`), single-layer snapshot slide transitions, and global status bar.
+  - GPU scene compositing (`gpu_home`, `gpu_browser`, `gpu_panel`, `gpu_fft`) configurable live via `Settings → Display → Hardware Acceleration` (`/opt3/musicOS/data/display.conf`), dark/light theme (`/opt3/musicOS/data/theme.conf`), and FreeType fallback font chain with optional stock Sony font priority (`/opt3/musicOS/data/font.conf`).
 - **Library, Browsers & Session**:
-  - SQLite v3 index (`/opt3/musicOS/data/library.db`) + background scanner across `/contents/Music` and `/contents_ext/MUSIC`, TagLib multi-value `ARTISTS` + libunistring NFKC/casefold identities (ADR-0019), `.musicos_rc` directory ignore + folder action/stats sheet (ADR-0077, ADR-0078), `.m3u` index/rename/delete/append, Lanczos-3 JPEG/PNG cover thumbnails (`MTC2` disk cache, ADR-0040, ADR-0075), leaf-page `随机播放`, long-press song-info sheet with artist/album origin jump (ADR-0043), and two-phase session + queue/shuffle seed restore (`session.{conf,state,queue}`, ADR-0081).
+  - SQLite v3 index (`/opt3/musicOS/data/library.db`) + background scanner across `/contents/Music` and `/contents_ext/MUSIC`, TagLib multi-value `ARTISTS` + libunistring NFKC/casefold identities, `.musicos_rc` directory ignore + folder action/stats sheet, `.m3u` index/rename/delete/append, Lanczos-3 JPEG/PNG cover thumbnails (`MTC2` disk cache), leaf-page shuffle, long-press song-info sheet with artist/album origin jump, and two-phase session + queue/shuffle seed restore (`session.{conf,state,queue}`).
 - **Audio, Volume, Loudness, EQ & Mix**:
-  - Native ALSA `hw:0,0` output (44.1–192 kHz, S16/S24/S32 bit-depth ladder, audible-position pause/seek, same-spec gapless), dual-jack SE/BTL route priority (`jack status se`/`btl`) with unplug auto-pause and high-gain volume halving (ADR-0065, ADR-0084).
-  - Unified 0..120 raw DAC volume scale (`/opt3/musicOS/data/volume.conf`, ADR-0083), 121-point step calibration (`volume_cal_*.conf`, ADR-0082), BS.1770-4 lazy LUFS loudness normalization with per-route targets (`loudness.db` + `audio.conf`, ADR-0085, ADR-0087), and per-route trim ownership (ADR-0090).
-  - **Local + External Mix Mode** (ADR-0091): `audio/mix.c` owns a shared 96 kHz / S32_LE `hw:0,0` session summing resampled local playback with USB DAC or BT Sink audio, controlled from the full-screen 3-fader volume/mix popup (`page/volume.c`).
-  - **5-Band Hardware PEQ** (`eq/`, ADR-0026, ADR-0066): simple/pro views, RBJ→Q37 40-bit tone table builder, `/proc/icx_audio_cxd3778gf_data/tct_sg` + `/proc/cxd3778gf_tone_apply` worker with stock backup, numeric/text pads, and per-headphone profiles.
+  - Native ALSA `hw:0,0` output (44.1–192 kHz, S16/S24/S32 bit-depth ladder, audible-position pause/seek, same-spec gapless), dual-jack SE/BTL route priority (`jack status se`/`btl`) with unplug auto-pause and high-gain volume halving.
+  - Unified 0..120 raw DAC volume scale (`/opt3/musicOS/data/volume.conf`), 121-point step calibration (`volume_cal_*.conf`), BS.1770-4 lazy LUFS loudness normalization with per-route targets (`loudness.db` + `audio.conf`), and per-route trim ownership.
+  - **Local + External Mix Mode**: `audio/mix.c` owns a shared 96 kHz / S32_LE `hw:0,0` session summing resampled local playback with USB DAC or BT Sink audio, controlled from the full-screen 3-fader volume/mix popup (`page/volume.c`).
+  - **5-Band Hardware PEQ** (`eq/`): simple/pro views, RBJ→Q37 40-bit tone table builder, `/proc/icx_audio_cxd3778gf_data/tct_sg` + `/proc/cxd3778gf_tone_apply` worker with stock backup, numeric/text pads, and per-headphone profiles.
 - **External Audio, USB & Power**:
-  - **USB DAC** (`usbdac/`): UAC2 `NETLINK_UAC2` S32 capture → `hw:0,0`, mix session, or A2DP source bridge (ADR-0020, ADR-0032), 10–160 ms buffer presets (default 80 ms), scope/meters, and crash recovery guard; **USB Mass Storage** (`设置 → USB 模式 → 存储`) exports SD rw + p29 internal ro.
+  - **USB DAC** (`usbdac/`): UAC2 `NETLINK_UAC2` S32 capture → `hw:0,0`, mix session, or A2DP source bridge, 10–160 ms buffer presets (default 80 ms), scope/meters, and crash recovery guard; **USB Mass Storage** (`Settings → USB Mode → USB Mass Storage`) exports writable SD + writable `p29` internal storage (falling back to read-only if busy).
   - **Bluetooth Source & Sink** (`bt/`, `btsink/`): BlueZ 5.79 + BlueALSA 4.3.1 (SBC/AAC/LDAC), fixed negotiated-rate source resampling (ADR-0076), per-device `BT_Addr` via `0xFC1A` (ADR-0064), A2DP sink jitter buffer + ±0.5% drift resampler (ADR-0037), AVRCP metadata & unified volume (ADR-0038, ADR-0086), and disconnect-on-exit (ADR-0068).
   - **Power & Diagnostics** (`power*.c`, `settings/`): `ACTIVE → DIM → SCREEN_OFF` with `MTKFB_POWEROFF` (ADR-0050), 3-mode CPU lock (`perf_mode`, ADR-0074), screen-off playback CPU ladder, 12 h idle shutdown, low-battery shutdown (ADR-0028), read-only NVP device details, log tail viewer, and 77.5 Hz evdev touch test.
 
@@ -235,11 +159,7 @@ are 2 s long, so the test accepts a naturally advanced track as "still playing".
 | Display | EGL fbdev (`../bootui/present.c`) + GLES2 scenes | `platform/host/present_sdl3.c`: native SDL3 **GLES2 context** (llvmpipe/Mesa on a headless box) with the real `frontends/lvgl/ui/gpu_*.c` scenes; `MUSICOS_HOST_GL=0` falls back to the SDL_Renderer texture path |
 | Input | `platform/device/indev.c` (evdev touch + `mtk-kpd` / `icx_key`) | `platform/host/indev_sdl3.c` (mouse + keyboard: Space=play, ←/→=prev/next, ↑/↓=vol, P=power, Esc=quit) |
 | Audio | `daemon/audio/out_alsa.c` + CXD3778GF mixer/`ovt.bin` | `daemon/audio/out_sdl.c` (SDL3 audio stream + software volume) |
-| Paths | `/contents`, `/contents_ext`, `/opt3/musicOS/data`（p27 状态卷） | `shared/pathcfg.c` + `$MUSICOS_*` environment overrides |
-
-| Linux desktop window | USB DAC unavailable |
-|---|---|
-| <img src="screenshots/host-desktop.png" width="240" alt="Desktop host window"> | <img src="screenshots/host-usbdac-unavailable.png" width="240" alt="USB DAC unavailable on desktop"> |
+| Paths | `/contents`, `/contents_ext`, `/opt3/musicOS/data` (`p27` state volume) | `shared/pathcfg.c` + `$MUSICOS_*` environment overrides |
 
 ```sh
 # Prerequisites: pkg-config sdl3 freetype2 libavformat libavcodec libswresample libavutil sqlite3 libjpeg taglib + libunistring
@@ -363,7 +283,7 @@ daemon's queue/session state cannot leak from one frame into the next.
 
 ## Theme / palette
 
-All semantic color tokens live in [`frontends/lvgl/ui/ui_theme.h`](frontends/lvgl/ui/ui_theme.h) / [`frontends/lvgl/ui/ui_theme.c`](frontends/lvgl/ui/ui_theme.c) (`C_*` for LVGL, `C_*_RGB` for canvas/GL, `ui_theme_clear_gl()`). Dark (`0`) is warm cream on black; Light (`1`) is ink on warm paper (`#f7f4ee`) with soft grey media placeholders (`C_ART_BG`). Toggling `设置 → 显示 → 外观 → 浅色主题` writes `/opt3/musicOS/data/theme.conf`, saves the session, and `exec`s a clean restart.
+All semantic color tokens live in [`frontends/lvgl/ui/ui_theme.h`](frontends/lvgl/ui/ui_theme.h) / [`frontends/lvgl/ui/ui_theme.c`](frontends/lvgl/ui/ui_theme.c) (`C_*` for LVGL, `C_*_RGB` for canvas/GL, `ui_theme_clear_gl()`). Dark (`0`) is warm cream on black; Light (`1`) is ink on warm paper (`#f7f4ee`) with soft grey media placeholders (`C_ART_BG`). Toggling `Settings → Display → Appearance → Light Theme` writes `/opt3/musicOS/data/theme.conf`, saves the session, and restarts cleanly.
 
 ## Display path / BGRA
 
@@ -377,7 +297,7 @@ All semantic color tokens live in [`frontends/lvgl/ui/ui_theme.h`](frontends/lvg
 
 - **Device soak & pending verifications** (tracked in `../docs/TODO.md`): ADR-0091 dual-source mix mode on-device soak (`MIX-01`), Mali `eglTerminate` intermittent hang keeping `auto_suspend=0` by default (`PWR-30`), 2-hour Bluetooth/playback soak (`HW-04h`), DSD native/DoP (`HW-02`/`HW-04d`), and Chinese pinyin collation (`UI-04`).
 - **Maintainability & parity items** (ADR-0092, `MNT-01..05`): cold-boot auto-apply of saved `eq/current.conf` and 44.1k/48k EQ family auto-switching (`MNT-02`), mix-mode phone AVRCP fader isolation (`MNT-02`), unified FFmpeg audio suffix table between `library` and `browser` (`MNT-02`), `gpu_home` idle dirty-sleep (`MNT-03`), host SDL3 GLES2 scene parity (`MNT-05`), and `AudioPolicy` / `libsvc.a` boundary enforcement (`MNT-05`).
-- **Advanced Settings placeholders**: `设置 → 高级设置` provides live read-only log viewing, volume step calibration, 3-mode performance settings, and 77.5 Hz touch testing; ext4 SD formatting, MTP, and USB network HTTP/MCP (`ADR-0072`) entries remain unimplemented (`ADV-01/02`).
+- **Advanced Settings**: `Settings → About → Advanced` provides live read-only log viewing, volume step calibration, 3-mode performance settings, and 77.5 Hz touch testing.
 
 ## Files
 

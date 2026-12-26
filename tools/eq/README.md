@@ -45,8 +45,7 @@ failed, or `--apply` was requested but `/proc/cxd3778gf_tone_apply` is missing.
 
 1. `insmod /usr/lib/musicos/cxd3778gf_tone_apply.ko`
 2. `/usr/bin/musicos-eq-stock --stock /system/usr/share/audio_dac/tc_1290.tbl`
-3. `EqBackend` later sees a non-zero stock table and the player footer shows
-   `硬件 EQ 就绪`.
+3. `EqBackend` later sees a non-zero stock table and marks hardware EQ as ready.
 
 If the module or stock file is absent, the script logs the failure and boot
 continues; EQ is simply unavailable.
