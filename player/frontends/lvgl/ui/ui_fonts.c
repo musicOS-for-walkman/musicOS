@@ -9,7 +9,7 @@
  * wasm builds use; the device panel is 480x800 at 1x, so compiling them in
  * added ~194 KB of font data that no device code path could reach
  * (2026-11-24 review MNT-03 ⑦). */
-#ifdef MUSICOS_HOST
+#if defined(MUSICOS_HOST) && !defined(MUSICOS_WASM)
 LV_FONT_DECLARE(symbols_56)
 LV_FONT_DECLARE(symbols_64)
 LV_FONT_DECLARE(symbols_80)
@@ -154,7 +154,7 @@ int ui_fonts_init(UiFonts *fonts, const char *font_chain) {
      * not scale like the FreeType text faces: pick the next size up instead.
      * LVGL ships up to 48 px, so icons above 24 px cannot reach a true 2x and
      * cap at 48 (see WEB-11 in docs/TODO.md). */
-#ifdef MUSICOS_HOST
+#if defined(MUSICOS_HOST) && !defined(MUSICOS_WASM)
     if (ui_scale() >= 2) {
         fonts->icon_xs = &lv_font_montserrat_28;
         fonts->icon_sm = &lv_font_montserrat_32;

@@ -579,27 +579,19 @@
     }, 2500);
   })();
 
-  // Fit the 540x848 Walkman sketch cleanly into the viewport and size the
-  // backing store for sharp HiDPI rendering.
+  // Fit the 540x848 Walkman sketch cleanly into the viewport (1x 480x800).
   (function () {
-    var FIT_W = 540, FIT_H = 848, SCREEN_W = 408;
-    function updateFit(initScale) {
+    var FIT_W = 540, FIT_H = 848;
+    function updateFit() {
       var padW = window.innerWidth > 980 ? 430 : 28;
       var padH = 36;
       var fit = Math.min((window.innerWidth - padW) / FIT_W,
                          (window.innerHeight - padH) / FIT_H, 1.08);
       fit = Math.max(0.35, fit);
       document.documentElement.style.setProperty('--fit', fit.toFixed(4));
-      if (initScale) {
-        var dpr = window.devicePixelRatio || 1;
-        var screenDev = SCREEN_W * fit * dpr;
-        var scale = Math.max(1, Math.min(3, Math.ceil(screenDev / 480)));
-        window.__musicosScale = scale;
-        console.log('[shell] fit=' + fit.toFixed(3) + ' dpr=' + dpr + ' uiScale=' + scale);
-      }
     }
-    updateFit(true);
-    window.addEventListener('resize', function () { updateFit(false); });
+    updateFit();
+    window.addEventListener('resize', updateFit);
   })();
 
   // Boot progress card
@@ -736,7 +728,7 @@
     canvas: document.getElementById('canvas'),
     preRun: [function () {
       try {
-        Module.ENV.MUSICOS_SCALE = String(window.__musicosScale || 1);
+        Module.ENV.MUSICOS_SCALE = '1';
         Module.FS.mkdirTree('/opt3/musicOS/data');
         Module.FS.mkdirTree('/run/musicos');
         Module.FS.mkdirTree('/contents_ext/MUSIC');

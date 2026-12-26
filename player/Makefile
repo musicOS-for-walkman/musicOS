@@ -622,8 +622,11 @@ WASM_CORE_EXCLUDE := daemon/rpc/rpc_unix.c
 WASM_CORE_SRCS := $(filter-out $(WASM_CORE_EXCLUDE),$(HOST_CORE_SRCS))
 WASM_CORE_CFLAGS := $(filter-out -I$(LVGL_DIR) -I$(LVGL_DIR)/include -I$(LVGL_DIR)/src -DLV_CONF_INCLUDE_SIMPLE,$(WASM_FLAGS))
 # The wasm frontend is the same full-UI shell as desktop, with wasm presenter
-# and input drivers; the daemon runs in-process behind RpcInproc.
-WASM_SHELL_UI_SRCS := $(filter-out $(HOST_GPU_SRCS) $(WIRESRCS) $(HOST_CORE_SRCS),$(SHELL_UI_SRCS))
+# and input drivers (always 1x / 480x800, so drop 2x-only symbol font faces).
+WASM_2X_FONT_SRCS := frontends/lvgl/ui/fonts/symbols_56.c \
+                     frontends/lvgl/ui/fonts/symbols_64.c \
+                     frontends/lvgl/ui/fonts/symbols_80.c
+WASM_SHELL_UI_SRCS := $(filter-out $(HOST_GPU_SRCS) $(WIRESRCS) $(HOST_CORE_SRCS) $(WASM_2X_FONT_SRCS),$(SHELL_UI_SRCS))
 WASM_APP_SRCS  := $(WASM_SHELL_UI_SRCS) platform/inproc/shell_inproc.c \
                   platform/sim/bt_sim.c platform/sim/wifi_sim.c platform/sim/airplay_sim.c platform/sim/btsink_sim.c platform/sim/usbdac_sim.c \
                   platform/sim/power_sim.c platform/sim/sim.c \

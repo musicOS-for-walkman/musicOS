@@ -131,16 +131,6 @@ static void save_screenshot(void) {
 int present_init(int w, int h) {
     if (g_win) return 0;
 
-    /* The caller passes design units; the framebuffer is design*scale. */
-    {
-        int factor = 1;
-        const char *e = getenv("MUSICOS_SCALE");
-        if (e && e[0]) factor = atoi(e);
-        if (factor < 1) factor = 1;
-        if (factor > 2) factor = 2;
-        if (w > 0) w *= factor;
-        if (h > 0) h *= factor;
-    }
     if (w > 0) g_w = w;
     if (h > 0) g_h = h;
 
@@ -149,21 +139,10 @@ int present_init(int w, int h) {
         return -1;
     }
 
-    /* Window multiplier, independent of the UI render factor: on wasm the
-     * canvas should be exactly the UI framebuffer (960x1600 at 2x) and the
-     * browser downsamples it into the photo's screen area. */
-    int scale = 1;
-    const char *s = getenv("MUSICOS_WINDOW_SCALE");
-    if (s && s[0]) {
-        scale = atoi(s);
-        if (scale < 1) scale = 1;
-        if (scale > 4) scale = 4;
-    }
-
     g_win = SDL_CreateWindow("musicOS",
                              SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                             g_w * scale, g_h * scale,
-                             SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+                             g_w, g_h,
+                             SDL_WINDOW_RESIZABLE);
     if (!g_win) {
         mp__log("present", "SDL_CreateWindow: %s\n", SDL_GetError());
         return -1;
