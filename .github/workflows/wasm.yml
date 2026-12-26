@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-wasm:
@@ -41,14 +41,13 @@ jobs:
           emcc --version | head -n1
           echo "hash=$ver" >> "$GITHUB_OUTPUT"
 
-      - name: Cache WASM third-party libs and assets
+      - name: Cache WASM third-party libs and font
         uses: actions/cache@v4
         with:
           path: |
             .tools/wasm-deps
             .tmp/emcache
             .tools/SourceHanSansCN-Light.otf
-            .tools/zx300-front.jpg
           key: wasm-deps-${{ steps.emver.outputs.hash }}-${{ hashFiles('scripts/wasm-deps.sh', 'scripts/patches/**') }}
           restore-keys: |
             wasm-deps-${{ steps.emver.outputs.hash }}-
@@ -72,17 +71,6 @@ jobs:
           fi
           ./scripts/wasm-font.sh .tools/SourceHanSansCN-Light.otf
 
-      - name: Prepare NW-ZX300A bezel frame
-        run: |
-          if ! ./scripts/wasm-frame.sh; then
-            echo "::warning::Remote bezel image unavailable; generating fallback frame"
-            mkdir -p player/platform/wasm/assets
-            ffmpeg -v error -nostdin -y \
-              -f lavfi -i "color=c=#1c1d22:s=442x917:d=1,drawbox=x=12:y=12:w=418:h=893:color=#2e3038:t=4,drawbox=x=61:y=93:w=317:h=526:color=#050507:t=fill" \
-              -frames:v 1 -q:v 2 player/platform/wasm/assets/frame-zx300.jpg
-            cp player/platform/wasm/assets/frame-zx300.jpg player/platform/wasm/assets/frame-original.jpg
-          fi
-
       - name: Generate CC0 synthetic demo media
         run: ./scripts/wasm-demo-synth.sh
 
@@ -93,7 +81,7 @@ jobs:
       - name: Verify and stage public bundle
         run: |
           mkdir -p dist-public
-          for f in index.html index.js index.wasm index.data wasm-audio-worklet.js frame-zx300.jpg; do
+          for f in index.html index.js index.wasm index.data wasm-audio-worklet.js; do
             test -s "player/dist/$f" || { echo "missing or empty: player/dist/$f" >&2; exit 1; }
             cp "player/dist/$f" "dist-public/$f"
           done
@@ -101,7 +89,8 @@ jobs:
             echo "index.html still contains unexpanded Emscripten placeholder" >&2
             exit 1
           fi
-          ls -lh dist-public/
+          tar -czf musicos-wasm-demo.tar.gz -C dist-public .
+          ls -lh dist-public/ musicos-wasm-demo.tar.gz
 
       - name: Upload WASM demo artifact
         uses: actions/upload-artifact@v4
@@ -110,3 +99,33 @@ jobs:
           path: dist-public/
           retention-days: 30
           if-no-files-found: error
+
+      - name: Publish rolling wasm-demo-latest release
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="wasm-demo-latest"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          NOTES="Rolling WebAssembly live demo bundle built from commit \`${SHORT_SHA}\`."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" musicos-wasm-demo.tar.gz --clobber
+            gh release edit "$TAG" --target "$GITHUB_SHA" --notes "$NOTES"
+          else
+            gh release create "$TAG" musicos-wasm-demo.tar.gz \
+              --prerelease \
+              --title "WASM Live Demo (Latest)" \
+              --target "$GITHUB_SHA" \
+              --notes "$NOTES"
+          fi
+
+      - name: Trigger docs Cloudflare Pages rebuild (optional)
+        if: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+        env:
+          HOOK_URL: ${{ secrets.CLOUDFLARE_DOCS_DEPLOY_HOOK }}
+        run: |
+          if [ -n "$HOOK_URL" ]; then
+            curl -fsS -X POST "$HOOK_URL"
+          else
+            echo "CLOUDFLARE_DOCS_DEPLOY_HOOK not configured; skipping docs rebuild trigger."
+          fi

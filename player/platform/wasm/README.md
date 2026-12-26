@@ -14,12 +14,11 @@ cd musicOS
 # 1. Cross-compile audio-only FFmpeg and TagLib for WASM (output: .tools/wasm-deps)
 JOBS=$(nproc) ./scripts/wasm-deps.sh
 
-# 2. Prepare demo media (3 tracks with cover art; not committed)
-LIMIT=3 OFFSET=2 ./scripts/wasm-demo-media.sh "/path/to/Album Dir"
+# 2. Prepare demo media (CC0 synthetic tracks, or pass your own album via wasm-demo-media.sh)
+./scripts/wasm-demo-synth.sh
 
-# 3. Generate subset UI font and device bezel frame
+# 3. Generate subset UI font
 ./scripts/wasm-font.sh
-./scripts/wasm-frame.sh
 
 # 4. Build and serve locally (with COOP/COEP headers)
 PATH=/usr/lib/emscripten:$PATH EM_CACHE=$PWD/.tmp/emcache \
@@ -28,11 +27,11 @@ PATH=/usr/lib/emscripten:$PATH EM_CACHE=$PWD/.tmp/emcache \
 # Open http://127.0.0.1:8111/
 ```
 
-Outputs live in `player/dist/`: `index.html`, `index.js`, `index.wasm`, `index.data`, `wasm-audio-worklet.js`, and `frame-zx300.jpg`.
+Outputs live in `player/dist/`: `index.html`, `index.js`, `index.wasm`, `index.data`, and `wasm-audio-worklet.js`.
 
 ## Features & Controls
 
-- **Device bezel & hardware buttons**: overlays the 480×800 canvas onto a `442×917` NW-ZX300A frame (`SX=63 SY=95 SW=313 SH=522`, kept in sync between `shell.html` and `scripts/wasm-frame.sh`), with transparent side-key hit zones mapped to evdev codes (`Power: 116`, `Vol+/-: 115/114`, `Prev/Play/Next: 165/164/163`). Helper tools `frame-fit.html` and `button-layout.html` assist with recalibrating coordinates.
+- **SVG wireframe bezel & hardware buttons**: inline cropped `500×768` wireframe chassis surrounding an enlarged `420×700` (`480:800`) screen with tactile right-edge side keys mapped to evdev codes (`Power: 116`, `Vol+/-: 115/114`, `Prev/Play/Next: 165/164/163`). Supports English (default) and Chinese (`?lang=zh` or top-right toggle).
 - **HiDPI (1× / 2×)**: renders at 2× (`960×1600`, scaled via `MUSICOS_SCALE`) on `devicePixelRatio >= 2` displays for crisp text inside the bezel.
 - **In-screen boot card**: wraps `fetch()` before Emscripten startup to display real download progress for `index.wasm` (~5.4 MB) and `index.data` (~12 MB), falling back to an indeterminate bar when `Content-Length` is absent.
 - **Virtual device panel**: collapsed by default in the bottom-left corner (persisted in `localStorage["musicos.sim.panel"]`). Simulates battery discharge/charge, power-off, USB DAC host connection/streaming, and Bluetooth sink streaming via shared `platform/sim/` backends.

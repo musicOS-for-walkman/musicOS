@@ -23,6 +23,10 @@
   var state = { busy: false, files: 0, bytes: 0, mounted: false };
   var stats = { reads: 0, readBytes: 0, readMs: 0, opens: 0, lookups: 0, readdirs: 0, getattrs: 0 };
 
+  function isZh() {
+    return typeof window !== 'undefined' && window.__musicosLang === 'zh';
+  }
+
   function report(text) {
     if (Module.musicosSDStatus) Module.musicosSDStatus(text, state);
   }
@@ -240,7 +244,9 @@
     try {
       if (Module.ccall) Module.ccall('web_sd_rescan', 'number', [], []);
     } catch (e) { console.error('[sdcard] rescan failed: ' + (e && e.message) + '\n' + (e && e.stack)); }
-    report('SD 卡已挂载 · ' + state.files + ' 个文件 · ' + human(state.bytes));
+    report(isZh()
+      ? ('SD 卡已挂载 · ' + state.files + ' 个文件 · ' + human(state.bytes))
+      : ('Mounted · ' + state.files + ' files · ' + human(state.bytes)));
     console.log('[sdcard] mounted ' + SD_ROOT + ': ' + state.files + ' files, ' +
                 human(state.bytes) + ' (lazy, on-demand reads)');
   }
@@ -333,32 +339,41 @@
     try {
       var perm = pendingHandle.requestPermission
         ? await pendingHandle.requestPermission({ mode: 'read' }) : 'granted';
-      if (perm !== 'granted') { report('没有目录读取权限'); return false; }
+      if (perm !== 'granted') {
+        report(isZh() ? '没有目录读取权限' : 'Read permission denied');
+        return false;
+      }
       await Module.musicosMountHandle(pendingHandle);
       pendingHandle = null;
       return true;
-    } catch (e) { report('恢复失败：' + e.message); return false; }
+    } catch (e) {
+      report((isZh() ? '恢复失败：' : 'Restore failed: ') + e.message);
+      return false;
+    }
   };
 
   Module.musicosMountFolder = function (files) {
     if (state.busy || !Module.FS) return;
     state.busy = true;
     try { mountTree(fromFileList(files)); }
-    catch (e) { console.error('[sdcard] mount failed', e); report('挂载失败：' + e.message); }
+    catch (e) {
+      console.error('[sdcard] mount failed', e);
+      report((isZh() ? '挂载失败：' : 'Mount failed: ') + e.message);
+    }
     state.busy = false;
   };
 
   Module.musicosMountHandle = async function (dir) {
     if (state.busy || !Module.FS) return;
     state.busy = true;
-    report('正在读取目录…');
+    report(isZh() ? '正在读取目录…' : 'Reading folder…');
     try {
       var entries = await fromHandle(dir);
-      if (!entries.length) report('目录里没有文件');
+      if (!entries.length) report(isZh() ? '目录里没有文件' : 'No files in folder');
       else { mountTree(entries); remember(dir); }
     } catch (e) {
       console.error('[sdcard] mount failed', e);
-      report('挂载失败：' + e.message);
+      report((isZh() ? '挂载失败：' : 'Mount failed: ') + e.message);
     }
     state.busy = false;
   };

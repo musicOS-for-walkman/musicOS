@@ -684,13 +684,11 @@ $(WASM_BUILD)/present_selftest.o: frontends/lvgl/app/present_selftest.c $(LVGL_S
 	TMPDIR=$(WASM_TMP) $(WASM_EMCC) $(WASM_FLAGS) -c $< -o $@
 
 $(WASM_DIST)/index.html: $(WASM_APP_OBJS) $(WASM_LIBPLATFORM) $(WASM_BUILD)/liblvgl.a $(WASM_LIBS) platform/wasm/shell.html platform/wasm/audio.js platform/wasm/wasm-audio-worklet.js \
-                  $(wildcard platform/wasm/demo-media) platform/wasm/assets/frame-zx300.jpg \
+                  $(wildcard platform/wasm/demo-media) \
                   platform/wasm/assets/font.otf Makefile
 	@mkdir -p $(WASM_DIST) $(WASM_TMP)
 	@test -f platform/wasm/assets/font.otf || { \
 	  echo "missing platform/wasm/assets/font.otf - run scripts/wasm-font.sh" >&2; exit 1; }
-	@test -f platform/wasm/assets/frame-zx300.jpg || { \
-	  echo "missing platform/wasm/assets/frame-zx300.jpg - run scripts/wasm-frame.sh" >&2; exit 1; }
 	TMPDIR=$(WASM_TMP) $(WASM_CXX) $(WASM_FLAGS) -o $@ $(WASM_APP_OBJS) \
 	  $(WASM_LIBPLATFORM) $(WASM_BUILD)/liblvgl.a $(WASM_LIBS) \
 	  -sALLOW_MEMORY_GROWTH=0 -sINITIAL_MEMORY=256MB \
@@ -702,9 +700,7 @@ $(WASM_DIST)/index.html: $(WASM_APP_OBJS) $(WASM_LIBPLATFORM) $(WASM_BUILD)/libl
 	  --shell-file platform/wasm/shell.html --pre-js platform/wasm/audio.js --pre-js platform/wasm/sdcard.js \
 	  --preload-file platform/wasm/assets/font.otf@/data/font.otf \
 	  --preload-file platform/wasm/demo-media/Music@/contents/Music
-	cp platform/wasm/wasm-audio-worklet.js platform/wasm/assets/frame-zx300.jpg $(WASM_DIST)/
-	cp platform/wasm/frame-fit.html platform/wasm/button-layout.html $(WASM_DIST)/
-	if [ -f screenshots/compact.png ]; then cp screenshots/compact.png $(WASM_DIST)/fit-preview.png; fi
+	cp platform/wasm/wasm-audio-worklet.js $(WASM_DIST)/
 	@ls -lh $(WASM_DIST)
 
 wasm-clean:
