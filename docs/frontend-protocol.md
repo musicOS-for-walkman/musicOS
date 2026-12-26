@@ -7,6 +7,9 @@ This specification and its original musicOS protocol examples are licensed under
 - **Source of truth**: This document is the authoritative wire specification for `musicosd` control-plane IPC.
 - **Verification**: `python3 scripts/arch-check.py` (**A15**) verifies every method listed in §5 against the C dispatch tables under `player/daemon/rpc/rpc_*.c`. Any drift fails `make -C player lint`.
 
+> [!WARNING]
+> **Work in progress**: This protocol is under active development. Methods, payload fields, and event schemas may change frequently without backwards compatibility.
+
 ---
 
 ## 1. Transport & Framing
