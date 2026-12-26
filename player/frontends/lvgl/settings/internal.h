@@ -310,7 +310,7 @@ typedef struct {              /* PAGE_BLUETOOTH and its sub-pages */
         lv_obj_t *row;
         lv_obj_t *name;
         lv_obj_t *state;
-    } dev[3];
+    } dev[SETTINGS_BT_MAX];
     int dev_count;
     lv_obj_t *scan_btn;
     lv_obj_t *scan_label;

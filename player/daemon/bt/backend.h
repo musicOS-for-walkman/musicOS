@@ -13,7 +13,7 @@
 
 #define BT_ADDR_LEN 18
 #define BT_NAME_LEN 64
-#define BT_MAX_DEVICES 16
+#define BT_MAX_DEVICES 64
 
 typedef enum {
     BT_STATE_OFF = 0,

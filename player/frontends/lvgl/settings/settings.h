@@ -22,7 +22,7 @@ typedef struct SettingsUI SettingsUI;
 
 
 /* Snapshot supplied by the host once per second while settings is visible. */
-#define SETTINGS_BT_MAX 8
+#define SETTINGS_BT_MAX 64
 #define SETTINGS_BT_ADDR 18
 #define SETTINGS_BT_NAME 64
 

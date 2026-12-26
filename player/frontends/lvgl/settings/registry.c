@@ -59,7 +59,7 @@ const SettingsPageDef SETTINGS_PAGE_DEFS[] = {
     { PAGE_WEB, "Web 与同步服务", NULL, build_web, refresh_web,
       SETTINGS_PAGE_WEB, { PAGE_ROOT }, 1 },
     { PAGE_BT_PAIR, "蓝牙配对", NULL, build_bt_pair, NULL,
-      SETTINGS_PAGE_BT, { PAGE_ROOT }, 1 },
+      SETTINGS_PAGE_BT | SETTINGS_PAGE_TEXT, { PAGE_ROOT }, 1 },
     { PAGE_BT_SOURCE, "蓝牙发射", NULL, build_bt_source, NULL,
       SETTINGS_PAGE_BT, { PAGE_ROOT }, 1 },
     { PAGE_BT_SINK, "蓝牙接收", NULL, build_bt_sink, NULL,

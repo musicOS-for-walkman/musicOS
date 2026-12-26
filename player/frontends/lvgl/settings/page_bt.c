@@ -341,7 +341,7 @@ static void bt_dev_row_update(SettingsUI *s, int i) {
 }
 
 static void bt_dev_rows_drop(SettingsUI *s) {
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < SETTINGS_BT_MAX; i++) {
         if (s->pg.bt.dev[i].row) lv_obj_delete(s->pg.bt.dev[i].row);
         memset(&s->pg.bt.dev[i], 0, sizeof(s->pg.bt.dev[i]));
     }
@@ -426,6 +426,7 @@ void build_bt_pair(SettingsUI *s) {
     lv_obj_add_flag(body, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(body, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(body, LV_SCROLLBAR_MODE_OFF);
+    lv_obj_set_style_pad_bottom(body, 16, 0);
     s->pg.bt.pair_body = body;
 
     lv_obj_t *adapter = live_card(body, 24, 12, 432, 96);
@@ -454,7 +455,7 @@ void build_bt_pair(SettingsUI *s) {
                                               s->fonts->text_xs, C_DIM,
                                               24, 0);
         int shown = 0;
-        for (int i = 0; i < s->bt.device_count && i < 3; i++) {
+        for (int i = 0; i < s->bt.device_count && i < SETTINGS_BT_MAX; i++) {
             bt_dev_row_make(s, body, i);
             shown++;
         }
@@ -548,7 +549,8 @@ void refresh_bt(SettingsUI *s) {
             s->pg.bt.dev_section = ui_label_new(body, "可用设备",
                                                 s->fonts->text_sm, C_DIM,
                                                 24, 0);
-        int want = s->bt.device_count > 3 ? 3 : s->bt.device_count;
+        int want = s->bt.device_count > SETTINGS_BT_MAX ? SETTINGS_BT_MAX
+                                                        : s->bt.device_count;
         if (want == 0 && !s->pg.bt.dev_empty)
             s->pg.bt.dev_empty = ui_label_new(body, "没有发现设备，轻触扫描。",
                                               s->fonts->text_xs, C_DIM,

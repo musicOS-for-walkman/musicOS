@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <ctype.h>
 #include <unistd.h>
 
@@ -376,6 +377,23 @@ void refresh_sink_player(BtSnapshot *s)
     free(base);
 }
 
+static int bt_device_cmp(const void *pa, const void *pb)
+{
+    const BtDevice *a = (const BtDevice *)pa;
+    const BtDevice *b = (const BtDevice *)pb;
+    if (a->connected != b->connected) return b->connected - a->connected;
+    if (a->paired != b->paired) return b->paired - a->paired;
+    if (!a->paired) {
+        int a_has = a->rssi != 0;
+        int b_has = b->rssi != 0;
+        if (a_has != b_has) return b_has - a_has;
+        if (a->rssi != b->rssi) return b->rssi - a->rssi;
+    }
+    int nc = strcasecmp(a->name, b->name);
+    if (nc != 0) return nc;
+    return strcmp(a->address, b->address);
+}
+
 void refresh_snapshot(void)
 {
     GError *err = NULL;
@@ -434,20 +452,37 @@ void refresh_snapshot(void)
         g_variant_lookup(dp, "Paired", "b", &paired);
         g_variant_lookup(dp, "Connected", "b", &connected);
         g_variant_lookup(dp, "RSSI", "n", &rssi);
-        if (addr && s.device_count < BT_MAX_DEVICES) {
-            BtDevice *d = &s.devices[s.device_count++];
-            snprintf(d->address, sizeof(d->address), "%s", addr);
-            snprintf(d->name, sizeof(d->name), "%s",
+        if (addr) {
+            BtDevice cand;
+            memset(&cand, 0, sizeof(cand));
+            snprintf(cand.address, sizeof(cand.address), "%s", addr);
+            snprintf(cand.name, sizeof(cand.name), "%s",
                      name ? name : (alias ? alias : addr));
-            d->paired = paired;
-            d->connected = connected;
-            d->rssi = rssi;
+            cand.paired = paired;
+            cand.connected = connected;
+            cand.rssi = rssi;
             if (connected) snprintf(s.current, sizeof(s.current), "%s", addr);
+
+            if (s.device_count < BT_MAX_DEVICES) {
+                s.devices[s.device_count++] = cand;
+            } else {
+                int worst = 0;
+                for (int i = 1; i < s.device_count; i++) {
+                    if (bt_device_cmp(&s.devices[i], &s.devices[worst]) > 0)
+                        worst = i;
+                }
+                if (bt_device_cmp(&cand, &s.devices[worst]) < 0)
+                    s.devices[worst] = cand;
+            }
         }
         g_variant_unref(dp);
     }
     g_variant_iter_free(iter);
     g_variant_unref(res);
+
+    if (s.device_count > 1)
+        qsort(s.devices, (size_t)s.device_count, sizeof(s.devices[0]),
+              bt_device_cmp);
 
     if (s.current[0]) {
         s.state = BT_STATE_CONNECTED;
