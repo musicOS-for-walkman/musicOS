@@ -169,7 +169,7 @@ def run_host_scan(repo_root: Path, media_out: Path, db_out: Path) -> None:
         )
         try:
             wait_socket(sock)
-            ctl = [str(ctl_bin), "--socket", str(sock)]
+            ctl = [str(ctl_bin), "-s", str(sock)]
             subprocess.run(ctl + ["library.scan"], check=True, stdout=subprocess.DEVNULL)
 
             # Wait for scan to complete and snapshot to reload.
