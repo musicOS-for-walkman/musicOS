@@ -8,6 +8,7 @@
  * so a frame is a single image and there are no per-label widgets to move.
  */
 #include "frontends/lvgl/visualizer/internal.h"
+#include "shared/i18n.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -358,14 +359,14 @@ void vis_scope_draw(Visualizer *v, const int16_t *pcm, int frames,
     else if (v->info.title[0])
         snprintf(track, sizeof(track), "%s", v->info.title);
     else
-        snprintf(track, sizeof(track), "未播放");
+        snprintf(track, sizeof(track), "%s", TR(STR_VIS_NOT_PLAYING));
     vis_text_draw(&text, fonts->text_xs, c_dim(), 24, VIS_SCOPE_TRACK_Y, 248, track,
                   LV_TEXT_ALIGN_LEFT);
     vis_text_draw(&text, fonts->text_xs, c_dim(), 280, VIS_SCOPE_TRACK_Y, 176,
                   "AVG 50 MS · PK 1.8S", LV_TEXT_ALIGN_RIGHT);
     vis_text_end(&text);
 
-    ui_label_set_if_changed(v->lbl_mode, "示波器");
+    ui_label_set_if_changed(v->lbl_mode, TR(STR_VIS_MODE_SCOPE));
 
     char stat[64];
     if (rate % 1000 == 0)

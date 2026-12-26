@@ -65,7 +65,7 @@ static void set_err(char *err, size_t errn, const char *text) {
 static int gate_enter(EqBackend *b, char *err, size_t errn) {
     if (b->gate) return b->gate(b->gate_ctx, 1, err, errn);
     if (b->simulated) return 0;
-    set_err(err, errn, "音频暂停门未接，拒绝在设备上直接写 tone RAM");
+    set_err(err, errn, "@i18n:EQ_GATE_ERR");
     return -1;
 }
 
@@ -146,14 +146,13 @@ EqBackend *eq_backend_create(const char *workdir) {
 #endif
 
     if (!b->available) {
-        set_msg(b, EQ_BACKEND_UNAVAILABLE,
-                "硬件 EQ 不可用：缺少 tone table/apply 接口");
+        set_msg(b, EQ_BACKEND_UNAVAILABLE, "@i18n:EQ_NO_PROC");
         return b;
     }
     if (load_stock(b) != 0)
         b->has_stock = 0;
     set_msg(b, EQ_BACKEND_READY,
-            b->simulated ? "EQ 就绪（host 模拟）" : "硬件 EQ 就绪");
+            b->simulated ? "@i18n:EQ_READY_SIM" : "@i18n:EQ_READY_HW");
     return b;
 }
 
@@ -170,13 +169,13 @@ EqBackendState eq_backend_state(const EqBackend *b) {
     return b ? b->state : EQ_BACKEND_UNAVAILABLE;
 }
 const char *eq_backend_message(const EqBackend *b) {
-    return b ? b->message : "EQ 后端不可用";
+    return b ? b->message : "@i18n:EQ_BACKEND_NA";
 }
 void eq_backend_get_status(EqBackend *b, EqBackendState *state, char *msg,
                            size_t msgn) {
     if (!b) {
         if (state) *state = EQ_BACKEND_UNAVAILABLE;
-        if (msg && msgn) snprintf(msg, msgn, "EQ 后端不可用");
+        if (msg && msgn) snprintf(msg, msgn, "@i18n:EQ_BACKEND_NA");
         return;
     }
     pthread_mutex_lock(&b->mu);
@@ -192,12 +191,12 @@ const uint8_t *eq_backend_last_table(const EqBackend *b) {
 
 static int write_table(EqBackend *b, const uint8_t sealed[EQ_TABLE_SEALED]) {
     if (write_exact(b->tct_path, sealed, EQ_TABLE_SEALED) != 0) {
-        set_msg(b, EQ_BACKEND_ERROR, "写入 tct_sg 失败");
+        set_msg(b, EQ_BACKEND_ERROR, "@i18n:EQ_WRITE_ERR");
         return -1;
     }
     const char *cmd = "apply 5\n";
     if (write_exact(b->apply_path, cmd, strlen(cmd)) != 0) {
-        set_msg(b, EQ_BACKEND_ERROR, "触发 apply 失败");
+        set_msg(b, EQ_BACKEND_ERROR, "@i18n:EQ_APPLY_ERR");
         return -1;
     }
     return 0;
@@ -206,11 +205,11 @@ static int write_table(EqBackend *b, const uint8_t sealed[EQ_TABLE_SEALED]) {
 static int verify_readback(EqBackend *b, const uint8_t body[EQ_TABLE_BODY]) {
     uint8_t back[EQ_TABLE_BODY];
     if (read_exact(b->tct_path, back, sizeof(back)) != 0) {
-        set_msg(b, EQ_BACKEND_ERROR, "读回 tct_sg 失败");
+        set_msg(b, EQ_BACKEND_ERROR, "@i18n:EQ_READBACK_ERR");
         return -1;
     }
     if (memcmp(back, body, sizeof(back)) != 0) {
-        set_msg(b, EQ_BACKEND_ERROR, "tct_sg 读回不一致");
+        set_msg(b, EQ_BACKEND_ERROR, "@i18n:EQ_READBACK_MISMATCH");
         return -1;
     }
     return 0;
@@ -218,7 +217,7 @@ static int verify_readback(EqBackend *b, const uint8_t body[EQ_TABLE_BODY]) {
 
 static int apply_locked(EqBackend *b, const EqState *st, char *err, size_t errn) {
     if (!b || !st) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     if (!b->available) {
@@ -237,8 +236,8 @@ static int apply_locked(EqBackend *b, const EqState *st, char *err, size_t errn)
     }
     eq_table_seal(body, sealed);
     if (!eq_table_verify(sealed)) {
-        set_msg(b, EQ_BACKEND_ERROR, "校验和生成失败");
-        set_err(err, errn, "校验和生成失败");
+        set_msg(b, EQ_BACKEND_ERROR, "@i18n:EQ_CHECKSUM_ERR");
+        set_err(err, errn, "@i18n:EQ_CHECKSUM_ERR");
         return -1;
     }
     if (write_table(b, sealed) != 0 || verify_readback(b, body) != 0) {
@@ -248,14 +247,14 @@ static int apply_locked(EqBackend *b, const EqState *st, char *err, size_t errn)
     memcpy(b->current, sealed, sizeof(b->current));
     b->has_current = 1;
     set_msg(b, EQ_BACKEND_APPLIED,
-            b->simulated ? "已应用（host 模拟）" : "硬件 EQ 已应用");
+            b->simulated ? "@i18n:EQ_APPLIED_SIM" : "@i18n:EQ_APPLIED_HW");
     set_err(err, errn, "");
     return 0;
 }
 
 static int restore_locked(EqBackend *b, char *err, size_t errn) {
     if (!b) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     if (!b->available) {
@@ -267,10 +266,10 @@ static int restore_locked(EqBackend *b, char *err, size_t errn) {
     const char *what;
     if (b->has_stock) {
         memcpy(body, b->stock, sizeof(body));
-        what = "已恢复原厂 tone table";
+        what = "@i18n:EQ_RESTORED_STOCK";
     } else {
         eq_table_identity(body);
-        what = "无原厂备份：已写 identity tone table";
+        what = "@i18n:EQ_RESTORED_ID";
     }
     uint8_t sealed[EQ_TABLE_SEALED];
     eq_table_seal(body, sealed);
@@ -287,7 +286,7 @@ static int restore_locked(EqBackend *b, char *err, size_t errn) {
 
 int eq_backend_apply(EqBackend *b, const EqState *st, char *err, size_t errn) {
     if (!b) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     if (gate_enter(b, err, errn) != 0) return -1;
@@ -298,7 +297,7 @@ int eq_backend_apply(EqBackend *b, const EqState *st, char *err, size_t errn) {
 
 int eq_backend_restore(EqBackend *b, char *err, size_t errn) {
     if (!b) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     if (gate_enter(b, err, errn) != 0) return -1;
@@ -341,7 +340,7 @@ static void *worker_main(void *arg) {
         if (rc == 0) {
             char save_err[160] = "";
             if (eq_backend_save_profile(b, &st, save_err, sizeof(save_err)) != 0)
-                snprintf(err, sizeof(err), "%s；配置未保存", b->message);
+                snprintf(err, sizeof(err), "@i18n:EQ_NOT_SAVED|%s", b->message);
         } else if (!err[0]) {
             snprintf(err, sizeof(err), "%s", b->message);
         }
@@ -456,7 +455,7 @@ int eq_backend_poll(EqBackend *b, int *ok, char *msg, size_t msgn) {
 int eq_backend_save_profile(EqBackend *b, const EqState *st, char *err,
                             size_t errn) {
     if (!b || !st) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     return eq_profile_save(st, b->dir, err, errn);
@@ -464,7 +463,7 @@ int eq_backend_save_profile(EqBackend *b, const EqState *st, char *err,
 
 int eq_backend_load_profile(EqBackend *b, EqState *st, char *err, size_t errn) {
     if (!b || !st) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     return eq_profile_load(st, b->dir, err, errn);

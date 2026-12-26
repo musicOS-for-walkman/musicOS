@@ -2,13 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { api, ApiError, type TrashEntry } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useI18n } from "../i18n";
 import { formatBytes, formatEpoch } from "../utils/format";
 
 const DEMO_TRASH: TrashEntry[] = [
   {
     id: "tr_demo_1",
     root: "sd",
-    original_path: "/sd/坂本龍一/1996/02 - Rain.flac",
+    original_path: "/sd/Ryuichi Sakamoto/1996/02 - Rain.flac",
     name: "02 - Rain.flac",
     kind: "file",
     size: 31_200_000,
@@ -18,6 +19,7 @@ const DEMO_TRASH: TrashEntry[] = [
 
 export function TrashPage() {
   const { demoMode } = useAuth();
+  const { lang, t, localizeToken } = useI18n();
   const [items, setItems] = useState<TrashEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [confirmEmpty, setConfirmEmpty] = useState(false);
@@ -35,11 +37,15 @@ export function TrashPage() {
       const res = await api.listTrash();
       setItems(res.items);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "加载失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.loadFailed")
+      );
     } finally {
       setLoading(false);
     }
-  }, [demoMode]);
+  }, [demoMode, localizeToken, t]);
 
   useEffect(() => {
     void loadTrash();
@@ -55,9 +61,13 @@ export function TrashPage() {
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setConflictId(id);
-        setError("原路径已存在同名文件，可点击「覆盖恢复」");
+        setError(t("trash.conflictError"));
       } else {
-        setError(err instanceof ApiError ? err.message : "恢复失败");
+        setError(
+          err instanceof ApiError
+            ? localizeToken(err.message)
+            : t("trash.restoreFailed")
+        );
       }
     }
   };
@@ -74,7 +84,11 @@ export function TrashPage() {
       await api.emptyTrash();
       void loadTrash();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "清空失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("trash.emptyFailed")
+      );
     }
   };
 
@@ -82,7 +96,7 @@ export function TrashPage() {
     <div className="page-stack">
       <div className="toolbar">
         <span className="tabular" style={{ fontSize: 13, color: "var(--c-dim)" }}>
-          共 {items.length} 项
+          {t("trash.totalItems", { count: items.length })}
         </span>
         <div className="toolbar-group">
           <button
@@ -91,7 +105,7 @@ export function TrashPage() {
             onClick={() => void loadTrash()}
           >
             <RefreshCw size={13} className={loading ? "spin" : undefined} />
-            刷新
+            {t("common.refresh")}
           </button>
           <button
             type="button"
@@ -101,7 +115,7 @@ export function TrashPage() {
             onBlur={() => setConfirmEmpty(false)}
           >
             <Trash2 size={13} />
-            {confirmEmpty ? "再次点击确认清空" : "清空回收站"}
+            {confirmEmpty ? t("trash.confirmEmpty") : t("trash.emptyTrash")}
           </button>
         </div>
       </div>
@@ -113,18 +127,18 @@ export function TrashPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>原路径</th>
-                <th>存储卷</th>
-                <th className="cell-right">大小</th>
-                <th className="cell-right">删除时间</th>
-                <th className="cell-right">操作</th>
+                <th>{t("trash.colOriginalPath")}</th>
+                <th>{t("trash.colVolume")}</th>
+                <th className="cell-right">{t("trash.colSize")}</th>
+                <th className="cell-right">{t("trash.colDeletedAt")}</th>
+                <th className="cell-right">{t("trash.colActions")}</th>
               </tr>
             </thead>
             <tbody>
               {items.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="empty-state">
-                    {loading ? "加载中…" : "回收站为空"}
+                    {loading ? t("common.loading") : t("trash.emptyState")}
                   </td>
                 </tr>
               ) : (
@@ -138,7 +152,7 @@ export function TrashPage() {
                       {formatBytes(item.size)}
                     </td>
                     <td className="cell-right mono tabular" style={{ color: "var(--c-dim)" }}>
-                      {formatEpoch(item.deleted_at)}
+                      {formatEpoch(item.deleted_at, lang)}
                     </td>
                     <td className="cell-right">
                       {conflictId === item.id ? (
@@ -147,7 +161,7 @@ export function TrashPage() {
                           className="btn btn-sm btn-danger"
                           onClick={() => void handleRestore(item.id, true)}
                         >
-                          覆盖恢复
+                          {t("trash.overwriteRestore")}
                         </button>
                       ) : (
                         <button
@@ -157,7 +171,7 @@ export function TrashPage() {
                           disabled={demoMode}
                         >
                           <RotateCcw size={13} />
-                          恢复
+                          {t("trash.restore")}
                         </button>
                       )}
                     </td>

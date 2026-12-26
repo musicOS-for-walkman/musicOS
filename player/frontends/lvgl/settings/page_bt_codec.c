@@ -10,9 +10,6 @@
 #include <string.h>
 
 static const char *const k_codec_values[] = { "auto", "LDAC", "AAC", "SBC" };
-static const char *const k_codec_titles[] = {
-    "自动", "LDAC", "AAC", "SBC"
-};
 static const char *const k_codec_subs[] = {
     "LDAC → AAC → SBC",
     NULL,
@@ -21,9 +18,8 @@ static const char *const k_codec_subs[] = {
 };
 
 static const char *const k_ldac_values[] = { "abr", "hq", "sq", "mq" };
-static const char *const k_ldac_titles[] = {
-    "自适应码率 (ABR)", "音质优先 (990 kbps)", "标准 (660 kbps)",
-    "连接优先 (330 kbps)"
+static const UiStrId k_ldac_title_ids[] = {
+    STR_BT_LDAC_ABR, STR_BT_LDAC_HQ, STR_BT_LDAC_SQ, STR_BT_LDAC_MQ
 };
 static const char *const k_ldac_subs[] = {
     NULL, NULL, NULL, NULL,
@@ -36,19 +32,19 @@ static void codec_pick_cb(lv_event_t *e) {
     int idx = (int)(intptr_t)lv_obj_get_user_data(row);
     if (idx < 0 || idx >= 4) return;
     if (!s->hooks.bt_set_codec) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         return;
     }
     const char *want = k_codec_values[idx];
     if (s->hooks.bt_set_codec(s->hooks.ctx, want, NULL) < 0) {
-        show_toast(s, "无法保存编码设置");
+        show_toast(s, TR(STR_BT_CODEC_SAVE_ERR));
         return;
     }
     snprintf(s->bt.preferred_codec, sizeof(s->bt.preferred_codec), "%s", want);
     if (s->bt.connected)
-        show_toast(s, "已切换编码");
+        show_toast(s, TR(STR_BT_CODEC_SWITCHED));
     else
-        show_toast(s, "已保存首选编码");
+        show_toast(s, TR(STR_BT_CODEC_SAVED));
     settings_build_page(s);
 }
 
@@ -59,16 +55,16 @@ static void ldac_pick_cb(lv_event_t *e) {
     int idx = (int)(intptr_t)lv_obj_get_user_data(row);
     if (idx < 0 || idx >= 4) return;
     if (!s->hooks.bt_set_codec) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         return;
     }
     const char *want = k_ldac_values[idx];
     if (s->hooks.bt_set_codec(s->hooks.ctx, NULL, want) < 0) {
-        show_toast(s, "无法保存 LDAC 音质设置");
+        show_toast(s, TR(STR_BT_LDAC_SAVE_ERR));
         return;
     }
     snprintf(s->bt.ldac_quality, sizeof(s->bt.ldac_quality), "%s", want);
-    show_toast(s, "已保存，重启蓝牙后生效");
+    show_toast(s, TR(STR_BT_LDAC_SAVED));
     settings_build_page(s);
 }
 
@@ -94,23 +90,24 @@ void build_bt_codec(SettingsUI *s) {
                      s->bt.current_name[0] ? s->bt.current_name : s->bt.current,
                      s->fonts->text_lg, C_STRONG, 20, 14);
         char line1[96];
-        snprintf(line1, sizeof(line1), "当前编码：%s · %.1f kHz",
+        snprintf(line1, sizeof(line1), TR(STR_BT_CODEC_CUR_FMT),
                  s->bt.codec[0] ? s->bt.codec : "SBC",
                  (s->bt.sample_rate > 0 ? s->bt.sample_rate : 44100) / 1000.0);
         ui_label_new(card, line1, s->fonts->text_sm, C_ACCENT, 20, 54);
         char line2[128];
-        snprintf(line2, sizeof(line2), "对端支持：%s",
+        snprintf(line2, sizeof(line2), TR(STR_BT_CODEC_PEER_FMT),
                  s->bt.available_codecs[0] ? s->bt.available_codecs : "SBC");
         lv_obj_t *sup = ui_label_new(card, line2, s->fonts->text_xs, C_DIM, 20, 86);
         ui_label_dot(sup, 392, 24, LV_TEXT_ALIGN_LEFT);
         y += 140;
     }
 
-    y = add_section(s, y, "首选编码");
+    y = add_section(s, y, TR(STR_BT_CODEC_PREF_SEC));
     for (int i = 0; i < 4; i++) {
         int active = !strcmp(pref, k_codec_values[i]);
         int rh = k_codec_subs[i] ? 92 : 80;
-        SettingsRow r = add_row(s, y, rh, NULL, k_codec_titles[i],
+        const char *title = (i == 0) ? TR(STR_AUTO) : k_codec_values[i];
+        SettingsRow r = add_row(s, y, rh, NULL, title,
                                 k_codec_subs[i], NULL, 0, codec_pick_cb, s);
         lv_obj_set_user_data(r.row, (void *)(intptr_t)i);
         ui_label_dot(r.title, 360, 34, LV_TEXT_ALIGN_LEFT);
@@ -123,11 +120,11 @@ void build_bt_codec(SettingsUI *s) {
         y += rh;
     }
 
-    y = add_section(s, y + 16, "LDAC 音质模式");
+    y = add_section(s, y + 16, TR(STR_BT_LDAC_SEC));
     for (int i = 0; i < 4; i++) {
         int active = !strcmp(ldac, k_ldac_values[i]);
         int rh = 80;
-        SettingsRow r = add_row(s, y, rh, NULL, k_ldac_titles[i],
+        SettingsRow r = add_row(s, y, rh, NULL, TR(k_ldac_title_ids[i]),
                                 k_ldac_subs[i], NULL, 0, ldac_pick_cb, s);
         lv_obj_set_user_data(r.row, (void *)(intptr_t)i);
         ui_label_dot(r.title, 360, 34, LV_TEXT_ALIGN_LEFT);
@@ -142,7 +139,7 @@ void build_bt_codec(SettingsUI *s) {
 
     lv_obj_t *note = ui_label_new(
         s->host,
-        "LDAC 音质需重启蓝牙后生效。",
+        TR(STR_BT_LDAC_NOTE),
         s->fonts->text_xs, C_DIM, 24, y + 12);
     lv_obj_set_width(note, UI_SCREEN_W - 48);
     lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);

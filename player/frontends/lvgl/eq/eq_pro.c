@@ -6,6 +6,7 @@
  * shares the same EqState/curve as the 通用 view.
  */
 #include "frontends/lvgl/eq/eq_internal.h"
+#include "shared/i18n.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -257,7 +258,7 @@ static void make_dialog(EqUI *ui, EqProView *v, lv_obj_t *parent) {
     lv_obj_add_flag(d->card, LV_OBJ_FLAG_CLICKABLE);
     ui_mark_interactive(d->card);
 
-    d->title = ui_label_new(d->card, "第 1 段", ui->fonts->text_lg, C_STRONG,
+    d->title = ui_label_new(d->card, TR(STR_EQ_BAND_1), ui->fonts->text_lg, C_STRONG,
                             20, 18);
     lv_obj_set_size(d->title, 340, 32);
     lv_label_set_long_mode(d->title, LV_LABEL_LONG_CLIP);
@@ -272,13 +273,13 @@ static void make_dialog(EqUI *ui, EqProView *v, lv_obj_t *parent) {
                                ui->fonts->icon_md, C_MUTED, 0, 0);
     lv_obj_center(x);
 
-    dialog_field_label(ui, d->card, "类型", 70);
+    dialog_field_label(ui, d->card, TR(STR_EQ_FIELD_TYPE), 70);
     d->type_btn = eq_pill(d->card, 84, 62, 150, 40, "", ui->fonts->text_sm,
                           NULL, ui);
     eq_pill_style(d->type_btn, 0);
     lv_obj_add_event_cb(d->type_btn, dlg_type_cb, LV_EVENT_CLICKED, ui);
 
-    dialog_field_label(ui, d->card, "频率", 120);
+    dialog_field_label(ui, d->card, TR(STR_EQ_FIELD_FREQ), 120);
     d->fc_slider = eq_slider(d->card, 84, 126, 264, 0, 1000, 0);
     lv_obj_add_event_cb(d->fc_slider, dlg_fc_cb, LV_EVENT_VALUE_CHANGED, ui);
     d->fc_val = dialog_value_btn(ui, d->card, 356, 120, 82, 32, EQ_NUM_FC,
@@ -290,16 +291,16 @@ static void make_dialog(EqUI *ui, EqProView *v, lv_obj_t *parent) {
     d->q_val = dialog_value_btn(ui, d->card, 356, 164, 82, 32, EQ_NUM_Q,
                                 dialog_value_cb);
 
-    dialog_field_label(ui, d->card, "增益", 208);
+    dialog_field_label(ui, d->card, TR(STR_EQ_FIELD_GAIN), 208);
     d->g_slider = eq_slider(d->card, 84, 214, 264, -120, 120, 0);
     lv_obj_add_event_cb(d->g_slider, dlg_gain_cb, LV_EVENT_VALUE_CHANGED, ui);
     d->g_val = dialog_value_btn(ui, d->card, 356, 208, 82, 32, EQ_NUM_GAIN,
                                 dialog_value_cb);
 
-    dialog_field_label(ui, d->card, "启用", 252);
+    dialog_field_label(ui, d->card, TR(STR_ENABLE), 252);
     d->sw = eq_switch(d->card, 84, 248, 1, dlg_enable_cb, ui);
 
-    d->done_btn = ui_button(d->card, 20, 316, 416, 44, "完成",
+    d->done_btn = ui_button(d->card, 20, 316, 416, 44, TR(STR_EQ_DONE),
                             ui->fonts->text_base, UI_BTN_ACCENT,
                             dialog_close_cb, ui);
     lv_obj_set_style_radius(d->done_btn, 10, 0);
@@ -351,16 +352,16 @@ static void make_preamp_dialog(EqUI *ui, EqProView *v, lv_obj_t *parent) {
                                ui->fonts->icon_md, C_MUTED, 0, 0);
     lv_obj_center(x);
 
-    lv_obj_t *auto_l = ui_label_new(d->card, "自动", ui->fonts->text_xs,
+    lv_obj_t *auto_l = ui_label_new(d->card, TR(STR_AUTO), ui->fonts->text_xs,
                                     C_CHEVRON, 20, 68);
     lv_obj_set_size(auto_l, 56, 24);
     d->sw = eq_switch(d->card, 84, 64, 1, preamp_sw_cb, ui);
-    lv_obj_t *auto_hint = ui_label_new(d->card, "目标峰值 −1 dBFS",
+    lv_obj_t *auto_hint = ui_label_new(d->card, TR(STR_EQ_AUTO_HINT),
                                        ui->fonts->text_xs, C_CHEVRON,
                                        148, 68);
     lv_obj_set_size(auto_hint, 220, 24);
 
-    lv_obj_t *man_l = ui_label_new(d->card, "手动", ui->fonts->text_xs,
+    lv_obj_t *man_l = ui_label_new(d->card, TR(STR_EQ_MANUAL), ui->fonts->text_xs,
                                    C_CHEVRON, 20, 112);
     lv_obj_set_size(man_l, 56, 24);
     d->slider = eq_slider(d->card, 84, 118, 236, -240, 0, -30);
@@ -369,7 +370,7 @@ static void make_preamp_dialog(EqUI *ui, EqProView *v, lv_obj_t *parent) {
     d->value = dialog_value_btn(ui, d->card, 330, 112, 108, 32, EQ_NUM_PREAMP,
                                 dialog_value_cb);
 
-    d->done_btn = ui_button(d->card, 20, 164, 416, 44, "完成",
+    d->done_btn = ui_button(d->card, 20, 164, 416, 44, TR(STR_EQ_DONE),
                             ui->fonts->text_base, UI_BTN_ACCENT,
                             preamp_close_cb, ui);
     lv_obj_set_style_radius(d->done_btn, 10, 0);
@@ -434,7 +435,7 @@ EqProView *eq_pro_create(EqUI *ui, lv_obj_t *parent) {
 
     /* curve: same geometry and transparent chrome as the 通用 view */
     lv_obj_t *card = ui_obj_new(v->root, 14, 8, 452, 198);
-    lv_obj_t *head = ui_label_new(card, "频响", ui->fonts->text_xs, C_CHEVRON,
+    lv_obj_t *head = ui_label_new(card, TR(STR_EQ_RESPONSE), ui->fonts->text_xs, C_CHEVRON,
                                   12, 6);
     (void)head;
     v->curve = eq_curve_create(ui, card, 10, 28, 432, 156);
@@ -452,7 +453,7 @@ EqProView *eq_pro_create(EqUI *ui, lv_obj_t *parent) {
     lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
     lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
 
-    v->apply_state = ui_label_new(v->root, "已应用（界面预览）",
+    v->apply_state = ui_label_new(v->root, TR(STR_EQ_APPLIED_PREVIEW),
                                   ui->fonts->text_xs, C_DIM, 16, 598 + EQ_UI_EXTRA);
     lv_obj_set_size(v->apply_state, 190, 22);
     v->peak_label = ui_label_new(v->root, "", ui->fonts->text_xs, C_CHEVRON,
@@ -464,10 +465,10 @@ EqProView *eq_pro_create(EqUI *ui, lv_obj_t *parent) {
     lv_obj_set_size(v->seg_count, 96, 22);
     lv_obj_set_style_text_align(v->seg_count, LV_TEXT_ALIGN_RIGHT, 0);
 
-    v->reset_btn = ui_button(v->root, 16, 620 + EQ_UI_EXTRA, 112, 42, "恢复平坦",
+    v->reset_btn = ui_button(v->root, 16, 620 + EQ_UI_EXTRA, 112, 42, TR(STR_EQ_RESET_FLAT),
                              ui->fonts->text_sm, UI_BTN_OUTLINE, pro_reset_cb,
                              ui);
-    v->apply_btn = ui_button(v->root, 136, 620 + EQ_UI_EXTRA, 328, 42, "应用",
+    v->apply_btn = ui_button(v->root, 136, 620 + EQ_UI_EXTRA, 328, 42, TR(STR_APPLY),
                              ui->fonts->text_base, UI_BTN_ACCENT, pro_apply_cb,
                              ui);
     lv_obj_set_style_radius(v->reset_btn, 10, 0);
@@ -485,7 +486,8 @@ static void update_row(EqUI *ui, EqProView *v, int i) {
     if (!r->card) return;
     lv_obj_set_style_bg_color(r->dot, b->on ? C_ACCENT : C_TRACK, 0);
     lv_obj_set_style_text_color(r->type, b->on ? C_TEXT : C_DIM, 0);
-    lv_label_set_text(r->type, eq_type_name(b->type));
+    char tloc[48];
+    lv_label_set_text(r->type, i18n_localize(eq_type_name(b->type), tloc, sizeof(tloc)));
     lv_obj_set_style_border_color(r->card,
                                   i == ui->selected ? C_ACCENT_EDGE : C_LINE,
                                   0);
@@ -497,13 +499,13 @@ static void update_dialog(EqUI *ui, EqProView *v) {
     if (i < 0 || i >= EQ_BANDS || !d->card) return;
     const EqBand *b = &ui->st.band[i];
 
-    char title[64];
-    snprintf(title, sizeof(title), "第 %d 段 · %s", i + 1,
-             eq_type_name(b->type));
+    char title[64], tloc[48];
+    const char *tname = i18n_localize(eq_type_name(b->type), tloc, sizeof(tloc));
+    snprintf(title, sizeof(title), TR(STR_EQ_BAND_TITLE_FMT), i + 1, tname);
     lv_label_set_text(d->title, title);
 
     lv_obj_t *tl = lv_obj_get_child(d->type_btn, 0);
-    if (tl) lv_label_set_text(tl, eq_type_name(b->type));
+    if (tl) lv_label_set_text(tl, tname);
 
     int fc_v = (int)lround(log(b->fc / 20.0) / log(1000.0) * 1000.0);
     int q_v = (int)lround(log(b->q / 0.1) / log(100.0) * 1000.0);
@@ -549,7 +551,7 @@ void eq_pro_update(EqUI *ui) {
     char pbuf[24], prow[48];
     snprintf(pbuf, sizeof(pbuf), "%.1f dB", pv);
     snprintf(prow, sizeof(prow), "%s · %s",
-             ui->st.preamp_auto ? "自动" : "手动", pbuf);
+             ui->st.preamp_auto ? TR(STR_AUTO) : TR(STR_EQ_MANUAL), pbuf);
     if (v->preamp.state) lv_label_set_text(v->preamp.state, prow);
 
     lv_obj_set_state(v->pdlg.sw, LV_STATE_CHECKED,
@@ -569,13 +571,13 @@ void eq_pro_update(EqUI *ui) {
     const char *state;
     lv_color_t color;
     if (ui->applying) {
-        state = "应用中…";
+        state = TR(STR_EQ_APPLYING);
         color = C_ACCENT;
     } else if (ui->error[0]) {
-        state = "有未应用的改动";
+        state = TR(STR_EQ_UNAPPLIED);
         color = C_WARN;
     } else if (ui->st.dirty) {
-        state = "有未应用的改动";
+        state = TR(STR_EQ_UNAPPLIED);
         color = C_ACCENT;
     } else {
         state = eq_apply_label(ui);
@@ -585,18 +587,18 @@ void eq_pro_update(EqUI *ui) {
     lv_obj_set_style_text_color(v->apply_state, color, 0);
 
     char peak[64];
-    snprintf(peak, sizeof(peak), "峰值 %.1f dBFS", chain.peak);
+    snprintf(peak, sizeof(peak), TR(STR_EQ_PEAK_FMT), chain.peak);
     lv_label_set_text(v->peak_label, peak);
     lv_obj_set_style_text_color(v->peak_label,
                                 chain.peak > 0.5 ? C_WARN : C_CHEVRON, 0);
     char cnt[24];
-    snprintf(cnt, sizeof(cnt), "%d/5 段", chain.enabled_count);
+    snprintf(cnt, sizeof(cnt), TR(STR_EQ_BANDS_COUNT_FMT), chain.enabled_count);
     lv_label_set_text(v->seg_count, cnt);
 
     int disabled = ui->applying || !ui->st.dirty;
-    eq_button_set(v->apply_btn, ui->applying ? "应用中…" : "应用",
+    eq_button_set(v->apply_btn, ui->applying ? TR(STR_EQ_APPLYING) : TR(STR_APPLY),
                   disabled, 1);
-    eq_button_set(v->reset_btn, "恢复平坦", ui->applying, 0);
+    eq_button_set(v->reset_btn, TR(STR_EQ_RESET_FLAT), ui->applying, 0);
 
     for (int i = 0; i < EQ_BANDS; i++) update_row(ui, v, i);
     if (ui->view == EQ_VIEW_PRO && ui->open_band >= 0)

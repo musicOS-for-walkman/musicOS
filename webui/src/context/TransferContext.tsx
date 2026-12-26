@@ -16,6 +16,7 @@ import {
   type SyncStatusResponse,
 } from "../api/client";
 import { uploadFileChunked } from "../api/uploader";
+import { useI18n } from "../i18n";
 import { useAuth } from "./AuthContext";
 
 const AUDIO_EXTS = new Set([
@@ -114,6 +115,7 @@ const TransferContext = createContext<TransferContextValue | null>(null);
 
 export function TransferProvider({ children }: { children: ReactNode }) {
   const { authenticated, demoMode } = useAuth();
+  const { t, localizeToken } = useI18n();
 
   // --- Batch sync state ---
   const [syncStatus, setSyncStatus] = useState<SyncStatusResponse | null>(null);
@@ -158,9 +160,13 @@ export function TransferProvider({ children }: { children: ReactNode }) {
       const s = await api.getSyncStatus();
       setSyncStatus(s);
     } catch (err) {
-      setSyncError(err instanceof ApiError ? err.message : "状态获取失败");
+      setSyncError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("transfer.statusFailed")
+      );
     }
-  }, [authenticated, demoMode]);
+  }, [authenticated, demoMode, localizeToken, t]);
 
   // Reset and abort all in-flight browser transfers when session logs out.
   useEffect(() => {
@@ -230,7 +236,7 @@ export function TransferProvider({ children }: { children: ReactNode }) {
 
       if (manifest.length === 0) {
         setSyncPlan(null);
-        setSyncError("所选目录未包含音频或元数据文件");
+        setSyncError(t("transfer.noMediaInFolder"));
         return;
       }
 
@@ -266,12 +272,16 @@ export function TransferProvider({ children }: { children: ReactNode }) {
         setSyncPlan(res);
       } catch (err) {
         setSyncPlan(null);
-        setSyncError(err instanceof ApiError ? err.message : "比对失败");
+        setSyncError(
+          err instanceof ApiError
+            ? localizeToken(err.message)
+            : t("transfer.planFailed")
+        );
       } finally {
         setSyncPlanning(false);
       }
     },
-    [demoMode, syncRoot]
+    [demoMode, localizeToken, syncRoot, t]
   );
 
   const runBatchSync = useCallback(async () => {
@@ -348,9 +358,9 @@ export function TransferProvider({ children }: { children: ReactNode }) {
       syncId = null;
       setSyncProgress(null);
       setSyncNotice(
-        `同步完成：${committed.mutated_files} 个文件${
-          committed.scan_triggered ? "，已触发曲库扫描" : ""
-        }`
+        committed.scan_triggered
+          ? t("transfer.syncCompleteScan", { count: committed.mutated_files })
+          : t("transfer.syncComplete", { count: committed.mutated_files })
       );
       setSyncPlan(null);
       localFilesRef.current = new Map();
@@ -362,10 +372,10 @@ export function TransferProvider({ children }: { children: ReactNode }) {
       const aborted = err instanceof DOMException && err.name === "AbortError";
       setSyncError(
         aborted
-          ? "同步已取消"
+          ? t("transfer.syncCanceled")
           : err instanceof ApiError
-          ? err.message
-          : "同步中断"
+          ? localizeToken(err.message)
+          : t("transfer.syncAborted")
       );
       setSyncProgress(null);
       // Best-effort refresh of diff plan so already-uploaded files drop out of the queue.
@@ -387,7 +397,7 @@ export function TransferProvider({ children }: { children: ReactNode }) {
       setSyncRunning(false);
       void refreshSyncStatus();
     }
-  }, [demoMode, refreshSyncStatus, syncPlan]);
+  }, [demoMode, localizeToken, refreshSyncStatus, syncPlan, t]);
 
   const abortBatchSync = useCallback(() => {
     syncAbortRef.current?.abort();
@@ -398,24 +408,32 @@ export function TransferProvider({ children }: { children: ReactNode }) {
     setSyncError(null);
     try {
       await api.commitSync(syncStatus.active_session.sync_id);
-      setSyncNotice("已提交并触发扫描");
+      setSyncNotice(t("transfer.committedAndScanning"));
       void refreshSyncStatus();
     } catch (err) {
-      setSyncError(err instanceof ApiError ? err.message : "提交失败");
+      setSyncError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("transfer.commitFailed")
+      );
     }
-  }, [demoMode, refreshSyncStatus, syncStatus?.active_session]);
+  }, [demoMode, localizeToken, refreshSyncStatus, syncStatus?.active_session, t]);
 
   const cancelExistingSync = useCallback(async () => {
     if (!syncStatus?.active_session || demoMode || syncRunningRef.current) return;
     setSyncError(null);
     try {
       await api.cancelSync(syncStatus.active_session.sync_id);
-      setSyncNotice("已取消同步会话");
+      setSyncNotice(t("transfer.sessionCanceled"));
       void refreshSyncStatus();
     } catch (err) {
-      setSyncError(err instanceof ApiError ? err.message : "取消失败");
+      setSyncError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("transfer.cancelFailed")
+      );
     }
-  }, [demoMode, refreshSyncStatus, syncStatus?.active_session]);
+  }, [demoMode, localizeToken, refreshSyncStatus, syncStatus?.active_session, t]);
 
   // --- Sequential upload queue worker for FilesPage ---
   const drainUploadQueue = useCallback(async () => {
@@ -467,10 +485,10 @@ export function TransferProvider({ children }: { children: ReactNode }) {
           const aborted = err instanceof DOMException && err.name === "AbortError";
           const msg =
             err instanceof ApiError
-              ? err.message
+              ? localizeToken(err.message)
               : aborted
-              ? "已取消"
-              : "上传失败";
+              ? t("transfer.canceled")
+              : t("transfer.uploadFailed");
           setUploads((prev) =>
             prev.map((t) =>
               t.id === item.id
@@ -490,7 +508,7 @@ export function TransferProvider({ children }: { children: ReactNode }) {
     } finally {
       uploadWorkerRunningRef.current = false;
     }
-  }, []);
+  }, [localizeToken, t]);
 
   const enqueueFileUploads = useCallback(
     (
@@ -501,7 +519,7 @@ export function TransferProvider({ children }: { children: ReactNode }) {
       const files = Array.from(fileList);
       if (files.length === 0) return null;
       if (demoMode) {
-        return "当前为离线演示模式，连接设备后可上传";
+        return t("transfer.offlineUploadHint");
       }
 
       const cleanDir = targetDir.replace(/\/+$/, "");
@@ -535,25 +553,28 @@ export function TransferProvider({ children }: { children: ReactNode }) {
       void drainUploadQueue();
       return null;
     },
-    [demoMode, drainUploadQueue]
+    [demoMode, drainUploadQueue, t]
   );
 
-  const cancelFileUpload = useCallback((id: string) => {
-    canceledUploadIdsRef.current.add(id);
-    const activeCtrl = uploadControllersRef.current.get(id);
-    if (activeCtrl) {
-      activeCtrl.abort();
-      return;
-    }
-    uploadQueueRef.current = uploadQueueRef.current.filter((q) => q.id !== id);
-    setUploads((prev) =>
-      prev.map((t) =>
-        t.id === id && t.status === "queued"
-          ? { ...t, status: "canceled", error: "已取消" }
-          : t
-      )
-    );
-  }, []);
+  const cancelFileUpload = useCallback(
+    (id: string) => {
+      canceledUploadIdsRef.current.add(id);
+      const activeCtrl = uploadControllersRef.current.get(id);
+      if (activeCtrl) {
+        activeCtrl.abort();
+        return;
+      }
+      uploadQueueRef.current = uploadQueueRef.current.filter((q) => q.id !== id);
+      setUploads((prev) =>
+        prev.map((tItem) =>
+          tItem.id === id && tItem.status === "queued"
+            ? { ...tItem, status: "canceled", error: t("transfer.canceled") }
+            : tItem
+        )
+      );
+    },
+    [t]
+  );
 
   const clearFinishedUploads = useCallback(() => {
     setUploads((prev) =>

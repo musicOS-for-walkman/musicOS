@@ -7,6 +7,7 @@
  * vis_text_* rather than being ordinary widgets.
  */
 #include "frontends/lvgl/visualizer/internal.h"
+#include "shared/i18n.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -229,7 +230,7 @@ void vis_tape_draw(Visualizer *v, const int16_t *pcm, int frames,
     VisText text;
     vis_text_begin(c, &text);
     vis_text_draw(&text, fonts->text_xs, vis_rgb(C_DIM), 24, 4, 220,
-                  "磁带", LV_TEXT_ALIGN_LEFT);
+                  TR(STR_VIS_MODE_TAPE), LV_TEXT_ALIGN_LEFT);
     char stat[64];
     if (rate % 1000 == 0)
         snprintf(stat, sizeof(stat), "%s · %d kHz",
@@ -244,7 +245,7 @@ void vis_tape_draw(Visualizer *v, const int16_t *pcm, int frames,
                   PAPER_Y + 8, 260, "SIDE A", LV_TEXT_ALIGN_LEFT);
     vis_text_draw(&text, fonts->text_lg, vis_rgb(C_TAPE_INK), PAPER_X + 16,
                   PAPER_Y + 28, 600,
-                  v->info.title[0] ? v->info.title : "未播放",
+                  v->info.title[0] ? v->info.title : TR(STR_VIS_NOT_PLAYING),
                   LV_TEXT_ALIGN_LEFT);
     vis_text_draw(&text, fonts->text_sm, vis_rgb(C_TAPE_INK), PAPER_X + 16,
                   PAPER_Y + 62, 600,
@@ -273,20 +274,20 @@ void vis_tape_draw(Visualizer *v, const int16_t *pcm, int frames,
                   counter, LV_TEXT_ALIGN_LEFT);
     if (v->info.duration > 0)
         snprintf(sub, sizeof(sub), "SIDE A · %s · %s",
-                 v->info.playing ? "走带中" : "已暂停", dur);
+                 v->info.playing ? TR(STR_VIS_TAPE_PLAYING) : TR(STR_VIS_TAPE_PAUSED), dur);
     else
         snprintf(sub, sizeof(sub), "SIDE A · %s",
-                 v->info.playing ? "走带中" : "已暂停");
+                 v->info.playing ? TR(STR_VIS_TAPE_PLAYING) : TR(STR_VIS_TAPE_PAUSED));
     vis_text_draw(&text, fonts->text_xs, vis_rgb(C_DIM), 140, 450, 300, sub,
                   LV_TEXT_ALIGN_LEFT);
     vis_text_draw(&text, fonts->text_xs, vis_rgb(C_DIM), 520, 450, 256,
-                  "双击退出", LV_TEXT_ALIGN_RIGHT);
+                  TR(STR_VIS_EXIT_SHORT), LV_TEXT_ALIGN_RIGHT);
 
     if (!v->demo && (int32_t)(v->tape.hint_until - lv_tick_get()) > 0) {
         vis_canvas_fill_round_rect(c, 300, 2, 200, 24, 6,
                                    vis_rgb(C_ELEV));
         vis_text_draw(&text, fonts->text_xs, vis_rgb(C_TEXT), 300, 4, 200,
-                      "双击屏幕退出", LV_TEXT_ALIGN_CENTER);
+                      TR(STR_VIS_EXIT_HINT), LV_TEXT_ALIGN_CENTER);
     }
     vis_text_end(&text);
 

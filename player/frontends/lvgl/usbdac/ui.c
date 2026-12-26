@@ -1,4 +1,5 @@
 #include "frontends/lvgl/usbdac/internal.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "frontends/lvgl/ui/ui_transition.h"
 #include "frontends/lvgl/app/display_lvgl.h"
@@ -50,12 +51,15 @@ void usbdac_update_active_fields(UsbDacUI *u) {
     usbdac_fmt_rate(st, rate, sizeof(rate));
     if (u->rate_label) {
         if (streaming) lv_label_set_text(u->rate_label, rate);
-        else lv_label_set_text(u->rate_label, "就绪");
+        else lv_label_set_text(u->rate_label, TR(STR_UAC_READY));
     }
 
     if (u->badge_label) {
-        if (streaming && st->format[0]) lv_label_set_text(u->badge_label, st->format);
-        else lv_label_set_text(u->badge_label, "空闲");
+        char floc[48];
+        if (streaming && st->format[0])
+            lv_label_set_text(u->badge_label, i18n_localize(st->format, floc, sizeof(floc)));
+        else
+            lv_label_set_text(u->badge_label, TR(STR_UAC_IDLE));
         lv_obj_set_style_border_color(u->badge_box,
             (streaming && st->format[0]) ? C_ACCENT : C_LINE, 0);
         lv_obj_set_style_text_color(u->badge_label,
@@ -64,10 +68,10 @@ void usbdac_update_active_fields(UsbDacUI *u) {
 
     if (u->format_info) {
         if (!streaming) {
-            lv_label_set_text(u->format_info, "等待计算机播放");
+            lv_label_set_text(u->format_info, TR(STR_UAC_WAIT_PLAY));
         } else {
-            const char *ch = st->channels == 1 ? "单声道"
-                           : st->channels >= 2 ? "立体声" : "";
+            const char *ch = st->channels == 1 ? TR(STR_UAC_MONO)
+                           : st->channels >= 2 ? TR(STR_UAC_STEREO) : "";
             double mbps = (double)st->bytes_per_sec * 8.0 / 1000000.0;
             if (st->bits > 0 && ch[0])
                 snprintf(buf, sizeof(buf), "%d bit · %s · %.1f Mbps",
@@ -82,13 +86,13 @@ void usbdac_update_active_fields(UsbDacUI *u) {
 
     if (u->format_sub) {
         if (!streaming) {
-            lv_label_set_text(u->format_sub, "采样率将在主机开始播放后显示");
+            lv_label_set_text(u->format_sub, TR(STR_UAC_WAIT_RATE));
         } else if (st->buffer_ms > 0) {
-            snprintf(buf, sizeof(buf), "缓冲 %d ms · 延迟 %d ms",
+            snprintf(buf, sizeof(buf), TR(STR_UAC_BUF_LAT_FMT),
                      st->buffer_ms, st->latency_ms);
             lv_label_set_text(u->format_sub, buf);
         } else {
-            snprintf(buf, sizeof(buf), "延迟 %d ms", st->latency_ms);
+            snprintf(buf, sizeof(buf), TR(STR_UAC_LAT_FMT), st->latency_ms);
             lv_label_set_text(u->format_sub, buf);
         }
     }
@@ -98,7 +102,7 @@ void usbdac_update_active_fields(UsbDacUI *u) {
     usbdac_fmt_data(st->data_mb, data, sizeof(data));
     if (u->stat_data) lv_label_set_text(u->stat_data, data);
     if (u->stat_errors) {
-        snprintf(buf, sizeof(buf), "%d 次", st->xrun);
+        snprintf(buf, sizeof(buf), TR(STR_UAC_XRUN_FMT), st->xrun);
         lv_label_set_text(u->stat_errors, buf);
     }
 }
@@ -141,7 +145,7 @@ void usbdac_ui_status_line(const UsbDacUI *u, char *buf, size_t size) {
         if (size) buf[0] = 0;
         return;
     }
-    snprintf(buf, size, u->unavailable ? "USB DAC 不可用" : "USB DAC");
+    snprintf(buf, size, "%s", u->unavailable ? TR(STR_UAC_UNAVAILABLE) : "USB DAC");
 }
 
 /* build / refresh                                                     */
@@ -149,7 +153,7 @@ void usbdac_ui_status_line(const UsbDacUI *u, char *buf, size_t size) {
 
 void usbdac_update_header(UsbDacUI *u) {
     if (u->view == VIEW_DETAILS) {
-        lv_label_set_text(u->title, "连接详情");
+        lv_label_set_text(u->title, TR(STR_UAC_DETAILS));
         ui_set_hidden(u->subtitle, 1);
         ui_set_hidden(u->left_btn, 0);
         ui_set_hidden(u->right_btn, 1);
@@ -173,18 +177,19 @@ void usbdac_build_unavailable(UsbDacUI *u) {
                                C_DIM, 0, 0);
     lv_obj_center(icon);
 
-    lv_obj_t *title = ui_label_new(u->body, "USB DAC 不可用", u->fonts->text_lg,
+    lv_obj_t *title = ui_label_new(u->body, TR(STR_UAC_UNAVAILABLE), u->fonts->text_lg,
                                 C_STRONG, 24, 218);
     lv_obj_set_width(title, 432);
     lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
 
+    char rloc[160];
     const char *reason = u->unavailable_reason[0]
-                             ? u->unavailable_reason
-                             : "仅设备可用";
+                             ? i18n_localize(u->unavailable_reason, rloc, sizeof(rloc))
+                             : TR(STR_DEVICE_ONLY);
     lv_obj_t *why = ui_label_new(u->body, reason, u->fonts->text_sm, C_DIM, 40, 266);
     usbdac_label_wrap(why, 400, 72, LV_TEXT_ALIGN_CENTER);
 
-    ui_button(u->body, 120, 380, 240, 48, "关闭",
+    ui_button(u->body, 120, 380, 240, 48, TR(STR_CLOSE),
               u->fonts->text_base, UI_BTN_OUTLINE, usbdac_close_cb, u);
 }
 
@@ -295,7 +300,7 @@ void usbdac_ui_set_demo(UsbDacUI *u, const char *which) {
         memset(&u->demo_status, 0, sizeof(u->demo_status));
         u->demo_status.state = USB_DAC_OFF;
         snprintf(u->demo_status.error, sizeof(u->demo_status.error),
-                 "USB 声卡未启用");
+                 "%s", TR(STR_UAC_DEMO_OFF));
     } else if (!strcmp(which, "connecting")) {
         u->demo_status.state = USB_DAC_CONNECTING;
     } else if (!strcmp(which, "ready") || !strcmp(which, "idle")) {
@@ -316,12 +321,12 @@ void usbdac_ui_set_demo(UsbDacUI *u, const char *which) {
         snprintf(u->demo_status.host, sizeof(u->demo_status.host), "Windows 11");
         u->demo_status.uptime_s = 128;
         snprintf(u->demo_status.error, sizeof(u->demo_status.error),
-                 "主机在 10:42:18 断开连接。");
+                 "%s", TR(STR_UAC_DEMO_DISC));
     } else if (!strcmp(which, "error")) {
         memset(&u->demo_status, 0, sizeof(u->demo_status));
         u->demo_status.state = USB_DAC_ERROR;
         snprintf(u->demo_status.error, sizeof(u->demo_status.error),
-                 "card 4 / pcmC4D0c 不存在。");
+                 "%s", TR(STR_UAC_DEMO_ERR));
     } else if (!strcmp(which, "details")) {
         u->demo_view = VIEW_DETAILS;
     } else if (!strcmp(which, "exit") || !strcmp(which, "confirm")) {

@@ -1,5 +1,6 @@
 /* page_playlist.c - see page_playlist.h. */
 #include "frontends/lvgl/page/playlist.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "frontends/lvgl/ui/ui_scale.h"
 #include "frontends/lvgl/ui/cover_thumbs.h"
@@ -61,10 +62,13 @@ static void refresh_view(PlaylistView *v, int force);
 static void update_sub(PlaylistView *v) {
     int n = v->hooks.count ? v->hooks.count(v->hooks.ctx) : 0;
     const char *label = v->hooks.label ? v->hooks.label(v->hooks.ctx) : NULL;
+    char lloc[128];
     if (!label || !label[0])
         label = (v->hooks.is_custom && v->hooks.is_custom(v->hooks.ctx))
-                    ? "队列" : "音乐库";
-    lv_label_set_text_fmt(v->sub, "%s · %d 首", label, n);
+                    ? TR(STR_PAGE_QUEUE) : TR(STR_PAGE_LIBRARY);
+    else
+        label = i18n_localize(label, lloc, sizeof(lloc));
+    lv_label_set_text_fmt(v->sub, TR(STR_PAGE_PLAYLIST_SUB_FMT), label, n);
     if (v->origin_btn) {
         int has = v->hooks.has_origin && v->hooks.has_origin(v->hooks.ctx);
         ui_set_hidden(v->origin_btn, !has);
@@ -145,7 +149,9 @@ static void playlist_bind_row(UiList *l, int slot, int j) {
     lv_obj_set_style_text_color(v->pool_num[slot], sub, 0);
     ui_label_set_if_changed(v->pool_title[slot], t->title);
     lv_obj_set_style_text_color(v->pool_title[slot], col, 0);
-    ui_label_set_if_changed(v->pool_artist[slot], t->artist);
+    char aloc[128];
+    ui_label_set_if_changed(v->pool_artist[slot],
+                            i18n_localize(t->artist, aloc, sizeof(aloc)));
     lv_obj_set_style_text_color(v->pool_artist[slot], sub, 0);
     int dur = (int)(t->duration_ms / 1000);
     snprintf(buf, sizeof(buf), "%d:%02d", dur / 60, dur % 60);
@@ -178,7 +184,7 @@ static void playlist_gpu_row(void *ctx, int index, GpuBrowserRow *out) {
     out->passed = (index < cur);
     if (!t) return;
     snprintf(out->title, sizeof out->title, "%s", t->title);
-    snprintf(out->sub, sizeof out->sub, "%s", t->artist);
+    i18n_localize(t->artist, out->sub, sizeof out->sub);
     snprintf(out->cover, sizeof out->cover, "%s", t->cover);
     snprintf(out->track, sizeof out->track, "%s", t->path);
     int dur = (int)(t->duration_ms / 1000);
@@ -416,7 +422,7 @@ PlaylistView *playlist_view_create(lv_obj_t *parent, const UiFonts *fonts,
     ui_mark_interactive(ov);
     v->overlay = ov;
 
-    lv_obj_t *title = ui_label_new_overflow(ov, "正在播放", fonts->text_lg,
+    lv_obj_t *title = ui_label_new_overflow(ov, TR(STR_PAGE_NOW_PLAYING), fonts->text_lg,
                                             C_TEXT_STRONG, 60, 10);
     (void)title;
     /* Same text column as the title; x=24 put this under the back button. */

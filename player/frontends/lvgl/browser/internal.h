@@ -12,6 +12,7 @@
 
 #include "frontends/lvgl/browser/browser.h"
 #include "frontends/lvgl/ui/ui_library.h"
+#include "shared/i18n.h"
 #include "shared/pathcfg.h"
 #include "frontends/lvgl/ui/cover_thumbs.h"
 #include "frontends/lvgl/ui/ui_list.h"
@@ -228,7 +229,7 @@ void build_lib_hires_albums(BrowserUI *b);
 void build_lib_hires_artists(BrowserUI *b);
 void build_lib_filter(BrowserUI *b, int by_album, int hires_only);
 
-/* Prepend the "随机播放" row to a leaf page (tracks, album/artist detail,
+/* Prepend the "Shuffle" row to a leaf page (tracks, album/artist detail,
  * m3u tracks, file directory) when it has at least one playable row.  Returns
  * the number of playable rows, or 0 when no row was inserted. */
 int browser_page_add_shuffle(BrowserUI *b);

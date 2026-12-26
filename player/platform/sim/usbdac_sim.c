@@ -110,15 +110,15 @@ void usbdac_backend_get_status(UsbDacStatus *out) {
     out->state = (UsbDacState)st;
     out->buffer_ms = g_usb.buffer_ms;
     if (st == USB_DAC_OFF) {
-        snprintf(out->error, sizeof(out->error), "USB 声卡未启用");
+        snprintf(out->error, sizeof(out->error), "@i18n:UAC_SIM_OFF");
         return;
     }
     if (st == USB_DAC_CONNECTING) {
-        snprintf(out->error, sizeof(out->error), "正在切换 USB 功能");
+        snprintf(out->error, sizeof(out->error), "@i18n:UAC_SIM_SWITCH");
         return;
     }
     if (st == USB_DAC_DISCONNECTED) {
-        snprintf(out->error, sizeof(out->error), "主机已断开");
+        snprintf(out->error, sizeof(out->error), "@i18n:UAC_SIM_DISC");
         return;
     }
 

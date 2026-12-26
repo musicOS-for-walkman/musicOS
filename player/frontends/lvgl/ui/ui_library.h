@@ -18,8 +18,8 @@
 #include "musicos_frontend/mf_library.h"
 
 #define UI_LIB_MAX_TRACKS 4096
-#define UI_LIB_UNKNOWN_ALBUM "未知专辑"
-#define UI_LIB_UNKNOWN_ARTIST "未知艺术家"
+#define UI_LIB_UNKNOWN_ALBUM "@i18n:UNKNOWN_ALBUM"
+#define UI_LIB_UNKNOWN_ARTIST "@i18n:UNKNOWN_ARTIST"
 
 /* Shell build: bind the one SDK client.  Legacy build: no-op. */
 void ui_lib_bind(MfClient *mf);

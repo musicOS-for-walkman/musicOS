@@ -6,6 +6,7 @@
  * the page's explicit "应用" remains the single hardware write path.
  */
 #include "frontends/lvgl/eq/eq_internal.h"
+#include "shared/i18n.h"
 
 #include <stdio.h>
 
@@ -47,7 +48,7 @@ void eq_edit_open_num(EqUI *ui, EqNumField field, int band) {
         case EQ_NUM_FC: {
             if (band < 0 || band >= EQ_BANDS) return;
             const EqBand *b = &ui->st.band[band];
-            snprintf(title, sizeof(title), "第 %d 段 · 频率", band + 1);
+            snprintf(title, sizeof(title), TR(STR_EQ_NUM_FC_FMT), band + 1);
             cfg.title = title;
             cfg.unit = "Hz";
             cfg.min = 20.0;
@@ -60,7 +61,7 @@ void eq_edit_open_num(EqUI *ui, EqNumField field, int band) {
         case EQ_NUM_Q: {
             if (band < 0 || band >= EQ_BANDS) return;
             const EqBand *b = &ui->st.band[band];
-            snprintf(title, sizeof(title), "第 %d 段 · Q", band + 1);
+            snprintf(title, sizeof(title), TR(STR_EQ_NUM_Q_FMT), band + 1);
             cfg.title = title;
             cfg.unit = "";
             cfg.min = 0.10;
@@ -73,7 +74,7 @@ void eq_edit_open_num(EqUI *ui, EqNumField field, int band) {
         case EQ_NUM_GAIN: {
             if (band < 0 || band >= EQ_BANDS) return;
             const EqBand *b = &ui->st.band[band];
-            snprintf(title, sizeof(title), "第 %d 段 · 增益", band + 1);
+            snprintf(title, sizeof(title), TR(STR_EQ_NUM_GAIN_FMT), band + 1);
             cfg.title = title;
             cfg.unit = "dB";
             cfg.min = -12.0;
@@ -84,7 +85,7 @@ void eq_edit_open_num(EqUI *ui, EqNumField field, int band) {
             break;
         }
         case EQ_NUM_PREAMP:
-            cfg.title = "Preamp · 手动";
+            cfg.title = TR(STR_EQ_NUM_PREAMP);
             cfg.unit = "dB";
             cfg.min = -24.0;
             cfg.max = 0.0;

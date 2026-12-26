@@ -16,6 +16,7 @@
 #include "frontends/lvgl/settings/touch_test.h"
 
 #include "musicos_platform/input.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
@@ -373,25 +374,25 @@ static void tt_update(TouchTest *t, uint32_t now) {
 
     char buf[96];
     if (active)
-        snprintf(buf, sizeof(buf), "过去 1 秒：%.1f Hz", hz_1s);
+        snprintf(buf, sizeof(buf), TR(STR_SET_TT_RATE_FMT), hz_1s);
     else
-        snprintf(buf, sizeof(buf), "过去 1 秒：-- Hz");
+        snprintf(buf, sizeof(buf), "%s", TR(STR_SET_TT_RATE_IDLE));
     ui_label_set_if_changed(t->rate_label, buf);
 
     if (active) {
-        snprintf(buf, sizeof(buf), "中位 %.1f ms · p99 %.1f ms · 最大 %.1f ms",
+        snprintf(buf, sizeof(buf), TR(STR_SET_TT_GAP_FMT),
                  (double)med / 1000.0, (double)p99 / 1000.0,
                  (double)max_gap / 1000.0);
     } else {
-        snprintf(buf, sizeof(buf), "中位 -- ms · p99 -- ms · 最大 -- ms");
+        snprintf(buf, sizeof(buf), "%s", TR(STR_SET_TT_GAP_IDLE));
     }
     ui_label_set_if_changed(t->gap_label, buf);
 
     if (min_hz >= 0.0f)
-        snprintf(buf, sizeof(buf), "最低 %.1f Hz（5 秒）· 丢帧 %u · 峰值间隔 %.1f ms",
+        snprintf(buf, sizeof(buf), TR(STR_SET_TT_LOW_FMT),
                  (double)min_hz, drops_hi - drops_lo, (double)worst / 1000.0);
     else
-        snprintf(buf, sizeof(buf), "最低 -- · 丢帧 %u", drops_hi - drops_lo);
+        snprintf(buf, sizeof(buf), TR(STR_SET_TT_LOW_IDLE_FMT), drops_hi - drops_lo);
     ui_label_set_if_changed(t->low_label, buf);
 
     /* Hard numbers in player.log: the page is the only place that can touch
@@ -497,13 +498,13 @@ TouchTest *touch_test_create(lv_obj_t *parent, const UiFonts *fonts,
 
     t->pos_label = ui_label_new(t->root, "X ---   Y ---",
                                 fonts->text_lg, C_STRONG, 16, 10);
-    t->rate_label = ui_label_new(t->root, "过去 1 秒：-- Hz",
+    t->rate_label = ui_label_new(t->root, TR(STR_SET_TT_RATE_IDLE),
                                  fonts->text_base, C_ACCENT, 16, 42);
-    t->gap_label = ui_label_new(t->root, "中位 -- ms · p99 -- ms · 最大 -- ms",
+    t->gap_label = ui_label_new(t->root, TR(STR_SET_TT_GAP_IDLE),
                                 fonts->text_sm, C_TEXT, 16, 68);
-    t->low_label = ui_label_new(t->root, "最低 -- · 丢帧 0",
+    t->low_label = ui_label_new(t->root, TR(STR_SET_TT_LOW_INIT),
                                 fonts->text_xs, C_DIM, 16, 90);
-    ui_label_new(t->root, "间隔取 evdev 时间戳 · 丢帧 = 间隔 > 1.8×中位 · 曲线为最近 5 秒",
+    ui_label_new(t->root, TR(STR_SET_TT_FOOTER),
                  fonts->text_xs, C_DIM, 16, TT_H - 28);
 
     lv_obj_t *g120 = ui_label_new(t->root, "120", fonts->text_xs, C_DIM,

@@ -217,13 +217,13 @@ int wifi_ops_ssh_apply(int want_on, int wifi_powered, char *err, size_t err_cap)
     if (want_on && wifi_powered) {
         if (!wifi_ops_ssh_has_keys()) {
             if (err && err_cap)
-                snprintf(err, err_cap, "未配置 SSH 公钥（%s）", SSH_AUTH_KEYS);
+                snprintf(err, err_cap, "@i18n:SSH_NO_KEYS|%s", SSH_AUTH_KEYS);
             return -1;
         }
         char *const argv[] = { (char *)"musicos-ssh", (char *)"start", NULL };
         int rc = proc_run("/usr/bin/musicos-ssh", argv, PROC_SPAWN_QUIET);
         if (rc != 0 && err && err_cap)
-            snprintf(err, err_cap, "SSH 启动失败 (rc=%d)", rc);
+            snprintf(err, err_cap, "@i18n:SSH_START_ERR|%d", rc);
         return rc == 0 ? 0 : -1;
     }
     char *const argv[] = { (char *)"musicos-ssh", (char *)"stop", NULL };

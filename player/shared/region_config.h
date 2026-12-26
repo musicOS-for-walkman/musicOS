@@ -9,17 +9,20 @@
 #define PLAYER_REGION_CONFIG_H
 
 #include <stddef.h>
+#include "shared/i18n.h"
 
 #define REGION_TZ_MAX 48
+#define REGION_LOCALE_MAX 16
 
 typedef struct {
     const char *iana;
-    const char *label;
+    UiStrId label_id;
     const char *offset;
 } RegionTzEntry;
 
 typedef struct {
     char timezone[REGION_TZ_MAX];   /* IANA zone name, e.g. "Asia/Shanghai" */
+    char locale[REGION_LOCALE_MAX]; /* "zh_CN" or "en_US" */
     int clock_24h;                  /* 1 = 24-hour clock, 0 = 12-hour AM/PM */
     int ntp_auto;                   /* 1 = sync via NTP when Wi-Fi connects */
 } RegionConfig;
@@ -27,7 +30,8 @@ typedef struct {
 /* Curated IANA timezone list shown in Settings -> Region & Time. */
 const RegionTzEntry *region_tz_list(int *count);
 
-/* Human-readable Chinese label for an IANA timezone, or `tz` itself if custom. */
+/* Localized label for a RegionTzEntry or an IANA timezone (or `tz` if custom). */
+const char *region_tz_entry_label(const RegionTzEntry *entry);
 const char *region_tz_label(const char *tz);
 
 /* Validate an IANA timezone string (alphanumeric, '/', '_', '-', '+', '.';

@@ -539,6 +539,10 @@
       document.title = window.__musicosT('pageTitle');
       if (persist) {
         try { localStorage.setItem(LANG_KEY, current); } catch (e) {}
+        if (window.__musicosBooted) {
+          location.reload();
+          return;
+        }
       }
 
       var docsLink = document.getElementById('docs-link');
@@ -724,11 +728,14 @@
   })();
 
   // Emscripten module hooks must exist before the generated script runs.
+  var musicosLocale = (window.__musicosLang === 'zh') ? 'zh_CN' : 'en_US';
   var Module = {
     canvas: document.getElementById('canvas'),
+    arguments: ['--lang', musicosLocale],
     preRun: [function () {
       try {
         Module.ENV.MUSICOS_SCALE = '1';
+        Module.ENV.MUSICOS_LANG = musicosLocale;
         Module.FS.mkdirTree('/opt3/musicOS/data');
         Module.FS.mkdirTree('/run/musicos');
         Module.FS.mkdirTree('/contents_ext/MUSIC');

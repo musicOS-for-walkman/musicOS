@@ -1,4 +1,5 @@
 #include "frontends/lvgl/btsink/internal.h"
+#include "shared/i18n.h"
 
 /* ------------------------------------------------------------------ */
 /* shell                                                               */
@@ -31,11 +32,12 @@ void btsink_dialog_show(BtSinkUI *u, const char *title, const char *body) {
 
 void btsink_ask_exit(BtSinkUI *u) {
     if (!u) return;
-    char body[192];
-    const char *who = u->status.device[0] ? u->status.device : "已连接的设备";
-    snprintf(body, sizeof(body),
-             "将断开与 %s 的连接，并停止接收。", who);
-    btsink_dialog_show(u, "退出蓝牙接收？", body);
+    char body[192], dloc[128];
+    const char *who = u->status.device[0]
+                          ? i18n_localize(u->status.device, dloc, sizeof(dloc))
+                          : TR(STR_BTSINK_CONN_DEV_FALLBACK);
+    snprintf(body, sizeof(body), TR(STR_BTSINK_EXIT_BODY_FMT), who);
+    btsink_dialog_show(u, TR(STR_BTSINK_EXIT_TITLE), body);
 }
 
 void btsink_dialog_cancel_cb(lv_event_t *e) {
@@ -49,7 +51,7 @@ void btsink_dialog_ok_cb(lv_event_t *e) {
     if (u->hooks.deactivate && u->state != BT_SINK_IDLE) {
         int rc = u->hooks.deactivate(u->hooks.ctx);
         if (rc < 0 && u->hooks.on_toast) {
-            u->hooks.on_toast(u->hooks.ctx, "退出蓝牙接收失败，请重试");
+            u->hooks.on_toast(u->hooks.ctx, TR(STR_BTSINK_EXIT_FAILED));
         }
     }
     btsink_close_page(u);
@@ -57,7 +59,7 @@ void btsink_dialog_ok_cb(lv_event_t *e) {
 
 void btsink_make_shell(BtSinkUI *u, lv_obj_t *parent) {
     UiShellParams p = {
-        .title = "蓝牙接收",
+        .title = TR(STR_BTSINK_TITLE),
         .title_font = u->fonts->text_lg,
         .sub_font = u->fonts->text_sm,
         .icon_font = u->fonts->icon_xl,
@@ -83,9 +85,9 @@ void btsink_make_shell(BtSinkUI *u, lv_obj_t *parent) {
      * geometry lives in ui_dialog: the wrapped body re-measures the card so a
      * long device name cannot clip the buttons. */
     UiDialogParams dp = {
-        .title = "退出蓝牙接收？",
-        .cancel_text = "取消",
-        .ok_text = "断开并退出",
+        .title = TR(STR_BTSINK_EXIT_TITLE),
+        .cancel_text = TR(STR_CANCEL),
+        .ok_text = TR(STR_BTSINK_EXIT_BTN),
         .ok_danger = 1,
         .cancel_cb = btsink_dialog_cancel_cb,
         .ok_cb = btsink_dialog_ok_cb,

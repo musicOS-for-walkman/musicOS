@@ -35,6 +35,7 @@ int periph_web_cmd(PlayerUI *ui, int kind, const char *arg, int flag);
 void periph_region_status(PlayerUI *ui, SettingsRegionStatus *st);
 int periph_region_set(PlayerUI *ui, const char *timezone, int clock_24h,
                       int ntp_auto);
+int periph_region_set_locale(PlayerUI *ui, const char *locale);
 int periph_region_set_time(PlayerUI *ui, long long epoch_s);
 int periph_region_ntp_sync(PlayerUI *ui);
 

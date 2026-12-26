@@ -1,5 +1,6 @@
 /* ui/ui_dialog.c - see ui_dialog.h. */
 #include "frontends/lvgl/ui/ui_dialog.h"
+#include "shared/i18n.h"
 
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
@@ -86,12 +87,12 @@ void ui_dialog_create(UiDialog *out, lv_obj_t *parent, const UiFonts *fonts,
     lv_obj_set_style_text_line_space(out->body, 6, 0);
 
     out->cancel = ui_button(card, DIALOG_TEXT_X, 160, DIALOG_BTN_W, DIALOG_BTN_H,
-                            p->cancel_text ? p->cancel_text : "取消",
+                            p->cancel_text ? p->cancel_text : TR(STR_CANCEL),
                             fonts->text_base, UI_BTN_OUTLINE, p->cancel_cb,
                             p->user);
     out->ok = ui_button(card, DIALOG_TEXT_X + DIALOG_BTN_W + 16, 160,
                         DIALOG_BTN_W, DIALOG_BTN_H,
-                        p->ok_text ? p->ok_text : "确定", fonts->text_base,
+                        p->ok_text ? p->ok_text : TR(STR_OK), fonts->text_base,
                         p->ok_danger ? UI_BTN_DANGER : UI_BTN_ACCENT, p->ok_cb,
                         p->user);
 

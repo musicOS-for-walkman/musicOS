@@ -78,13 +78,13 @@ void handle_uac_event(const char *action, const char *format,
     if (strcmp(format, "PCM")) {
         if (g.streaming) close_stream();
         char msg[96];
-        snprintf(msg, sizeof(msg), "主机切换到 %s；当前仅支持 PCM",
-                 format[0] ? format : "非 PCM");
+        snprintf(msg, sizeof(msg), "@i18n:UAC_NON_PCM_FMT|%s",
+                 format[0] ? format : "@i18n:UAC_NON_PCM");
         stream_error(msg);
         return;
     }
     if (freq <= 0) {
-        stream_error("主机没有提供有效的采样率");
+        stream_error("@i18n:UAC_NO_RATE");
         return;
     }
     if (g.streaming && g.rate == freq && g.host_bits == bits) {

@@ -6,6 +6,7 @@
  */
 #include "frontends/lvgl/page/trackinfo.h"
 #include "frontends/lvgl/app/app_runtime.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "frontends/lvgl/ui/ui_scale.h"
 #include "shared/pathcfg.h"
@@ -124,7 +125,7 @@ static int fmt_lufs(TrackInfoSheet *s, const char *path, char *out, size_t cap) 
     double lufs = 0.0;
     int rc = ui_loudness_lookup(path, &lufs);
     if (rc == 0) { snprintf(out, cap, "%.1f LUFS", lufs); return 0; }
-    snprintf(out, cap, "未分析");
+    snprintf(out, cap, "%s", TR(STR_PAGE_TI_UNANALYZED));
     /* Queue analysis only once loudness.get confirms missing (rc < 0). */
     if (rc < 0 && s && !s->lufs_requested) {
         s->lufs_requested = 1;
@@ -234,8 +235,9 @@ static int add_row(TrackInfoSheet *s, int y, const char *label, const char *valu
     }
 
     int value_w = linkable ? 292 : 324;
-    lv_obj_t *v = ui_label_new(host, value, s->fonts->text_base, C_TEXT, 132,
-                               row_y + 14);
+    char vloc[256];
+    lv_obj_t *v = ui_label_new(host, i18n_localize(value, vloc, sizeof(vloc)),
+                               s->fonts->text_base, C_TEXT, 132, row_y + 14);
     ui_label_dot(v, value_w, 28, LV_TEXT_ALIGN_LEFT);
     s->last_value_label = v;
 
@@ -252,7 +254,7 @@ static int add_row(TrackInfoSheet *s, int y, const char *label, const char *valu
 
 static int add_path_row(TrackInfoSheet *s, int y, const char *path) {
     if (!path || !path[0]) return y;
-    lv_obj_t *label = ui_label_new(s->body, "路径", s->fonts->text_base, C_DIM, 24, y + 8);
+    lv_obj_t *label = ui_label_new(s->body, TR(STR_PAGE_TI_PATH), s->fonts->text_base, C_DIM, 24, y + 8);
     lv_obj_set_width(label, 432);
     /* Paths are long and have no spaces.  Give them two lines at the small
      * face; the second line clips rather than pushing the rows below it. */
@@ -367,12 +369,12 @@ static void picker_row_cb(lv_event_t *e) {
     if (idx < 0 || idx >= s->playlist_count) return;
     char msg[192];
     if (m3u_append_track(s->playlists[idx].path, s->track_path) != 0) {
-        snprintf(msg, sizeof(msg), "写入播放列表失败：%s", strerror(errno));
+        snprintf(msg, sizeof(msg), TR(STR_PAGE_TI_PLAYLIST_WRITE_ERR), strerror(errno));
         if (s->hooks.on_toast) s->hooks.on_toast(s->hooks.ctx, msg);
         return;
     }
     ui_lib_playlist_refresh(s->playlists[idx].path);
-    snprintf(msg, sizeof(msg), "已添加到：%s", s->playlists[idx].name);
+    snprintf(msg, sizeof(msg), TR(STR_PAGE_TI_ADDED_TO), s->playlists[idx].name);
     picker_close(s);
     trackinfo_gpu_open(s);
     if (s->hooks.on_toast) s->hooks.on_toast(s->hooks.ctx, msg);
@@ -407,7 +409,7 @@ static void picker_open(TrackInfoSheet *s) {
     lv_obj_set_style_border_width(card, 1, 0);
     lv_obj_set_style_border_color(card, C_LINE, 0);
     lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    ui_label_new(card, "添加到播放列表", s->fonts->text_lg, C_STRONG, 20, 18);
+    ui_label_new(card, TR(STR_PAGE_TI_ADD_TO_PLAYLIST), s->fonts->text_lg, C_STRONG, 20, 18);
 
     lv_obj_t *list = ui_obj_new(card, 0, 58, 432, 278);
     lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
@@ -415,7 +417,7 @@ static void picker_open(TrackInfoSheet *s) {
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
 
     if (s->playlist_count == 0) {
-        lv_obj_t *empty = ui_label_new(list, "没有可用的 m3u 播放列表",
+        lv_obj_t *empty = ui_label_new(list, TR(STR_PAGE_TI_NO_PLAYLIST),
                                        s->fonts->text_base, C_DIM, 0, 90);
         lv_obj_set_width(empty, 432);
         lv_obj_set_style_text_align(empty, LV_TEXT_ALIGN_CENTER, 0);
@@ -432,7 +434,7 @@ static void picker_open(TrackInfoSheet *s) {
             ui_label_dot(name, 330, 26, LV_TEXT_ALIGN_LEFT);
             lv_obj_t *sub = ui_label_new(row,
                                          music_path_is_sd(s->playlists[i].path)
-                                             ? "SD 卡 · m3u" : "内部存储 · m3u",
+                                             ? TR(STR_PAGE_TI_SD_M3U) : TR(STR_PAGE_TI_INTERNAL_M3U),
                                          s->fonts->text_xs, C_DIM, 12, 36);
             (void)sub;
             ui_label_new(row, LV_SYMBOL_RIGHT, ui_icon(24), C_CHEVRON, 360, 20);
@@ -443,7 +445,7 @@ static void picker_open(TrackInfoSheet *s) {
             }
         }
     }
-    ui_button(card, 20, 352, 392, 48, "取消", s->fonts->text_base,
+    ui_button(card, 20, 352, 392, 48, TR(STR_CANCEL), s->fonts->text_base,
               UI_BTN_OUTLINE, picker_cancel_cb, s);
 
     s->picker = ov;
@@ -483,11 +485,11 @@ static int build_rows(TrackInfoSheet *s, const MfTrackInfo *t) {
     snprintf(s->track_title, sizeof(s->track_title), "%s", t->title);
     int y = 0;
 
-    y = add_section(s, y, "快捷操作");
-    y = add_action_row(s, y, "添加到播放列表");
+    y = add_section(s, y, TR(STR_PAGE_TI_SEC_ACTIONS));
+    y = add_action_row(s, y, TR(STR_PAGE_TI_ADD_TO_PLAYLIST));
     const char *base = strrchr(t->path, '/');
     base = base ? base + 1 : t->path;
-    y = add_row(s, y, "文件名", base, LINK_FILE, NULL);
+    y = add_row(s, y, TR(STR_PAGE_TI_FILENAME), base, LINK_FILE, NULL);
 
     char rate[32], depth[32], duration[32], size[32], bitrate[32], channels[32];
     fmt_rate(parse_rate(t), rate, sizeof(rate));
@@ -497,49 +499,49 @@ static int build_rows(TrackInfoSheet *s, const MfTrackInfo *t) {
     fmt_duration((int)(t->duration_ms / 1000), duration, sizeof(duration));
     fmt_size(t->file_size, size, sizeof(size));
     fmt_bitrate(t, bitrate, sizeof(bitrate));
-    if (t->channels == 1) snprintf(channels, sizeof(channels), "单声道");
-    else if (t->channels == 2) snprintf(channels, sizeof(channels), "立体声");
-    else if (t->channels > 2) snprintf(channels, sizeof(channels), "%d 声道", t->channels);
+    if (t->channels == 1) snprintf(channels, sizeof(channels), "%s", TR(STR_PAGE_TI_MONO));
+    else if (t->channels == 2) snprintf(channels, sizeof(channels), "%s", TR(STR_PAGE_TI_STEREO));
+    else if (t->channels > 2) snprintf(channels, sizeof(channels), TR(STR_PAGE_TI_CHANNELS_FMT), t->channels);
     else channels[0] = 0;
 
-    y = add_section(s, y, "基本信息");
-    y = add_row(s, y, "标题", t->title[0] ? t->title : "—", LINK_NONE, NULL);
+    y = add_section(s, y, TR(STR_PAGE_TI_SEC_BASIC));
+    y = add_row(s, y, TR(STR_PAGE_TI_TITLE), t->title[0] ? t->title : "—", LINK_NONE, NULL);
 
     int artists = t->artist_count;
     if (artists > MF_MAX_TRACK_ARTISTS) artists = MF_MAX_TRACK_ARTISTS;
     if (artists == 0 && t->artist[0]) {
         int link = LINK_ARTIST;
-        y = add_row(s, y, "艺术家", t->artist, link, NULL);
+        y = add_row(s, y, TR(STR_PAGE_TI_ARTIST), t->artist, link, NULL);
     }
     for (int i = 0; i < artists; i++) {
         if (!t->artists[i][0]) continue;
         int link = t->artist[0] ? LINK_ARTIST : LINK_NONE;
-        y = add_row(s, y, i == 0 ? "艺术家" : "", t->artists[i], link, NULL);
+        y = add_row(s, y, i == 0 ? TR(STR_PAGE_TI_ARTIST) : "", t->artists[i], link, NULL);
     }
 
     const char *album = t->album[0] ? t->album : UI_LIB_UNKNOWN_ALBUM;
-    y = add_row(s, y, "专辑", album, t->album[0] ? LINK_ALBUM : LINK_NONE,
+    y = add_row(s, y, TR(STR_PAGE_TI_ALBUM), album, t->album[0] ? LINK_ALBUM : LINK_NONE,
                 t->album_artist);
 
     if (t->album_artist[0]) {
         int link = ui_lib_has_track_artist(t->album_artist) ? LINK_ARTIST : LINK_NONE;
-        y = add_row(s, y, "专辑艺术家", t->album_artist, link, NULL);
+        y = add_row(s, y, TR(STR_PAGE_TI_ALBUM_ARTIST), t->album_artist, link, NULL);
     }
     if (t->track_no > 0) {
         char no[16];
         snprintf(no, sizeof(no), "%02d", t->track_no);
-        y = add_row(s, y, "音轨", no, LINK_NONE, NULL);
+        y = add_row(s, y, TR(STR_PAGE_TI_TRACK_NO), no, LINK_NONE, NULL);
     }
     if (t->disc_no > 0) {
         char no[16];
         snprintf(no, sizeof(no), "%d", t->disc_no);
-        y = add_row(s, y, "碟号", no, LINK_NONE, NULL);
+        y = add_row(s, y, TR(STR_PAGE_TI_DISC_NO), no, LINK_NONE, NULL);
     }
 
-    y = add_section(s, y, "音频");
-    y = add_row(s, y, "编码", t->codec[0] ? t->codec : "—", LINK_NONE, NULL);
-    y = add_row(s, y, "采样率", rate, LINK_NONE, NULL);
-    y = add_row(s, y, "位深", depth, LINK_NONE, NULL);
+    y = add_section(s, y, TR(STR_PAGE_TI_SEC_AUDIO));
+    y = add_row(s, y, TR(STR_PAGE_TI_CODEC), t->codec[0] ? t->codec : "—", LINK_NONE, NULL);
+    y = add_row(s, y, TR(STR_PAGE_TI_SAMPLE_RATE), rate, LINK_NONE, NULL);
+    y = add_row(s, y, TR(STR_PAGE_TI_BIT_DEPTH), depth, LINK_NONE, NULL);
     int out_bits = s->hooks.output_bits ? s->hooks.output_bits() : 0;
     if (out_bits > 0) {
         /* Library metadata wins when present; a file opened directly (no
@@ -551,30 +553,30 @@ static int build_rows(TrackInfoSheet *s, const MfTrackInfo *t) {
         const char *name = out_bits >= 32 ? "S32" : out_bits >= 24 ? "S24" : "S16";
         char out[40];
         if (src_bits > 0 && src_bits > out_bits)
-            snprintf(out, sizeof(out), "%s（%d bit 降级）", name, src_bits);
+            snprintf(out, sizeof(out), TR(STR_PAGE_TI_OUT_DOWN_FMT), name, src_bits);
         else if (src_bits > 0 && out_bits > src_bits)
-            snprintf(out, sizeof(out), "%s（%d bit 扩展）", name, src_bits);
+            snprintf(out, sizeof(out), TR(STR_PAGE_TI_OUT_UP_FMT), name, src_bits);
         else if (src_bits > 0)
-            snprintf(out, sizeof(out), "%s（原生）", name);
+            snprintf(out, sizeof(out), TR(STR_PAGE_TI_OUT_NATIVE_FMT), name);
         else
             snprintf(out, sizeof(out), "%s", name);
-        y = add_row(s, y, "输出格式", out, LINK_NONE, NULL);
+        y = add_row(s, y, TR(STR_PAGE_TI_OUTPUT_FMT), out, LINK_NONE, NULL);
     }
-    y = add_row(s, y, "平均码率", bitrate, LINK_NONE, NULL);
-    y = add_row(s, y, "声道", channels, LINK_NONE, NULL);
+    y = add_row(s, y, TR(STR_PAGE_TI_BITRATE), bitrate, LINK_NONE, NULL);
+    y = add_row(s, y, TR(STR_PAGE_TI_CHANNELS), channels, LINK_NONE, NULL);
     char lufs[48];
     int lufs_pending = fmt_lufs(s, t->path, lufs, sizeof(lufs));
-    y = add_row(s, y, "响度", lufs, LINK_NONE, NULL);
+    y = add_row(s, y, TR(STR_PAGE_TI_LOUDNESS), lufs, LINK_NONE, NULL);
     s->lufs_label = s->last_value_label;
     if (lufs_pending) {
         if (!s->lufs_timer) s->lufs_timer = lv_timer_create(lufs_timer_cb, 100, s);
         else lv_timer_resume(s->lufs_timer);
     }
-    y = add_row(s, y, "时长", duration, LINK_NONE, NULL);
+    y = add_row(s, y, TR(STR_PAGE_TI_DURATION), duration, LINK_NONE, NULL);
 
-    y = add_section(s, y, "文件");
+    y = add_section(s, y, TR(STR_PAGE_TI_SEC_FILE));
     y = add_path_row(s, y, t->path);
-    y = add_row(s, y, "大小", size, LINK_NONE, NULL);
+    y = add_row(s, y, TR(STR_PAGE_TI_SIZE), size, LINK_NONE, NULL);
 
     /* A little breathing room after the last row (the body scrolls). */
     ui_obj_new(s->body, 0, y, UI_SCREEN_W, 16);
@@ -731,7 +733,7 @@ TrackInfoSheet *track_info_create(lv_obj_t *parent, const UiFonts *fonts,
     lv_obj_set_style_bg_opa(handle, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(handle, LV_RADIUS_CIRCLE, 0);
 
-    lv_obj_t *title = ui_label_new(s->sheet, "歌曲信息", fonts->text_lg, C_STRONG, 24, 26);
+    lv_obj_t *title = ui_label_new(s->sheet, TR(STR_PAGE_TI_HEADER), fonts->text_lg, C_STRONG, 24, 26);
     (void)title;
 
     lv_obj_t *close = ui_obj_new(s->sheet, 420, 18, UI_HIT, UI_HIT);

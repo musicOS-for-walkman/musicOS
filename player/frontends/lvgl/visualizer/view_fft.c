@@ -1,5 +1,6 @@
 /* visualizer/view_fft.c - full-screen log-frequency spectrum. */
 #include "frontends/lvgl/visualizer/internal.h"
+#include "shared/i18n.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -104,9 +105,9 @@ void vis_fft_draw(Visualizer *v, const int16_t *pcm, int frames,
 
     char stat[96];
     if (!v->info.playing) {
-        snprintf(stat, sizeof(stat), "已暂停 · 静音");
+        snprintf(stat, sizeof(stat), "%s", TR(STR_VIS_PAUSED_SILENT));
     } else if (vis_spectrum_peak_hz(&v->spectrum) > 1.0) {
-        snprintf(stat, sizeof(stat), "峰值 %d Hz · %d dB",
+        snprintf(stat, sizeof(stat), TR(STR_VIS_PEAK_FMT),
                  (int)lround(vis_spectrum_peak_hz(&v->spectrum)),
                  (int)lround(vis_spectrum_peak_db(&v->spectrum)));
     } else {
@@ -117,8 +118,8 @@ void vis_fft_draw(Visualizer *v, const int16_t *pcm, int frames,
 
     char mode[64];
     if (rate % 1000 == 0)
-        snprintf(mode, sizeof(mode), "频谱 · %d 段 · %d kHz", VIS_FFT_BANDS, rate / 1000);
+        snprintf(mode, sizeof(mode), TR(STR_VIS_FFT_MODE_INT_FMT), VIS_FFT_BANDS, rate / 1000);
     else
-        snprintf(mode, sizeof(mode), "频谱 · %d 段 · %.1f kHz", VIS_FFT_BANDS, rate / 1000.0);
+        snprintf(mode, sizeof(mode), TR(STR_VIS_FFT_MODE_FLT_FMT), VIS_FFT_BANDS, rate / 1000.0);
     ui_label_set_if_changed(v->lbl_mode, mode);
 }

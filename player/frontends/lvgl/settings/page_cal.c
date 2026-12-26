@@ -53,22 +53,24 @@ static void cal_apply_b(SettingsUI *s) {
 
 static void cal_refresh_labels(SettingsUI *s) {
     SettingsCal *c = &s->cal;
-    char buf[96];
+    char buf[128];
 
     for (int r = 0; r < VOLUME_CAL_ROUTE_COUNT; r++) {
         if (!c->route_rows[r].value) continue;
         VolumeCalCurve curve;
         int saved = ui_volume_cal_load((VolumeCalRoute)r, &curve) == 0;
         const char *v = "";
-        if (c->route == r) v = saved ? "已选·已存" : "已选";
-        else if (saved) v = "已标定";
+        if (c->route == r)
+            v = TR(saved ? STR_SET_CAL_ROUTE_SEL_SAVED : STR_SET_CAL_ROUTE_SEL);
+        else if (saved)
+            v = TR(STR_SET_CAL_ROUTE_SAVED);
         ui_label_set_if_changed(c->route_rows[r].value, v);
     }
 
     if (c->start_row.value) {
-        const char *v = "开始";
-        if (c->active) v = "停止";
-        else if (c->complete) v = "已完成";
+        const char *v = TR(STR_SET_CAL_START);
+        if (c->active) v = TR(STR_STOP);
+        else if (c->complete) v = TR(STR_SET_CAL_COMPLETED);
         ui_label_set_if_changed(c->start_row.value, v);
     }
     if (c->a_row.value) {
@@ -88,29 +90,29 @@ static void cal_refresh_labels(SettingsUI *s) {
         ui_label_set_if_changed(c->trim_row.value, buf);
     }
     if (c->match_row.value) {
-        if (c->complete) snprintf(buf, sizeof(buf), "完成");
+        if (c->complete) snprintf(buf, sizeof(buf), "%s", TR(STR_SET_CAL_DONE));
         else snprintf(buf, sizeof(buf), "%d/%d", c->anchor,
                       VOLUME_CAL_ANCHOR_COUNT);
         ui_label_set_if_changed(c->match_row.value, buf);
     }
     if (c->save_row.value) {
-        const char *v = "未完成";
-        if (c->saved) v = "已保存";
-        else if (c->complete) v = "可保存";
+        const char *v = TR(STR_SET_CAL_INCOMPLETE);
+        if (c->saved) v = TR(STR_SET_TOAST_SAVED);
+        else if (c->complete) v = TR(STR_SET_CAL_READY_SAVE);
         ui_label_set_if_changed(c->save_row.value, v);
     }
     if (c->status) {
-        if (c->complete)
-            snprintf(buf, sizeof(buf),
-                     "已完成 4 组，点击保存写入 %s 曲线。",
-                     ui_volume_cal_route_name((VolumeCalRoute)c->route));
-        else if (c->active)
-            snprintf(buf, sizeof(buf),
-                     "第 %d/%d 组：切换 A / B，调 B 衰减至响度一致。",
+        if (c->complete) {
+            char rname[64];
+            i18n_localize(ui_volume_cal_route_name((VolumeCalRoute)c->route),
+                          rname, sizeof(rname));
+            snprintf(buf, sizeof(buf), TR(STR_SET_CAL_STATUS_DONE_FMT), rname);
+        } else if (c->active) {
+            snprintf(buf, sizeof(buf), TR(STR_SET_CAL_STATUS_RUN_FMT),
                      c->anchor + 1, VOLUME_CAL_ANCHOR_COUNT);
-        else
-            snprintf(buf, sizeof(buf),
-                     "选择输出后开始，持续播放 1 kHz 测试音。");
+        } else {
+            snprintf(buf, sizeof(buf), "%s", TR(STR_SET_CAL_STATUS_IDLE));
+        }
         ui_label_set_if_changed(c->status, buf);
     }
 }
@@ -132,9 +134,10 @@ static void cal_route_cb(lv_event_t *e) {
     c->trim_db = 10.0;
     memset(c->deltas, 0, sizeof(c->deltas));
     cal_refresh_labels(s);
-    char msg[64];
-    snprintf(msg, sizeof(msg), "已选择 %s",
-             ui_volume_cal_route_name((VolumeCalRoute)route));
+    char rname[64], msg[96];
+    i18n_localize(ui_volume_cal_route_name((VolumeCalRoute)route),
+                  rname, sizeof(rname));
+    snprintf(msg, sizeof(msg), TR(STR_SET_CAL_TOAST_SELECTED_FMT), rname);
     show_toast(s, msg);
 }
 
@@ -147,28 +150,28 @@ static void cal_start_cb(lv_event_t *e) {
         ui_audio_cal_stop();
         c->active = 0;
         cal_refresh_labels(s);
-        show_toast(s, "测试音已停止");
+        show_toast(s, TR(STR_SET_CAL_TOAST_STOPPED));
         return;
     }
 
 #ifdef MUSICOS_HOST
     /* The desktop build has no CXD3778GF volume table; keep it a layout
      * preview instead of starting a tone that can never be matched. */
-    show_toast(s, "仅设备可用");
+    show_toast(s, TR(STR_DEVICE_ONLY));
     return;
 #endif
 
     if (ui_audio_external_output_active()) {
-        show_toast(s, "USB DAC 模式占用输出，无法校准");
+        show_toast(s, TR(STR_SET_CAL_TOAST_USBDAC_BUSY));
         return;
     }
     if (strstr(ui_audio_pcm_device(), "bluealsa")) {
-        show_toast(s, "蓝牙输出中，无法校准本机 DAC");
+        show_toast(s, TR(STR_SET_CAL_TOAST_BT_BUSY));
         return;
     }
 
     if (!ui_audio_cal_ready()) {
-        show_toast(s, "硬件音量表不可用，无法校准");
+        show_toast(s, TR(STR_SET_CAL_TOAST_NO_HW_CAL));
         return;
     }
 
@@ -184,27 +187,27 @@ static void cal_start_cb(lv_event_t *e) {
     ui_audio_cal_set_step(VOLUME_CAL_ANCHOR_BASE);
     if (ui_audio_cal_start() != 0) {
         ui_audio_cal_set_step(-1);
-        show_toast(s, "无法启动测试音");
+        show_toast(s, TR(STR_SET_CAL_TOAST_START_ERR));
         return;
     }
     if (!ui_audio_cal_hw_available()) {
         ui_audio_cal_stop();
         ui_audio_cal_set_step(-1);
-        show_toast(s, "硬件音量表不可用");
+        show_toast(s, TR(STR_SET_CAL_TOAST_NO_HW));
         return;
     }
 
     c->active = 1;
     cal_apply_a(s);
     cal_refresh_labels(s);
-    show_toast(s, "测试音开始：先调 B 衰减到与 A 一致");
+    show_toast(s, TR(STR_SET_CAL_TOAST_STARTED));
 }
 
 static void cal_a_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s) return;
     if (!s->cal.active) {
-        show_toast(s, "请先开始测试音");
+        show_toast(s, TR(STR_SET_CAL_TOAST_START_FIRST));
         return;
     }
     cal_apply_a(s);
@@ -215,7 +218,7 @@ static void cal_b_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s) return;
     if (!s->cal.active) {
-        show_toast(s, "请先开始测试音");
+        show_toast(s, TR(STR_SET_CAL_TOAST_START_FIRST));
         return;
     }
     cal_apply_b(s);
@@ -244,7 +247,7 @@ static void cal_match_cb(lv_event_t *e) {
     SettingsCal *c = &s->cal;
 
     if (!c->active || c->complete) {
-        show_toast(s, "请先开始一组测试");
+        show_toast(s, TR(STR_SET_CAL_TOAST_START_GROUP));
         return;
     }
 
@@ -255,7 +258,7 @@ static void cal_match_cb(lv_event_t *e) {
         if (ui_volume_cal_build(c->deltas, VOLUME_CAL_ANCHOR_COUNT,
                              VOLUME_CAL_ANCHOR_BASE,
                              VOLUME_CAL_ANCHOR_STEP, &c->curve) != 0) {
-            show_toast(s, "曲线计算失败，请重来");
+            show_toast(s, TR(STR_SET_CAL_TOAST_BUILD_ERR));
             c->anchor = 0;
             memset(c->deltas, 0, sizeof(c->deltas));
             cal_refresh_labels(s);
@@ -265,14 +268,14 @@ static void cal_match_cb(lv_event_t *e) {
         ui_audio_cal_stop();
         c->active = 0;
         cal_refresh_labels(s);
-        show_toast(s, "4 组完成：点击保存");
+        show_toast(s, TR(STR_SET_CAL_TOAST_ALL_DONE));
         return;
     }
 
     c->trim_db = 10.0;
     cal_apply_a(s);
     cal_refresh_labels(s);
-    show_toast(s, "已记录，开始下一组");
+    show_toast(s, TR(STR_SET_CAL_TOAST_NEXT));
 }
 
 static void cal_save_cb(lv_event_t *e) {
@@ -280,16 +283,16 @@ static void cal_save_cb(lv_event_t *e) {
     if (!s) return;
     SettingsCal *c = &s->cal;
     if (!c->complete) {
-        show_toast(s, "先完成 4 组测量");
+        show_toast(s, TR(STR_SET_CAL_TOAST_NEED_4));
         return;
     }
     if (ui_volume_cal_save((VolumeCalRoute)c->route, &c->curve) != 0) {
-        show_toast(s, "保存失败");
+        show_toast(s, TR(STR_SET_CAL_TOAST_SAVE_ERR));
         return;
     }
     c->saved = 1;
     cal_refresh_labels(s);
-    show_toast(s, "已保存标定曲线");
+    show_toast(s, TR(STR_SET_CAL_TOAST_SAVED));
 }
 
 static void add_trim_row(SettingsUI *s, int y, int idx, const char *title) {
@@ -307,29 +310,27 @@ void build_cal(SettingsUI *s) {
     if (c->trim_db <= 0.0) c->trim_db = 10.0;
 
     int y = 12;
-    y = add_section(s, y, "标定对象");
+    y = add_section(s, y, TR(STR_SET_CAL_SEC_TARGET));
 
     for (int r = 0; r < VOLUME_CAL_ROUTE_COUNT; r++) {
-        char sub[64];
+        char sub[64], rname[64];
         int high = (r == VOLUME_CAL_ROUTE_SE_HG ||
                     r == VOLUME_CAL_ROUTE_BTL_100);
-        snprintf(sub, sizeof(sub), "DAC 表 %s · %s",
+        snprintf(sub, sizeof(sub), TR(STR_SET_CAL_ROUTE_SUB_FMT),
                  ui_volume_cal_route_key((VolumeCalRoute)r),
-                 high ? "高增益" : "正常增益");
+                 TR(high ? STR_SET_SND_HIGH_GAIN : STR_SET_CAL_NORMAL_GAIN));
+        i18n_localize(ui_volume_cal_route_name((VolumeCalRoute)r),
+                      rname, sizeof(rname));
         SettingsRow row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_AUDIO,
-                                  ui_volume_cal_route_name((VolumeCalRoute)r),
-                                  sub, "", 0, cal_route_cb, s);
+                                  rname, sub, "", 0, cal_route_cb, s);
         if (row.row) lv_obj_set_user_data(row.row, (void *)(intptr_t)r);
         c->route_rows[r] = row;
         y += CAL_ROW_H;
     }
 
-    y = add_section(s, y + 8, "说明");
+    y = add_section(s, y + 8, TR(STR_SET_CAL_SEC_GUIDE));
     lv_obj_t *hint = ui_label_new(
-        s->host,
-        "1. 选择与当前耳机一致的输出，开始播放 1 kHz 测试音。\n"
-        "2. 切换 A / B 并调 B 衰减至响度一致，点“匹配完成”。\n"
-        "3. 完成 4 组后保存。请勿在高音量下佩戴。",
+        s->host, TR(STR_SET_CAL_GUIDE_TEXT),
         s->fonts->text_base, C_DIM, 24, y + 4);
     lv_obj_set_width(hint, 432);
     lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
@@ -337,30 +338,30 @@ void build_cal(SettingsUI *s) {
     c->hint = hint;
     y += 148;
 
-    c->start_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_PLAY, "测试音",
-                           NULL, "开始", 0,
+    c->start_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_PLAY, TR(STR_SET_CAL_TONE),
+                           NULL, TR(STR_SET_CAL_START), 0,
                            cal_start_cb, s);
     y += CAL_ROW_H + 8;
 
-    c->a_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_AUDIO, "A（参考）",
+    c->a_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_AUDIO, TR(STR_SET_CAL_A_REF),
                        "PCM 0 dB", "", 0, cal_a_cb, s);
     y += CAL_ROW_H;
-    c->b_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_AUDIO, "B（对比）",
-                       "+20 步 + 衰减", "", 0, cal_b_cb, s);
+    c->b_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_AUDIO, TR(STR_SET_CAL_B_CMP),
+                       TR(STR_SET_CAL_B_SUB), "", 0, cal_b_cb, s);
     y += CAL_ROW_H + 8;
 
-    c->trim_row = add_row(s, y, CAL_TRIM_ROW_H, NULL, "B 衰减", NULL, "10.0 dB",
-                          0, NULL, NULL);
+    c->trim_row = add_row(s, y, CAL_TRIM_ROW_H, NULL, TR(STR_SET_CAL_B_TRIM),
+                          NULL, "10.0 dB", 0, NULL, NULL);
     y += CAL_TRIM_ROW_H;
     add_trim_row(s, y, 0, "−1.0 dB"); y += CAL_TRIM_ROW_H;
     add_trim_row(s, y, 1, "−0.1 dB"); y += CAL_TRIM_ROW_H;
     add_trim_row(s, y, 2, "+0.1 dB"); y += CAL_TRIM_ROW_H;
     add_trim_row(s, y, 3, "+1.0 dB"); y += CAL_TRIM_ROW_H + 8;
 
-    c->match_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_OK, "匹配完成",
+    c->match_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_OK, TR(STR_SET_CAL_MATCH_DONE),
                            NULL, "", 0, cal_match_cb, s);
     y += CAL_ROW_H;
-    c->save_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_SAVE, "保存标定",
+    c->save_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_SAVE, TR(STR_SET_CAL_SAVE),
                           NULL, "", 0,
                           cal_save_cb, s);
     y += CAL_ROW_H + 12;

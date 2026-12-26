@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "classic_i18n.h"
 #include "classic_library.h"
 
 #define NAV_QUEUE_CAP 2048
@@ -21,9 +22,9 @@ static bool has_now_playing(const ClassicApp *app) {
 }
 
 static const char *repeat_mode_str(MfPlayMode m) {
-    if (m == MF_MODE_ONE) return "One";
-    if (m == MF_MODE_PAUSE) return "Off";
-    return "All";
+    if (m == MF_MODE_ONE) return classic_tr("单曲", "One");
+    if (m == MF_MODE_PAUSE) return classic_tr("关", "Off");
+    return classic_tr("全部", "All");
 }
 
 int classic_nav_row_count(ClassicApp *app) {
@@ -68,7 +69,7 @@ int classic_nav_row_count(ClassicApp *app) {
         return n;
     }
     case SCR_QUEUE:       return mf_queue_row_count(app->mf);
-    case SCR_SETTINGS:    return 7;
+    case SCR_SETTINGS:    return 8;
     default:              return 0;
     }
 }
@@ -90,23 +91,30 @@ void classic_nav_row_info(ClassicApp *app, int row,
 
     switch (fr->kind) {
     case SCR_MAIN: {
-        static const char *const kMain[] = {
+        static const char *const kMainZh[] = {
+            "音乐", "封面流", "播放列表", "艺术家", "专辑",
+            "歌曲", "随机播放歌曲", "设置", "正在播放"
+        };
+        static const char *const kMainEn[] = {
             "Music", "Cover Flow", "Playlists", "Artists", "Albums",
             "Songs", "Shuffle Songs", "Settings", "Now Playing"
         };
         if (row >= 0 && row < 9) {
-            copy_str(label, lcap, kMain[row]);
+            copy_str(label, lcap, classic_tr(kMainZh[row], kMainEn[row]));
             if (chevron) *chevron = (row != 6);
         }
         break;
     }
     case SCR_MUSIC: {
-        static const char *const kMusic[] = {
+        static const char *const kMusicZh[] = {
+            "封面流", "播放列表", "艺术家", "专辑", "歌曲", "文件夹", "队列"
+        };
+        static const char *const kMusicEn[] = {
             "Cover Flow", "Playlists", "Artists", "Albums",
             "Songs", "Folders", "Queue"
         };
         if (row >= 0 && row < 7) {
-            copy_str(label, lcap, kMusic[row]);
+            copy_str(label, lcap, classic_tr(kMusicZh[row], kMusicEn[row]));
             if (chevron) *chevron = true;
         }
         break;
@@ -114,7 +122,8 @@ void classic_nav_row_info(ClassicApp *app, int row,
     case SCR_PLAYLISTS: {
         MfPlaylistInfo pl;
         if (mf_lib_playlist_at(app->mf, row, &pl)) {
-            copy_str(label, lcap, pl.name[0] ? pl.name : "Playlist");
+            copy_str(label, lcap,
+                     pl.name[0] ? pl.name : classic_tr("播放列表", "Playlist"));
             snprintf(val, vcap, "%d", (int)pl.track_count);
             if (chevron) *chevron = true;
         }
@@ -138,14 +147,15 @@ void classic_nav_row_info(ClassicApp *app, int row,
     }
     case SCR_ARTISTS:
         if (app->lib && row >= 0 && row < app->lib->artist_count) {
-            copy_str(label, lcap, app->lib->artists[row].name);
+            copy_str(label, lcap,
+                     classic_localize_unknown(app->lib->artists[row].name));
             snprintf(val, vcap, "%d", (int)app->lib->artists[row].track_count);
             if (chevron) *chevron = true;
         }
         break;
     case SCR_ARTIST_ALBUMS:
         if (row == 0) {
-            copy_str(label, lcap, "All Songs");
+            copy_str(label, lcap, classic_tr("全部歌曲", "All Songs"));
             if (chevron) *chevron = true;
         } else {
             ClassicAlbum *tmp = (ClassicAlbum *)malloc(sizeof(*tmp) * 256u);
@@ -153,7 +163,8 @@ void classic_nav_row_info(ClassicApp *app, int row,
                 int n = classic_lib_albums_for_artist(app->lib, app->mf,
                                                       fr->arg, tmp, 256);
                 if (row - 1 < n) {
-                    copy_str(label, lcap, tmp[row - 1].name);
+                    copy_str(label, lcap,
+                             classic_localize_unknown(tmp[row - 1].name));
                     snprintf(val, vcap, "%d", tmp[row - 1].track_count);
                     if (chevron) *chevron = true;
                 }
@@ -163,7 +174,8 @@ void classic_nav_row_info(ClassicApp *app, int row,
         break;
     case SCR_ALBUMS:
         if (app->lib && row >= 0 && row < app->lib->album_count) {
-            copy_str(label, lcap, app->lib->albums[row].name);
+            copy_str(label, lcap,
+                     classic_localize_unknown(app->lib->albums[row].name));
             snprintf(val, vcap, "%d", app->lib->albums[row].track_count);
             if (chevron) *chevron = true;
         }
@@ -231,27 +243,41 @@ void classic_nav_row_info(ClassicApp *app, int row,
         break;
     }
     case SCR_SETTINGS: {
-        static const char *const kSet[] = {
-            "Shuffle", "Repeat", "Loudness", "High Gain",
-            "Appearance", "Rescan Library", "Switch to musicOS"
+        static const char *const kSetZh[] = {
+            "随机播放", "循环模式", "响度均衡", "高增益",
+            "外观", "语言", "重新扫描曲库", "切换到 musicOS"
         };
-        if (row >= 0 && row < 7) copy_str(label, lcap, kSet[row]);
+        static const char *const kSetEn[] = {
+            "Shuffle", "Repeat", "Loudness", "High Gain",
+            "Appearance", "Language", "Rescan Library", "Switch to musicOS"
+        };
+        const char *on_s = classic_tr("开", "On");
+        const char *off_s = classic_tr("关", "Off");
+        if (row >= 0 && row < 8)
+            copy_str(label, lcap, classic_tr(kSetZh[row], kSetEn[row]));
         if (row == 0)
-            copy_str(val, vcap, v->playback.mode == MF_MODE_SHUFFLE ? "On" : "Off");
+            copy_str(val, vcap,
+                     v->playback.mode == MF_MODE_SHUFFLE ? on_s : off_s);
         else if (row == 1)
             copy_str(val, vcap, repeat_mode_str(v->playback.mode));
         else if (row == 2)
-            copy_str(val, vcap, v->volume.loudness ? "On" : "Off");
+            copy_str(val, vcap, v->volume.loudness ? on_s : off_s);
         else if (row == 3)
             copy_str(val, vcap,
                      classic_nav_setting_bool(app->mf, "sound.high_gain")
-                         ? "On" : "Off");
+                         ? on_s : off_s);
         else if (row == 4)
             copy_str(val, vcap,
-                     app->theme == CLASSIC_THEME_SILVER ? "Silver" : "Black");
+                     app->theme == CLASSIC_THEME_SILVER
+                         ? classic_tr("银色", "Silver")
+                         : classic_tr("黑色", "Black"));
         else if (row == 5)
-            copy_str(val, vcap, v->library.scanning ? "Scanning" : "Run");
-        else if (row == 6 && chevron)
+            copy_str(val, vcap, classic_i18n_native_name(classic_i18n_lang()));
+        else if (row == 6)
+            copy_str(val, vcap,
+                     v->library.scanning ? classic_tr("扫描中", "Scanning")
+                                         : classic_tr("执行", "Run"));
+        else if (row == 7 && chevron)
             *chevron = true;
         break;
     }
@@ -263,7 +289,8 @@ static void queue_indices_and_play(ClassicApp *app, const int *lib_indices,
                                    int count, int start, bool shuffled,
                                    const char *label, uint32_t now_ms) {
     if (count <= 0) {
-        classic_toast(app, "No tracks to play", now_ms, 2000u);
+        classic_toast(app, classic_tr("没有可播放的曲目", "No tracks to play"),
+                      now_ms, 2000u);
         return;
     }
     int cap = count < NAV_QUEUE_CAP ? count : NAV_QUEUE_CAP;
@@ -291,9 +318,11 @@ static void queue_indices_and_play(ClassicApp *app, const int *lib_indices,
                                                       label, &op)
                           : mf_cmd_queue_set(app->mf, &cp, items, n,
                                              mapped_start, label, &op);
-        classic_nav_toast_err(app, "play", err, now_ms);
+        classic_nav_toast_err(app, classic_tr("播放", "play"), err, now_ms);
         if (err == MF_OK)
-            classic_nav_push(app, SCR_NOW_PLAYING, "Now Playing", "", "", now_ms);
+            classic_nav_push(app, SCR_NOW_PLAYING,
+                             classic_tr("正在播放", "Now Playing"), "", "",
+                             now_ms);
     }
     free(items);
 }
@@ -304,7 +333,7 @@ static void activate_settings(ClassicApp *app, int row, uint32_t now_ms) {
     switch (row) {
     case 0:
         classic_nav_toast_err(
-            app, "shuffle",
+            app, classic_tr("随机播放", "shuffle"),
             mf_cmd_set_shuffle(app->mf, v->playback.mode != MF_MODE_SHUFFLE, &op),
             now_ms);
         break;
@@ -313,19 +342,19 @@ static void activate_settings(ClassicApp *app, int row, uint32_t now_ms) {
         if (v->playback.mode == MF_MODE_SEQ ||
             v->playback.mode == MF_MODE_SHUFFLE) next = "one";
         else if (v->playback.mode == MF_MODE_ONE) next = "pause";
-        classic_nav_toast_err(app, "repeat", mf_cmd_set_mode(app->mf, next, &op),
-                              now_ms);
+        classic_nav_toast_err(app, classic_tr("循环模式", "repeat"),
+                              mf_cmd_set_mode(app->mf, next, &op), now_ms);
         break;
     }
     case 2:
-        classic_nav_toast_err(app, "loudness",
+        classic_nav_toast_err(app, classic_tr("响度均衡", "loudness"),
                               mf_cmd_set_loudness(app->mf, !v->volume.loudness, &op),
                               now_ms);
         break;
     case 3: {
         bool on = classic_nav_setting_bool(app->mf, "sound.high_gain");
         classic_nav_toast_err(
-            app, "high gain",
+            app, classic_tr("高增益", "high gain"),
             mf_cmd_settings_set(app->mf, "sound.high_gain", on ? 0 : 1, &op),
             now_ms);
         break;
@@ -337,17 +366,37 @@ static void activate_settings(ClassicApp *app, int row, uint32_t now_ms) {
         app->body_dirty = true;
         app->dirty = true;
         break;
-    case 5:
-        classic_nav_toast_err(app, "scan", mf_cmd_library_scan(app->mf, &op),
-                              now_ms);
-        classic_toast(app, "Library scan started", now_ms, 2000u);
+    case 5: {
+        ClassicLang next = (classic_i18n_lang() == CLASSIC_LANG_ZH_CN)
+                               ? CLASSIC_LANG_EN_US
+                               : CLASSIC_LANG_ZH_CN;
+        MfError err = mf_cmd_region_set_locale(app->mf,
+                                               classic_i18n_code(next), &op);
+        classic_nav_toast_err(app, classic_tr("语言", "language"), err, now_ms);
+        if (err == MF_OK) {
+            classic_i18n_set_lang(next);
+            app->cf_card_dirty = true;
+            app->dirty = true;
+        }
         break;
+    }
     case 6: {
+        MfError err = mf_cmd_library_scan(app->mf, &op);
+        if (err == MF_OK)
+            classic_toast(app, classic_tr("已开始扫描曲库", "Library scan started"),
+                          now_ms, 2000u);
+        else
+            classic_nav_toast_err(app, classic_tr("扫描", "scan"), err, now_ms);
+        break;
+    }
+    case 7: {
         MfError err = mf_system_switch_frontend(app->mf, "shell", &op);
         if (err == MF_OK)
-            classic_toast(app, "Switching to musicOS...", now_ms, 2500u);
+            classic_toast(app, classic_tr("正在切换到 musicOS…",
+                                          "Switching to musicOS..."),
+                          now_ms, 2500u);
         else
-            classic_nav_toast_err(app, "switch", err, now_ms);
+            classic_nav_toast_err(app, classic_tr("切换", "switch"), err, now_ms);
         break;
     }
     default: break;
@@ -361,33 +410,36 @@ void classic_nav_activate_row(ClassicApp *app, uint32_t now_ms) {
     switch (fr->kind) {
     case SCR_MAIN:
         switch (row) {
-        case 0: classic_nav_push(app, SCR_MUSIC, "Music", "", "", now_ms); break;
-        case 1: classic_nav_push(app, SCR_COVERFLOW, "Cover Flow", "", "", now_ms); break;
-        case 2: classic_nav_push(app, SCR_PLAYLISTS, "Playlists", "", "", now_ms); break;
-        case 3: classic_nav_push(app, SCR_ARTISTS, "Artists", "", "", now_ms); break;
-        case 4: classic_nav_push(app, SCR_ALBUMS, "Albums", "", "", now_ms); break;
-        case 5: classic_nav_push(app, SCR_SONGS, "Songs", "", "", now_ms); break;
+        case 0: classic_nav_push(app, SCR_MUSIC, classic_tr("音乐", "Music"), "", "", now_ms); break;
+        case 1: classic_nav_push(app, SCR_COVERFLOW, classic_tr("封面流", "Cover Flow"), "", "", now_ms); break;
+        case 2: classic_nav_push(app, SCR_PLAYLISTS, classic_tr("播放列表", "Playlists"), "", "", now_ms); break;
+        case 3: classic_nav_push(app, SCR_ARTISTS, classic_tr("艺术家", "Artists"), "", "", now_ms); break;
+        case 4: classic_nav_push(app, SCR_ALBUMS, classic_tr("专辑", "Albums"), "", "", now_ms); break;
+        case 5: classic_nav_push(app, SCR_SONGS, classic_tr("歌曲", "Songs"), "", "", now_ms); break;
         case 6:
             if (app->lib && app->lib->song_count > 0)
                 queue_indices_and_play(app, app->lib->songs, app->lib->song_count,
-                                       0, true, "Shuffle Songs", now_ms);
+                                       0, true,
+                                       classic_tr("随机播放歌曲", "Shuffle Songs"),
+                                       now_ms);
             else
-                classic_toast(app, "Library is empty", now_ms, 2000u);
+                classic_toast(app, classic_tr("曲库为空", "Library is empty"),
+                              now_ms, 2000u);
             break;
-        case 7: classic_nav_push(app, SCR_SETTINGS, "Settings", "", "", now_ms); break;
-        case 8: classic_nav_push(app, SCR_NOW_PLAYING, "Now Playing", "", "", now_ms); break;
+        case 7: classic_nav_push(app, SCR_SETTINGS, classic_tr("设置", "Settings"), "", "", now_ms); break;
+        case 8: classic_nav_push(app, SCR_NOW_PLAYING, classic_tr("正在播放", "Now Playing"), "", "", now_ms); break;
         default: break;
         }
         break;
     case SCR_MUSIC:
         switch (row) {
-        case 0: classic_nav_push(app, SCR_COVERFLOW, "Cover Flow", "", "", now_ms); break;
-        case 1: classic_nav_push(app, SCR_PLAYLISTS, "Playlists", "", "", now_ms); break;
-        case 2: classic_nav_push(app, SCR_ARTISTS, "Artists", "", "", now_ms); break;
-        case 3: classic_nav_push(app, SCR_ALBUMS, "Albums", "", "", now_ms); break;
-        case 4: classic_nav_push(app, SCR_SONGS, "Songs", "", "", now_ms); break;
-        case 5: classic_nav_push(app, SCR_FOLDERS, "Folders", "", "", now_ms); break;
-        case 6: classic_nav_push(app, SCR_QUEUE, "Queue", "", "", now_ms); break;
+        case 0: classic_nav_push(app, SCR_COVERFLOW, classic_tr("封面流", "Cover Flow"), "", "", now_ms); break;
+        case 1: classic_nav_push(app, SCR_PLAYLISTS, classic_tr("播放列表", "Playlists"), "", "", now_ms); break;
+        case 2: classic_nav_push(app, SCR_ARTISTS, classic_tr("艺术家", "Artists"), "", "", now_ms); break;
+        case 3: classic_nav_push(app, SCR_ALBUMS, classic_tr("专辑", "Albums"), "", "", now_ms); break;
+        case 4: classic_nav_push(app, SCR_SONGS, classic_tr("歌曲", "Songs"), "", "", now_ms); break;
+        case 5: classic_nav_push(app, SCR_FOLDERS, classic_tr("文件夹", "Folders"), "", "", now_ms); break;
+        case 6: classic_nav_push(app, SCR_QUEUE, classic_tr("队列", "Queue"), "", "", now_ms); break;
         default: break;
         }
         break;
@@ -395,7 +447,9 @@ void classic_nav_activate_row(ClassicApp *app, uint32_t now_ms) {
         MfPlaylistInfo pl;
         if (mf_lib_playlist_at(app->mf, row, &pl))
             classic_nav_push(app, SCR_PLAYLIST_TRACKS,
-                             pl.name[0] ? pl.name : "Playlist", pl.path, "", now_ms);
+                             pl.name[0] ? pl.name
+                                        : classic_tr("播放列表", "Playlist"),
+                             pl.path, "", now_ms);
         break;
     }
     case SCR_PLAYLIST_TRACKS: {
@@ -451,14 +505,16 @@ void classic_nav_activate_row(ClassicApp *app, uint32_t now_ms) {
                     : classic_lib_tracks_for_artist(app->lib, app->mf,
                                                     fr->arg2, idx, 512);
         if (row >= 0 && row < n)
-            queue_indices_and_play(app, idx, n, row, false, fr->title, now_ms);
+            queue_indices_and_play(app, idx, n, row, false,
+                                   classic_localize_unknown(fr->title), now_ms);
         free(idx);
         break;
     }
     case SCR_SONGS:
         if (app->lib && row >= 0 && row < app->lib->song_count)
             queue_indices_and_play(app, app->lib->songs, app->lib->song_count,
-                                   row, false, "Songs", now_ms);
+                                   row, false, classic_tr("歌曲", "Songs"),
+                                   now_ms);
         break;
     case SCR_FOLDERS: {
         ClassicFolderEntry *ents =
@@ -494,9 +550,10 @@ void classic_nav_activate_row(ClassicApp *app, uint32_t now_ms) {
         if (mf_queue_make_ref(app->mf, row, &ref)) {
             MfOpId op = 0;
             MfError err = mf_cmd_play_track(app->mf, &ref, &op);
-            classic_nav_toast_err(app, "play", err, now_ms);
+            classic_nav_toast_err(app, classic_tr("播放", "play"), err, now_ms);
             if (err == MF_OK)
-                classic_nav_push(app, SCR_NOW_PLAYING, "Now Playing", "", "",
+                classic_nav_push(app, SCR_NOW_PLAYING,
+                                 classic_tr("正在播放", "Now Playing"), "", "",
                                  now_ms);
         }
         break;
@@ -520,7 +577,8 @@ void classic_nav_play_cf_track(ClassicApp *app, uint32_t now_ms) {
         int start = app->cf_track_sel;
         if (start < 0) start = 0;
         if (start >= n) start = n - 1;
-        queue_indices_and_play(app, idx, n, start, false, alb->name, now_ms);
+        queue_indices_and_play(app, idx, n, start, false,
+                               classic_localize_unknown(alb->name), now_ms);
     }
     free(idx);
 }

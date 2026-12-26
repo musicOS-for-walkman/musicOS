@@ -109,14 +109,14 @@ static void live_source_cb(lv_event_t *e) {
         s->bt_error_dismissed = 0;
         settings_build_page(s);
     } else {
-        show_toast(s, "蓝牙后端不可用");
+        show_toast(s, TR(STR_BT_BACKEND_NA));
     }
 }
 
 static void live_sink_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (s->hooks.open_btsink) s->hooks.open_btsink(s->hooks.ctx);
-    else show_toast(s, "接收模式尚未接入");
+    else show_toast(s, TR(STR_BT_SINK_NOT_READY));
 }
 
 static void live_scan_cb(lv_event_t *e) {
@@ -126,9 +126,9 @@ static void live_scan_cb(lv_event_t *e) {
      * snapshot catches up on the next 1 s tick. */
     if (s->bt.scanning) {
         if (s->hooks.bt_scan_stop && s->hooks.bt_scan_stop(s->hooks.ctx) >= 0)
-            show_toast(s, "正在停止扫描…");
+            show_toast(s, TR(STR_BT_STOPPING_SCAN));
         else
-            show_toast(s, "扫描已结束");
+            show_toast(s, TR(STR_BT_SCAN_ENDED));
         return;
     }
     if (s->hooks.bt_scan && s->hooks.bt_scan(s->hooks.ctx) >= 0) {
@@ -136,7 +136,7 @@ static void live_scan_cb(lv_event_t *e) {
         s->bt_error_dismissed = 0;
         settings_build_page(s);
     } else {
-        show_toast(s, "扫描启动失败");
+        show_toast(s, TR(STR_BT_SCAN_START_ERR));
     }
 }
 
@@ -162,7 +162,7 @@ static void live_row_cb(lv_event_t *e) {
         s->bt_error_dismissed = 0;
         settings_build_page(s);
     } else {
-        show_toast(s, "配对启动失败");
+        show_toast(s, TR(STR_BT_PAIR_START_ERR));
     }
 }
 
@@ -203,7 +203,7 @@ static void live_retry_cb(lv_event_t *e) {
         s->bt_modal_dismissed = 0;
         s->bt_error_dismissed = 0;
     } else {
-        show_toast(s, "重试失败");
+        show_toast(s, TR(STR_BT_RETRY_ERR));
     }
     settings_build_page(s);
 }
@@ -221,23 +221,23 @@ static void live_details_panel(SettingsUI *s) {
     lv_obj_set_style_bg_color(handle, C_TRACK, 0);
     lv_obj_set_style_bg_opa(handle, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(handle, LV_RADIUS_CIRCLE, 0);
-    ui_label_new(sheet, "连接详情", s->fonts->text_lg, C_STRONG, 24, 28);
-    ui_label_new(sheet, s->bt.current_name[0] ? s->bt.current_name : "蓝牙设备",
+    ui_label_new(sheet, TR(STR_BT_CONN_DETAILS), s->fonts->text_lg, C_STRONG, 24, 28);
+    ui_label_new(sheet, s->bt.current_name[0] ? s->bt.current_name : TR(STR_BT_DEVICE_FALLBACK),
               s->fonts->text_sm, C_DIM, 24, 62);
-    ui_label_new(sheet, "音频编码", s->fonts->text_base, C_DIM, 24, 100);
+    ui_label_new(sheet, TR(STR_BT_AUDIO_CODEC), s->fonts->text_base, C_DIM, 24, 100);
     ui_label_new(sheet, s->bt.codec[0] ? s->bt.codec : "SBC",
               s->fonts->text_base, C_TEXT, 220, 100);
-    ui_label_new(sheet, "采样率", s->fonts->text_base, C_DIM, 24, 136);
+    ui_label_new(sheet, TR(STR_BT_SAMPLE_RATE), s->fonts->text_base, C_DIM, 24, 136);
     lv_obj_t *rate = ui_label_new(sheet, "", s->fonts->text_base, C_TEXT, 220, 136);
     lv_label_set_text_fmt(rate, "%d Hz", s->bt.sample_rate ? s->bt.sample_rate : 44100);
-    ui_label_new(sheet, "传输延迟", s->fonts->text_base, C_DIM, 24, 172);
+    ui_label_new(sheet, TR(STR_BT_LATENCY), s->fonts->text_base, C_DIM, 24, 172);
     lv_obj_t *delay = ui_label_new(sheet, "", s->fonts->text_base, C_TEXT, 220, 172);
-    lv_label_set_text_fmt(delay, "约 %d ms", s->bt.delay_ms);
+    lv_label_set_text_fmt(delay, TR(STR_BT_DELAY_FMT), s->bt.delay_ms);
     s->pg.bt.details_rate = rate;
     s->pg.bt.details_delay = delay;
-    live_button(s, sheet, 24, 330, 204, 44, "断开连接", 0,
+    live_button(s, sheet, 24, 330, 204, 44, TR(STR_BT_DISCONNECT_BTN), 0,
                 live_disconnect_cb, s);
-    live_button(s, sheet, 252, 330, 204, 44, "完成", 1,
+    live_button(s, sheet, 252, 330, 204, 44, TR(STR_BT_DONE), 1,
                 live_details_cb, s);
 }
 
@@ -254,16 +254,18 @@ static void live_details_panel(SettingsUI *s) {
 static const char *bt_auto_off_label(int seconds);
 
 static const char *bt_dev_state(const SettingsBtDevice *d) {
-    return d->connected ? "已连接" : (d->paired ? "已配对" : "新设备");
+    return d->connected ? TR(STR_CONNECTED)
+         : (d->paired ? TR(STR_BT_PAIRED) : TR(STR_BT_NEW_DEVICE));
 }
 
 static void bt_err_card_make(SettingsUI *s, lv_obj_t *body) {
+    char err_buf[256];
     lv_obj_t *err = live_card(body, 24, 124, 432, 82);
-    ui_label_new(err, "连接失败", s->fonts->text_base, C_WARN, 16, 12);
-    lv_obj_t *txt = ui_label_new(err, s->bt.error, s->fonts->text_xs, C_DIM,
-                                 16, 40);
-    live_button(s, err, 326, 20, 90, 40, "重试", 1, live_retry_cb, s);
-    live_button(s, err, 238, 20, 80, 40, "关闭", 0, live_error_close_cb, s);
+    ui_label_new(err, TR(STR_BT_CONN_FAILED), s->fonts->text_base, C_WARN, 16, 12);
+    lv_obj_t *txt = ui_label_new(err, i18n_localize(s->bt.error, err_buf, sizeof(err_buf)),
+                                 s->fonts->text_xs, C_DIM, 16, 40);
+    live_button(s, err, 326, 20, 90, 40, TR(STR_RETRY), 1, live_retry_cb, s);
+    live_button(s, err, 238, 20, 80, 40, TR(STR_CLOSE), 0, live_error_close_cb, s);
     s->pg.bt.err_card = err;
     s->pg.bt.err_text = txt;
 }
@@ -278,17 +280,17 @@ static void bt_conn_card_make(SettingsUI *s, lv_obj_t *body) {
     lv_obj_t *card = live_card(body, 24, 124, 432, 160);
     live_headphone(card, 18, 18, 32, C_ACCENT);
     lv_obj_t *n = ui_label_new(card,
-        s->bt.current_name[0] ? s->bt.current_name : "蓝牙设备",
+        s->bt.current_name[0] ? s->bt.current_name : TR(STR_BT_DEVICE_FALLBACK),
         s->fonts->text_lg, C_STRONG, 84, 15);
     lv_obj_set_width(n, 230);
     ui_label_dot(n, 230, 31, LV_TEXT_ALIGN_LEFT);
     lv_obj_t *line = ui_label_new(card, "", s->fonts->text_sm, C_DIM, 84, 50);
-    lv_label_set_text_fmt(line, "A2DP 音频源 · %s %d Hz",
+    lv_label_set_text_fmt(line, TR(STR_BT_A2DP_SOURCE_FMT),
         s->bt.codec[0] ? s->bt.codec : "SBC",
         s->bt.sample_rate ? s->bt.sample_rate : 44100);
-    live_button(s, card, 20, 94, 194, 50, "断开", 0,
+    live_button(s, card, 20, 94, 194, 50, TR(STR_DISCONNECT), 0,
                 live_disconnect_cb, s);
-    live_button(s, card, 222, 94, 194, 50, "连接详情", 0,
+    live_button(s, card, 222, 94, 194, 50, TR(STR_BT_DETAILS_BTN), 0,
                 live_details_cb, s);
     s->pg.bt.conn_card = card;
     s->pg.bt.conn_name = n;
@@ -382,18 +384,18 @@ static void bt_pair_modal_make(SettingsUI *s) {
     /* The page used to build this modal twice, and the second copy - the
      * one drawn on top - was the centred one.  Keep one block, centred,
      * with the pairing target name preferred over the connected one. */
-    lv_obj_t *t = ui_label_new(panel, "正在配对", s->fonts->text_lg,
+    lv_obj_t *t = ui_label_new(panel, TR(STR_BT_PAIRING), s->fonts->text_lg,
                                C_STRONG, 0, 90);
     lv_obj_set_width(t, 360);
     lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
     const char *who = s->bt_pair_name[0] ? s->bt_pair_name
                     : (s->bt.current_name[0] ? s->bt.current_name
-                                             : "蓝牙设备");
+                                             : TR(STR_BT_DEVICE_FALLBACK));
     lv_obj_t *dn = ui_label_new(panel, who, s->fonts->text_base, C_TEXT, 0,
                                 126);
     lv_obj_set_width(dn, 360);
     lv_obj_set_style_text_align(dn, LV_TEXT_ALIGN_CENTER, 0);
-    live_button(s, panel, 24, 196, 312, 44, "关闭", 0,
+    live_button(s, panel, 24, 196, 312, 44, TR(STR_CLOSE), 0,
                 live_modal_close_cb, s);
     s->pg.bt.pair_modal_name = dn;
 }
@@ -407,17 +409,17 @@ void build_bt_pair(SettingsUI *s) {
         lv_obj_t *il = ui_label_new(icon, LV_SYMBOL_BLUETOOTH,
                                  ui_icon(40), C_DIM, 0, 0);
         lv_obj_center(il);
-        lv_obj_t *title = ui_label_new(s->host, "蓝牙已关闭", s->fonts->text_lg,
+        lv_obj_t *title = ui_label_new(s->host, TR(STR_BT_IS_OFF), s->fonts->text_lg,
                                     C_STRONG, 0, 226);
         lv_obj_set_width(title, UI_SCREEN_W);
         lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
-        lv_obj_t *body = ui_label_new(s->host, "选择蓝牙模式",
+        lv_obj_t *body = ui_label_new(s->host, TR(STR_BT_CHOOSE_MODE),
             s->fonts->text_sm, C_DIM, 60, 272);
         lv_obj_set_width(body, 360);
         lv_obj_set_style_text_align(body, LV_TEXT_ALIGN_CENTER, 0);
-        live_button(s, s->host, 24, 344, 204, 52, "打开发射", 1,
+        live_button(s, s->host, 24, 344, 204, 52, TR(STR_BT_START_SOURCE), 1,
                     live_source_cb, s);
-        live_button(s, s->host, 252, 344, 204, 52, "打开接收", 0,
+        live_button(s, s->host, 252, 344, 204, 52, TR(STR_BT_START_SINK), 0,
                     live_sink_cb, s);
         return;
     }
@@ -431,14 +433,14 @@ void build_bt_pair(SettingsUI *s) {
 
     lv_obj_t *adapter = live_card(body, 24, 12, 432, 96);
     live_headphone(adapter, 20, 24, 30, C_ACCENT);
-    s->pg.bt.adapter_title = ui_label_new(adapter, "蓝牙已开启",
+    s->pg.bt.adapter_title = ui_label_new(adapter, TR(STR_BT_IS_ON),
                                           s->fonts->text_base, C_STRONG,
                                           80, 22);
-    s->pg.bt.adapter_sub = ui_label_new(adapter, "A2DP 发射 · 可被发现",
+    s->pg.bt.adapter_sub = ui_label_new(adapter, TR(STR_BT_ADAPTER_SUB),
                                         s->fonts->text_sm, C_DIM, 80, 50);
 
     if (s->bt.initializing) {
-        s->pg.bt.init_label = ui_label_new(body, "正在初始化蓝牙后端…",
+        s->pg.bt.init_label = ui_label_new(body, TR(STR_BT_INITIALIZING),
                                            s->fonts->text_base, C_TEXT,
                                            24, 140);
         return;
@@ -448,10 +450,10 @@ void build_bt_pair(SettingsUI *s) {
     if (s->bt.connected && !s->bt.error[0]) bt_conn_card_make(s, body);
 
     if (!s->bt.error[0]) {
-        s->pg.bt.dev_section = ui_label_new(body, "可用设备",
+        s->pg.bt.dev_section = ui_label_new(body, TR(STR_BT_AVAIL_DEVICES),
                                             s->fonts->text_sm, C_DIM, 24, 0);
         if (s->bt.device_count == 0)
-            s->pg.bt.dev_empty = ui_label_new(body, "没有发现设备，轻触扫描。",
+            s->pg.bt.dev_empty = ui_label_new(body, TR(STR_BT_NO_DEVICES),
                                               s->fonts->text_xs, C_DIM,
                                               24, 0);
         int shown = 0;
@@ -463,7 +465,7 @@ void build_bt_pair(SettingsUI *s) {
     }
 
     lv_obj_t *scan = live_button(s, s->host, 24, UI_BODY_H - 72, 432, 52,
-                                 s->bt.scanning ? "停止扫描" : "扫描附近的设备",
+                                 s->bt.scanning ? TR(STR_BT_STOP_SCAN) : TR(STR_BT_SCAN_NEARBY),
                                  0, live_scan_cb, s);
     s->pg.bt.scan_btn = scan;
     s->pg.bt.scan_label = lv_obj_get_child(scan, 0);
@@ -515,8 +517,11 @@ void refresh_bt(SettingsUI *s) {
     int want_err = s->bt.error[0] && !s->bt_error_dismissed;
     if (want_err && !s->pg.bt.err_card) bt_err_card_make(s, body);
     else if (!want_err && s->pg.bt.err_card) bt_err_card_drop(s);
-    else if (want_err && s->pg.bt.err_text)
-        lv_label_set_text(s->pg.bt.err_text, s->bt.error);
+    else if (want_err && s->pg.bt.err_text) {
+        char err_buf[256];
+        lv_label_set_text(s->pg.bt.err_text,
+                          i18n_localize(s->bt.error, err_buf, sizeof(err_buf)));
+    }
 
     int want_conn = s->bt.connected && !s->bt.error[0];
     if (want_conn && !s->pg.bt.conn_card) bt_conn_card_make(s, body);
@@ -525,10 +530,10 @@ void refresh_bt(SettingsUI *s) {
         if (s->pg.bt.conn_name)
             lv_label_set_text(s->pg.bt.conn_name,
                               s->bt.current_name[0] ? s->bt.current_name
-                                                    : "蓝牙设备");
+                                                    : TR(STR_BT_DEVICE_FALLBACK));
         if (s->pg.bt.conn_line)
             lv_label_set_text_fmt(s->pg.bt.conn_line,
-                "A2DP 音频源 · %s %d Hz",
+                TR(STR_BT_A2DP_SOURCE_FMT),
                 s->bt.codec[0] ? s->bt.codec : "SBC",
                 s->bt.sample_rate ? s->bt.sample_rate : 44100);
     }
@@ -546,13 +551,13 @@ void refresh_bt(SettingsUI *s) {
         bt_dev_rows_drop(s);
     } else {
         if (!s->pg.bt.dev_section)
-            s->pg.bt.dev_section = ui_label_new(body, "可用设备",
+            s->pg.bt.dev_section = ui_label_new(body, TR(STR_BT_AVAIL_DEVICES),
                                                 s->fonts->text_sm, C_DIM,
                                                 24, 0);
         int want = s->bt.device_count > SETTINGS_BT_MAX ? SETTINGS_BT_MAX
                                                         : s->bt.device_count;
         if (want == 0 && !s->pg.bt.dev_empty)
-            s->pg.bt.dev_empty = ui_label_new(body, "没有发现设备，轻触扫描。",
+            s->pg.bt.dev_empty = ui_label_new(body, TR(STR_BT_NO_DEVICES),
                                               s->fonts->text_xs, C_DIM,
                                               24, 0);
         else if (want > 0 && s->pg.bt.dev_empty) {
@@ -575,7 +580,7 @@ void refresh_bt(SettingsUI *s) {
 
     if (s->pg.bt.scan_label)
         lv_label_set_text(s->pg.bt.scan_label,
-                          s->bt.scanning ? "停止扫描" : "扫描附近的设备");
+                          s->bt.scanning ? TR(STR_BT_STOP_SCAN) : TR(STR_BT_SCAN_NEARBY));
 
     int want_pair = s->bt.pairing && !s->bt_modal_dismissed;
     if (want_pair && !s->bt_modal) bt_pair_modal_make(s);
@@ -586,7 +591,7 @@ void refresh_bt(SettingsUI *s) {
     } else if (want_pair && s->pg.bt.pair_modal_name) {
         const char *who = s->bt_pair_name[0] ? s->bt_pair_name
                         : (s->bt.current_name[0] ? s->bt.current_name
-                                                 : "蓝牙设备");
+                                                 : TR(STR_BT_DEVICE_FALLBACK));
         lv_label_set_text(s->pg.bt.pair_modal_name, who);
     }
 
@@ -602,7 +607,7 @@ void refresh_bt(SettingsUI *s) {
             lv_label_set_text_fmt(s->pg.bt.details_rate, "%d Hz",
                 s->bt.sample_rate ? s->bt.sample_rate : 44100);
         if (s->pg.bt.details_delay)
-            lv_label_set_text_fmt(s->pg.bt.details_delay, "约 %d ms",
+            lv_label_set_text_fmt(s->pg.bt.details_delay, TR(STR_BT_DELAY_FMT),
                                   s->bt.delay_ms);
     }
 
@@ -612,14 +617,15 @@ void refresh_bt(SettingsUI *s) {
 /* ---- Bluetooth settings menu / management pages ------------------- */
 
 static const int BT_AUTO_OFF_VALUES[] = {0, 600, 1800, 3600, 21600, 43200};
-static const char *const BT_AUTO_OFF_LABELS[] = {
-    "永不", "10 分钟", "30 分钟", "1 小时", "6 小时", "12 小时"
+static const UiStrId BT_AUTO_OFF_IDS[] = {
+    STR_DUR_NEVER, STR_BT_AUTO_10M, STR_BT_AUTO_30M,
+    STR_BT_AUTO_1H, STR_BT_AUTO_6H, STR_BT_AUTO_12H
 };
 
 static const char *bt_auto_off_label(int seconds) {
     for (int i = 0; i < 6; i++)
-        if (BT_AUTO_OFF_VALUES[i] == seconds) return BT_AUTO_OFF_LABELS[i];
-    return "永不";
+        if (BT_AUTO_OFF_VALUES[i] == seconds) return TR(BT_AUTO_OFF_IDS[i]);
+    return TR(STR_DUR_NEVER);
 }
 
 static lv_obj_t *bt_switch(SettingsUI *s, SettingsRow *r, int checked,
@@ -644,8 +650,8 @@ static int bt_power_display_on(const SettingsUI *s) {
 }
 
 static const char *bt_power_display_text(const SettingsUI *s) {
-    if (s->bt_power_pending > 0 && !s->bt.powered) return "正在打开…";
-    return s->bt.powered ? "已开启" : "已关闭";
+    if (s->bt_power_pending > 0 && !s->bt.powered) return TR(STR_BT_TURNING_ON);
+    return s->bt.powered ? TR(STR_ENABLED) : TR(STR_DISABLED);
 }
 
 static void bt_power_switch_cb(lv_event_t *e) {
@@ -653,7 +659,7 @@ static void bt_power_switch_cb(lv_event_t *e) {
     if (!s || !s->pg.bt.power_switch || s->pg.bt.power_updating) return;
     int on = lv_obj_has_state(s->pg.bt.power_switch, LV_STATE_CHECKED);
     if (!s->hooks.bt_set_powered) {
-        show_toast(s, "蓝牙后端不可用");
+        show_toast(s, TR(STR_BT_BACKEND_NA));
         s->pg.bt.power_updating = 1;
         lv_obj_set_state(s->pg.bt.power_switch, LV_STATE_CHECKED, !on);
         s->pg.bt.power_updating = 0;
@@ -661,21 +667,21 @@ static void bt_power_switch_cb(lv_event_t *e) {
     }
     int rc = s->hooks.bt_set_powered(s->hooks.ctx, on);
     if (rc < 0) {
-        show_toast(s, on ? "无法打开蓝牙" : "无法关闭蓝牙");
+        show_toast(s, on ? TR(STR_BT_POWER_ON_ERR) : TR(STR_BT_POWER_OFF_ERR));
         s->pg.bt.power_updating = 1;
         lv_obj_set_state(s->pg.bt.power_switch, LV_STATE_CHECKED, !on);
         s->pg.bt.power_updating = 0;
     } else {
         /* Read the state back instead of trusting the requested value.  An
          * on request can take seconds in BlueZ/controller init; keep the
-         * switch and the label in a shared "正在打开" state meanwhile. */
+         * switch and the label in a shared "turning on" state meanwhile. */
         if (s->hooks.get_bt) s->hooks.get_bt(s->hooks.ctx, &s->bt);
         if (on && !s->bt.powered) {
             s->bt_power_pending = 8;
-            show_toast(s, "正在打开蓝牙");
+            show_toast(s, TR(STR_BT_TOAST_TURNING_ON));
         } else {
             s->bt_power_pending = 0;
-            show_toast(s, s->bt.powered ? "蓝牙已打开" : "蓝牙已关闭");
+            show_toast(s, s->bt.powered ? TR(STR_BT_TURNED_ON) : TR(STR_BT_TURNED_OFF));
         }
         settings_build_page(s);
     }
@@ -687,16 +693,16 @@ static void bt_forget_cb(lv_event_t *e) {
     const char *addr = (const char *)lv_obj_get_user_data(btn);
     if (!s || !addr || !addr[0]) return;
     if (!s->hooks.bt_forget) {
-        show_toast(s, "蓝牙后端不可用");
+        show_toast(s, TR(STR_BT_BACKEND_NA));
         return;
     }
     if (s->hooks.bt_forget(s->hooks.ctx, addr) < 0) {
-        show_toast(s, "忘记设备失败");
+        show_toast(s, TR(STR_BT_FORGET_ERR));
         return;
     }
     for (int i = 0; i < s->bt.device_count; i++)
         if (!strcmp(s->bt.devices[i].address, addr)) s->bt.devices[i].paired = 0;
-    show_toast(s, "已忘记该设备");
+    show_toast(s, TR(STR_BT_FORGOTTEN));
     settings_build_page(s);
 }
 
@@ -706,19 +712,19 @@ static void bt_auto_off_cb(lv_event_t *e) {
     int seconds = (int)(intptr_t)lv_obj_get_user_data(row);
     if (!s || !s->hooks.bt_set_auto_off) return;
     if (s->hooks.bt_set_auto_off(s->hooks.ctx, seconds) < 0) {
-        show_toast(s, "无法保存自动关闭设置");
+        show_toast(s, TR(STR_BT_AUTO_OFF_ERR));
         return;
     }
     s->bt.auto_off_s = seconds;
-    show_toast(s, "自动关闭蓝牙已更新");
+    show_toast(s, TR(STR_BT_AUTO_OFF_SAVED));
     settings_build_page(s);
 }
 
 void build_bluetooth(SettingsUI *s) {
     int y = 12;
     const int rh = 84;
-    y = add_section(s, y, "蓝牙");
-    SettingsRow r = add_row(s, y, 92, LV_SYMBOL_BLUETOOTH, "蓝牙",
+    y = add_section(s, y, TR(STR_BT_TITLE));
+    SettingsRow r = add_row(s, y, 92, LV_SYMBOL_BLUETOOTH, TR(STR_BT_TITLE),
                             bt_power_display_text(s),
                             NULL, 0, NULL, NULL);
     s->pg.bt.menu_power = r;
@@ -726,26 +732,26 @@ void build_bluetooth(SettingsUI *s) {
                                       bt_power_switch_cb);
     y += 92;
 
-    r = add_row(s, y, rh, NULL, "蓝牙发射",
+    r = add_row(s, y, rh, NULL, TR(STR_BT_SOURCE),
                 NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_BT_SOURCE);
     y += rh;
 
-    r = add_row(s, y, rh, NULL, "蓝牙接收",
+    r = add_row(s, y, rh, NULL, TR(STR_BT_SINK),
                 NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_BT_SINK);
     y += rh;
 
     const char *pref_codec =
         !s->bt.preferred_codec[0] || !strcmp(s->bt.preferred_codec, "auto")
-            ? "自动"
+            ? TR(STR_AUTO)
             : s->bt.preferred_codec;
-    r = add_row(s, y, rh, NULL, "A2DP 编码",
+    r = add_row(s, y, rh, NULL, TR(STR_BT_A2DP_CODEC),
                 NULL, pref_codec, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_BT_CODEC);
     y += rh;
 
-    r = add_row(s, y, rh, NULL, "自动关闭",
+    r = add_row(s, y, rh, NULL, TR(STR_BT_AUTO_OFF),
                 NULL, bt_auto_off_label(s->bt.auto_off_s),
                 1, nav_row_cb, s);
     s->pg.bt.menu_auto = r;
@@ -756,61 +762,61 @@ void build_bt_source(SettingsUI *s) {
     int y = 12;
     if (!s->bt.available || !s->bt.powered) {
         lv_obj_t *card = live_card(s->host, 24, y, 432, 112);
-        ui_label_new(card, "蓝牙未开启", s->fonts->text_lg, C_STRONG, 20, 18);
-        ui_label_new(card, "请先打开蓝牙", s->fonts->text_sm,
+        ui_label_new(card, TR(STR_BT_NOT_ENABLED), s->fonts->text_lg, C_STRONG, 20, 18);
+        ui_label_new(card, TR(STR_BT_TURN_ON_FIRST), s->fonts->text_sm,
                      C_DIM, 20, 58);
         return;
     }
 
-    y = add_section(s, y, "已配对设备");
+    y = add_section(s, y, TR(STR_BT_PAIRED_DEVICES));
     int shown = 0;
     for (int i = 0; i < s->bt.device_count; i++) {
         SettingsBtDevice *d = &s->bt.devices[i];
         if (!d->paired) continue;
         lv_obj_t *row = ui_obj_new(s->host, 0, y, UI_SCREEN_W, 96);
-        lv_obj_t *name = ui_label_new(row, d->name[0] ? d->name : "蓝牙设备",
+        lv_obj_t *name = ui_label_new(row, d->name[0] ? d->name : TR(STR_BT_DEVICE_FALLBACK),
                                       s->fonts->text_lg, C_STRONG, 24, 15);
         ui_label_dot(name, 250, 34, LV_TEXT_ALIGN_LEFT);
         ui_label_new(row, d->address, s->fonts->text_sm, C_DIM, 24, 52);
         if (d->connected)
-            ui_label_new(row, "已连接", s->fonts->text_xs, C_ACCENT, 300, 54);
-        lv_obj_t *forget = live_button(s, row, 300, 26, 108, 44, "忘记", 0,
+            ui_label_new(row, TR(STR_CONNECTED), s->fonts->text_xs, C_ACCENT, 300, 54);
+        lv_obj_t *forget = live_button(s, row, 300, 26, 108, 44, TR(STR_FORGET), 0,
                                        bt_forget_cb, s);
         lv_obj_set_user_data(forget, d->address);
         y += 96;
         shown++;
     }
     if (!shown)
-        ui_label_new(s->host, "暂无已配对设备", s->fonts->text_sm,
+        ui_label_new(s->host, TR(STR_BT_NO_PAIRED), s->fonts->text_sm,
                      C_DIM, 24, y + 8);
 }
 
 void build_bt_sink(SettingsUI *s) {
     int y = 12;
-    live_button(s, s->host, 24, y, 432, 52, "打开蓝牙接收", 1, live_sink_cb, s);
+    live_button(s, s->host, 24, y, 432, 52, TR(STR_BT_OPEN_SINK), 1, live_sink_cb, s);
     y += 72;
 
-    add_section(s, y, "已配对设备");
+    add_section(s, y, TR(STR_BT_PAIRED_DEVICES));
     y += 44;
     int shown = 0;
     for (int i = 0; i < s->bt.device_count; i++) {
         SettingsBtDevice *d = &s->bt.devices[i];
         if (!d->paired) continue;
         lv_obj_t *row = ui_obj_new(s->host, 0, y, UI_SCREEN_W, 96);
-        lv_obj_t *name = ui_label_new(row, d->name[0] ? d->name : "蓝牙设备",
+        lv_obj_t *name = ui_label_new(row, d->name[0] ? d->name : TR(STR_BT_DEVICE_FALLBACK),
                                       s->fonts->text_lg, C_STRONG, 24, 15);
         ui_label_dot(name, 250, 34, LV_TEXT_ALIGN_LEFT);
         ui_label_new(row, d->address, s->fonts->text_sm, C_DIM, 24, 52);
         if (d->connected)
-            ui_label_new(row, "已连接", s->fonts->text_xs, C_ACCENT, 300, 54);
-        lv_obj_t *forget = live_button(s, row, 300, 26, 108, 44, "忘记", 0,
+            ui_label_new(row, TR(STR_CONNECTED), s->fonts->text_xs, C_ACCENT, 300, 54);
+        lv_obj_t *forget = live_button(s, row, 300, 26, 108, 44, TR(STR_FORGET), 0,
                                        bt_forget_cb, s);
         lv_obj_set_user_data(forget, d->address);
         y += 96;
         shown++;
     }
     if (!shown)
-        ui_label_new(s->host, "暂无已配对设备",
+        ui_label_new(s->host, TR(STR_BT_NO_PAIRED),
                      s->fonts->text_sm, C_DIM, 24, y + 8);
 }
 
@@ -818,10 +824,10 @@ void build_bt_sink(SettingsUI *s) {
 
 void build_bt_auto_off(SettingsUI *s) {
     int y = 12;
-    y = add_section(s, y, "断开后无活动");
+    y = add_section(s, y, TR(STR_BT_IDLE_AFTER_DISC));
     for (int i = 0; i < 6; i++) {
         int active = (BT_AUTO_OFF_VALUES[i] == s->bt.auto_off_s);
-        SettingsRow r = add_row(s, y, 84, NULL, BT_AUTO_OFF_LABELS[i], NULL,
+        SettingsRow r = add_row(s, y, 84, NULL, TR(BT_AUTO_OFF_IDS[i]), NULL,
                                 NULL, 0, bt_auto_off_cb, s);
         lv_obj_set_user_data(r.row, (void *)(intptr_t)BT_AUTO_OFF_VALUES[i]);
         ui_label_dot(r.title, 360, 34, LV_TEXT_ALIGN_LEFT);
@@ -908,7 +914,7 @@ void bt_preview_status(SettingsUI *s, SettingsBtStatus *out) {
     default:
         out->available = 1;
         out->powered = 1;
-        snprintf(out->error, sizeof(out->error), "无法连接：设备拒绝配对");
+        snprintf(out->error, sizeof(out->error), "%s", TR(STR_BT_PREVIEW_ERR));
         break;
     }
 }

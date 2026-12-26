@@ -66,7 +66,7 @@ static void touch60_modal_later_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s) return;
     touch60_modal_close(s);
-    show_toast(s, "已保存；重启后生效");
+    show_toast(s, TR(STR_SET_ADV_REBOOT_LATER_TOAST));
 }
 
 static void touch60_show_modal(SettingsUI *s, int on) {
@@ -88,20 +88,17 @@ static void touch60_show_modal(SettingsUI *s, int on) {
     lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(card, 6, 0);
 
-    ui_label_new(card, "需要重启", s->fonts->text_lg, C_STRONG, 24, 18);
+    ui_label_new(card, TR(STR_SET_ADV_REBOOT_TITLE), s->fonts->text_lg, C_STRONG, 24, 18);
     lv_obj_t *body = ui_label_new(card,
-        on ? "60Hz 触屏输入已开启。\n重启后由新的触摸驱动接管，"
-             "选择立即重启或稍后手动重启。"
-           : "60Hz 触屏输入已关闭。\n重启后恢复原触摸驱动，"
-             "选择立即重启或稍后手动重启。",
+        TR(on ? STR_SET_ADV_TOUCH60_ON_BODY : STR_SET_ADV_TOUCH60_OFF_BODY),
         s->fonts->text_sm, C_DIM, 24, 64);
     lv_obj_set_width(body, cw - 48);
     lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_line_space(body, 6, 0);
 
-    ui_button(card, 24, 156, cw - 48, 64, "立即重启",
+    ui_button(card, 24, 156, cw - 48, 64, TR(STR_SET_ADV_REBOOT_NOW),
               s->fonts->text_base, UI_BTN_DANGER, touch60_modal_reboot_cb, s);
-    ui_button(card, 24, 232, cw - 48, 64, "稍后手动重启",
+    ui_button(card, 24, 232, cw - 48, 64, TR(STR_SET_ADV_REBOOT_LATER),
               s->fonts->text_base, UI_BTN_OUTLINE, touch60_modal_later_cb, s);
 }
 
@@ -114,7 +111,7 @@ static void touch60_switch_cb(lv_event_t *e) {
         s->pg.advanced.touch60_updating = 1;
         lv_obj_set_state(s->pg.advanced.touch60_switch, LV_STATE_CHECKED, on ? 0 : 1);
         s->pg.advanced.touch60_updating = 0;
-        show_toast(s, "无法保存设置");
+        show_toast(s, TR(STR_SET_SAVE_ERR));
         return;
     }
     s->pg.advanced.touch60_updating = 1;
@@ -132,72 +129,72 @@ static void ssh_switch_cb(lv_event_t *e) {
         s->pg.advanced.ssh_updating = 1;
         lv_obj_set_state(s->pg.advanced.ssh_switch, LV_STATE_CHECKED, on ? 0 : 1);
         s->pg.advanced.ssh_updating = 0;
-        show_toast(s, "无法保存 SSH 设置");
+        show_toast(s, TR(STR_SET_ADV_SSH_ERR));
         return;
     }
-    show_toast(s, on ? "已启用无线 SSH（需配置公钥并开启 Wi-Fi）"
-                     : "已关闭无线 SSH");
+    show_toast(s, TR(on ? STR_SET_ADV_SSH_ON : STR_SET_ADV_SSH_OFF));
 }
 
 static void ssh_format_sub(const SettingsWifiStatus *w, char *buf, size_t cap) {
     if (w->ssh_running && w->ip[0])
-        snprintf(buf, cap, "运行中 · ssh root@%s", w->ip);
+        snprintf(buf, cap, TR(STR_SET_ADV_SSH_RUNNING_FMT), w->ip);
     else if (w->ssh_enabled && !w->ssh_has_keys)
-        snprintf(buf, cap, "未配置 authorized_keys");
+        snprintf(buf, cap, "%s", TR(STR_SET_ADV_SSH_NO_KEYS));
     else if (w->ssh_enabled && !w->powered)
-        snprintf(buf, cap, "已启用 · 开启 Wi-Fi 后生效");
+        snprintf(buf, cap, "%s", TR(STR_SET_ADV_SSH_WAIT_WIFI));
     else
-        snprintf(buf, cap, "仅公钥认证");
+        snprintf(buf, cap, "%s", TR(STR_SET_ADV_SSH_KEY_ONLY));
 }
 
 void build_root(SettingsUI *s) {
     int y = 12;
     const int rh = 84;
-    y = add_section(s, y, "系统");
+    y = add_section(s, y, TR(STR_SET_SEC_SYSTEM));
     SettingsRow r;
 
-    r = add_row(s, y, rh, LV_SYMBOL_SETTINGS, "关于本机",
+    r = add_row(s, y, rh, LV_SYMBOL_SETTINGS, TR(STR_SET_PAGE_ABOUT),
                 NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_ABOUT);
     y += rh;
 
-    r = add_row(s, y, 92, LV_SYMBOL_DRIVE, "存储与音乐库",
-                "内部 0 · SD 0", "0 首", 1, nav_row_cb, s);
+    r = add_row(s, y, 92, LV_SYMBOL_DRIVE, TR(STR_SET_PAGE_STORAGE),
+                TR(STR_SET_ROOT_STOR_SUB_INIT), TR(STR_SET_ROOT_STOR_VAL_INIT),
+                1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_STORAGE);
     s->pg.root.storage = r;
     y += 92;
 
-    r = add_row(s, y, rh, LV_SYMBOL_GPS, "区域与时间",
+    r = add_row(s, y, rh, LV_SYMBOL_GPS, TR(STR_SET_PAGE_REGION),
                 NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_REGION);
     y += rh;
 
-    r = add_row(s, y, rh, LV_SYMBOL_IMAGE, "显示",
+    r = add_row(s, y, rh, LV_SYMBOL_IMAGE, TR(STR_SET_PAGE_DISPLAY),
                 NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_DISPLAY);
     y += rh;
 
-    r = add_row(s, y, rh, LV_SYMBOL_POWER, "电源管理",
+    r = add_row(s, y, rh, LV_SYMBOL_POWER, TR(STR_SET_PAGE_POWER),
                 NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_POWER);
     s->pg.root.power = r;
     y += rh;
 
-    r = add_row(s, y, rh, LV_SYMBOL_PLAY, "播放",
+    r = add_row(s, y, rh, LV_SYMBOL_PLAY, TR(STR_SET_PAGE_PLAYBACK),
                 NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_PLAYBACK);
     y += rh;
 
-    r = add_row(s, y, rh, LV_SYMBOL_AUDIO, "声音",
+    r = add_row(s, y, rh, LV_SYMBOL_AUDIO, TR(STR_SET_PAGE_SOUND),
                 NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_SOUND);
     y += rh;
 
-    y = add_section(s, y + 16, "连接");
-    r = add_row(s, y, rh, LV_SYMBOL_USB, "USB 模式",
+    y = add_section(s, y + 16, TR(STR_SET_SEC_CONNECTIVITY));
+    r = add_row(s, y, rh, LV_SYMBOL_USB, TR(STR_SET_PAGE_USB),
                 NULL,
 #ifdef MUSICOS_HOST
-                "预览模式",
+                TR(STR_PREVIEW_MODE),
 #else
                 NULL,
 #endif
@@ -205,10 +202,10 @@ void build_root(SettingsUI *s) {
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_USB);
     y += rh;
 
-    r = add_row(s, y, rh, LV_SYMBOL_BLUETOOTH, "蓝牙",
+    r = add_row(s, y, rh, LV_SYMBOL_BLUETOOTH, TR(STR_SET_PAGE_BLUETOOTH),
                 NULL,
 #ifdef MUSICOS_HOST
-                "仅设备可用",
+                TR(STR_DEVICE_ONLY),
 #else
                 NULL,
 #endif
@@ -217,9 +214,10 @@ void build_root(SettingsUI *s) {
     y += rh;
 
     const char *wsub = s->wifi.connected && s->wifi.ssid[0] ? s->wifi.ssid
-                     : s->wifi.powered ? "未连接" : "已关闭";
-    r = add_row(s, y, 92, LV_SYMBOL_WIFI, "Wi-Fi", wsub,
-                s->wifi.connected ? "已连接" : (s->wifi.powered ? "已开启" : "已关闭"),
+                     : TR(s->wifi.powered ? STR_DISCONNECTED : STR_DISABLED);
+    r = add_row(s, y, 92, LV_SYMBOL_WIFI, TR(STR_SET_PAGE_WIFI), wsub,
+                TR(s->wifi.connected ? STR_CONNECTED
+                                     : (s->wifi.powered ? STR_ENABLED : STR_DISABLED)),
                 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_WIFI);
     s->pg.root.wifi = r;
@@ -227,21 +225,24 @@ void build_root(SettingsUI *s) {
 
     const char *apsub = s->airplay.connected && s->airplay.current_name[0]
                             ? s->airplay.current_name
-                            : (s->airplay.enabled ? "未连接" : "已关闭");
-    const char *apval = s->airplay.connected ? "已连接"
-                      : (s->airplay.enabled ? "已开启" : "已关闭");
-    r = add_row(s, y, 92, UI_ICON_AIRPLAY, "AirPlay", apsub, apval,
+                            : TR(s->airplay.enabled ? STR_DISCONNECTED : STR_DISABLED);
+    const char *apval = TR(s->airplay.connected ? STR_CONNECTED
+                         : (s->airplay.enabled ? STR_ENABLED : STR_DISABLED));
+    r = add_row(s, y, 92, UI_ICON_AIRPLAY, TR(STR_SET_PAGE_AIRPLAY), apsub, apval,
                 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_AIRPLAY);
     s->pg.root.airplay = r;
     y += 92;
 
     const char *websub = !strcmp(s->web.mode, "lan")
-                             ? (s->web.running && s->web.url[0] ? s->web.url : "局域网模式")
-                       : !strcmp(s->web.mode, "tunnel") ? "仅 SSH 隧道" : "已关闭";
-    const char *webval = !strcmp(s->web.mode, "lan") ? "局域网"
-                       : !strcmp(s->web.mode, "tunnel") ? "隧道" : "已关闭";
-    r = add_row(s, y, 92, LV_SYMBOL_REFRESH, "Web 与同步服务", websub, webval,
+                             ? (s->web.running && s->web.url[0] ? s->web.url
+                                                                : TR(STR_SET_ROOT_WEB_LAN_SUB))
+                       : TR(!strcmp(s->web.mode, "tunnel") ? STR_SET_ROOT_WEB_TUNNEL_SUB
+                                                           : STR_DISABLED);
+    const char *webval = TR(!strcmp(s->web.mode, "lan") ? STR_SET_ROOT_WEB_LAN
+                       : !strcmp(s->web.mode, "tunnel") ? STR_SET_ROOT_WEB_TUNNEL
+                                                        : STR_DISABLED);
+    r = add_row(s, y, 92, LV_SYMBOL_REFRESH, TR(STR_SET_PAGE_WEB), websub, webval,
                 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_WEB);
     s->pg.root.web = r;
@@ -268,35 +269,35 @@ void build_about(SettingsUI *s) {
     SettingsAbout a;
     read_release(&a);
     int y = 12;
-    y = add_section(s, y, "设备与系统");
-    s->pg.about.version = add_row(s, y, 104, NULL, "系统版本", a.version_sub,
+    y = add_section(s, y, TR(STR_SET_ABOUT_SEC_SYS));
+    s->pg.about.version = add_row(s, y, 104, NULL, TR(STR_SET_ABOUT_VERSION), a.version_sub,
                                a.version, 0, about_version_cb, s);
     y += 104;
-    add_row(s, y, 100, NULL, "设备型号", a.model_sub, a.model, 0, NULL, NULL);
+    add_row(s, y, 100, NULL, TR(STR_SET_ABOUT_MODEL), a.model_sub, a.model, 0, NULL, NULL);
     y += 100;
-    add_row(s, y, 100, NULL, "序列号", a.serial_source, a.serial, 0, NULL, NULL);
+    add_row(s, y, 100, NULL, TR(STR_SET_ABOUT_SERIAL), a.serial_source, a.serial, 0, NULL, NULL);
     y += 100;
-    add_row(s, y, 100, NULL, "内核", a.kernel_sub, a.kernel, 0, NULL, NULL);
+    add_row(s, y, 100, NULL, TR(STR_SET_ABOUT_KERNEL), a.kernel_sub, a.kernel, 0, NULL, NULL);
     y += 100;
 
     char usage[64];
-    y = add_section(s, y + 12, "存储");
+    y = add_section(s, y + 12, TR(STR_SET_SEC_STORAGE));
     format_usage(usage, sizeof(usage), s->status.internal_used,
                  s->status.internal_total);
-    s->pg.about.internal = add_row(s, y, 84, NULL, "内部存储", NULL,
+    s->pg.about.internal = add_row(s, y, 84, NULL, TR(STR_INTERNAL_STORAGE), NULL,
                                 usage, 0, NULL, NULL);
     y += 84;
     if (s->status.sd_mounted)
         format_usage(usage, sizeof(usage), s->status.sd_used,
                      s->status.sd_total);
     else
-        snprintf(usage, sizeof(usage), "%s", "未挂载");
-    s->pg.about.sd = add_row(s, y, 84, NULL, "SD 卡", NULL,
+        snprintf(usage, sizeof(usage), "%s", TR(STR_SET_STOR_UNMOUNTED));
+    s->pg.about.sd = add_row(s, y, 84, NULL, TR(STR_SD_CARD), NULL,
                           usage, 0, NULL, NULL);
     y += 84;
 
-    y = add_section(s, y + 12, "区域");
-    s->pg.about.region = add_row(s, y, 84, NULL, "区域", NULL,
+    y = add_section(s, y + 12, TR(STR_SET_ABOUT_REGION));
+    s->pg.about.region = add_row(s, y, 84, NULL, TR(STR_SET_ABOUT_REGION), NULL,
                               a.region, 0, NULL, NULL);
 }
 
@@ -312,7 +313,7 @@ void refresh_about(SettingsUI *s) {
             format_usage(buf, sizeof(buf), s->status.sd_used,
                          s->status.sd_total);
         } else {
-            snprintf(buf, sizeof(buf), "%s", "未挂载");
+            snprintf(buf, sizeof(buf), "%s", TR(STR_SET_STOR_UNMOUNTED));
         }
         lv_label_set_text(s->pg.about.sd.value, buf);
     }
@@ -330,33 +331,34 @@ void build_device_info(SettingsUI *s) {
 
     int y = 12;
     if (!nvp.available) {
-        lv_obj_t *note = ui_label_new(s->host, "NVP 驱动不可用",
+        lv_obj_t *note = ui_label_new(s->host, TR(STR_SET_DEVINFO_NVP_NA),
             s->fonts->text_sm, C_WARN, 24, y);
         lv_obj_set_width(note, 432);
         y += 40;
     }
 
-    y = add_section(s, y, "NVP 记录");
-    device_info_row(s, &y, "序列号", nvp.serial, NULL);
-    device_info_row(s, &y, "型号 ID", nvp.model_id, nvp.model_name);
-    device_info_row(s, &y, "产品串", nvp.product, "NVP fpi");
-    device_info_row(s, &y, "产品代码", nvp.pcd, "NVP pcd");
-    device_info_row(s, &y, "区域", nvp.region, "NVP shp");
-    device_info_row(s, &y, "颜色", nvp.color, "NVP clv");
+    y = add_section(s, y, TR(STR_SET_DEVINFO_SEC_NVP));
+    device_info_row(s, &y, TR(STR_SET_ABOUT_SERIAL), nvp.serial, NULL);
+    device_info_row(s, &y, TR(STR_SET_DEVINFO_MODEL_ID), nvp.model_id, nvp.model_name);
+    device_info_row(s, &y, TR(STR_SET_DEVINFO_PRODUCT), nvp.product, "NVP fpi");
+    device_info_row(s, &y, TR(STR_SET_DEVINFO_PCD), nvp.pcd, "NVP pcd");
+    device_info_row(s, &y, TR(STR_SET_ABOUT_REGION), nvp.region, "NVP shp");
+    device_info_row(s, &y, TR(STR_SET_DEVINFO_COLOR), nvp.color, "NVP clv");
 
-    y = add_section(s, y + 8, "工厂信息");
-    device_info_row(s, &y, "主板", nvp.pwb, NULL);
+    y = add_section(s, y + 8, TR(STR_SET_DEVINFO_SEC_FACTORY));
+    device_info_row(s, &y, TR(STR_SET_DEVINFO_BOARD), nvp.pwb, NULL);
     device_info_row(s, &y, "PDM ID", nvp.pdm, NULL);
-    device_info_row(s, &y, "生产日期", nvp.mfg_date, NULL);
+    device_info_row(s, &y, TR(STR_SET_DEVINFO_MFG_DATE), nvp.mfg_date, NULL);
 
-    y = add_section(s, y + 8, "服务信息");
-    device_info_row(s, &y, "签名配置", nvp.kas_profile, NULL);
-    device_info_row(s, &y, "蓝牙 MAC", nvp.bt_mac, NULL);
-    device_info_row(s, &y, "NVP 驱动", nvp.available ? "已加载" : "不可用",
+    y = add_section(s, y + 8, TR(STR_SET_DEVINFO_SEC_SERVICE));
+    device_info_row(s, &y, TR(STR_SET_DEVINFO_KAS), nvp.kas_profile, NULL);
+    device_info_row(s, &y, TR(STR_SET_DEVINFO_BT_MAC), nvp.bt_mac, NULL);
+    device_info_row(s, &y, TR(STR_SET_DEVINFO_NVP_DRV),
+                    TR(nvp.available ? STR_SET_DEVINFO_LOADED : STR_SET_NA),
                     "/dev/icx_nvp/009");
 
-    y = add_section(s, y + 12, "入口");
-    SettingsRow r = add_row(s, y, 84, LV_SYMBOL_SETTINGS, "高级设置",
+    y = add_section(s, y + 12, TR(STR_SET_DEVINFO_SEC_ENTRY));
+    SettingsRow r = add_row(s, y, 84, LV_SYMBOL_SETTINGS, TR(STR_SET_PAGE_ADVANCED),
                             NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_ADVANCED);
 }
@@ -365,19 +367,19 @@ void build_device_info(SettingsUI *s) {
 void build_advanced(SettingsUI *s) {
     load_power(s);
     int y = 12;
-    y = add_section(s, y, "性能");
+    y = add_section(s, y, TR(STR_SET_SEC_PERF));
     const PowerOptionTable *perf = &OPTION_TABLES[OPT_PERF_MODE];
-    SettingsRow r = add_row(s, y, 84, LV_SYMBOL_POWER, "高性能模式",
+    SettingsRow r = add_row(s, y, 84, LV_SYMBOL_POWER, TR(STR_SET_OPT_PERF_MODE),
                             NULL,
                             option_label(perf, s->power.perf_mode), 1,
                             option_nav_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)OPT_PERF_MODE);
     y += 100;
 
-    y = add_section(s, y, "无线调试");
+    y = add_section(s, y, TR(STR_SET_ADV_SEC_WIRELESS));
     char ssh_sub[96];
     ssh_format_sub(&s->wifi, ssh_sub, sizeof(ssh_sub));
-    SettingsRow sr = add_row(s, y, 108, LV_SYMBOL_WIFI, "无线 SSH 调试",
+    SettingsRow sr = add_row(s, y, 108, LV_SYMBOL_WIFI, TR(STR_SET_ADV_SSH),
                              ssh_sub, NULL, 0, NULL, NULL);
     ui_label_dot(sr.title, 260, 34, LV_TEXT_ALIGN_LEFT);
     ui_label_dot(sr.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
@@ -386,32 +388,32 @@ void build_advanced(SettingsUI *s) {
                                                      ssh_switch_cb);
     y += 124;
 
-    y = add_section(s, y, "能力开关");
-    add_row(s, y, 84, LV_SYMBOL_SD_CARD, "ext4 介质",
-            NULL, "未实现", 0, NULL, NULL);
+    y = add_section(s, y, TR(STR_SET_ADV_SEC_CAPS));
+    add_row(s, y, 84, LV_SYMBOL_SD_CARD, TR(STR_SET_ADV_EXT4),
+            NULL, TR(STR_SET_ADV_UNIMPL), 0, NULL, NULL);
     y += 84;
     add_row(s, y, 84, LV_SYMBOL_FILE, "MTP",
-            NULL, "未实现", 0, NULL, NULL);
+            NULL, TR(STR_SET_ADV_UNIMPL), 0, NULL, NULL);
     y += 84;
-    add_row(s, y, 84, LV_SYMBOL_WIFI, "USB 网络 + SSH",
-            NULL, "未实现", 0, NULL, NULL);
+    add_row(s, y, 84, LV_SYMBOL_WIFI, TR(STR_SET_ADV_USB_NET),
+            NULL, TR(STR_SET_ADV_UNIMPL), 0, NULL, NULL);
 
     y += 108;
-    y = add_section(s, y, "输入");
+    y = add_section(s, y, TR(STR_SET_ADV_SEC_INPUT));
     if (touch60_available()) {
-        SettingsRow t = add_row(s, y, 108, LV_SYMBOL_EDIT, "60Hz 触屏输入",
-                                "实验 · 重启后生效", NULL, 0, NULL, NULL);
+        SettingsRow t = add_row(s, y, 108, LV_SYMBOL_EDIT, TR(STR_SET_ADV_TOUCH60),
+                                TR(STR_SET_ADV_TOUCH60_SUB), NULL, 0, NULL, NULL);
         ui_label_dot(t.title, 280, 34, LV_TEXT_ALIGN_LEFT);
         ui_label_dot(t.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
         s->pg.advanced.touch60_switch = settings_make_switch(s, &t, touch60_enabled(),
                                                  touch60_switch_cb);
     } else {
-        add_row(s, y, 84, LV_SYMBOL_EDIT, "60Hz 触屏输入",
-                NULL, "未安装", 0, NULL, NULL);
+        add_row(s, y, 84, LV_SYMBOL_EDIT, TR(STR_SET_ADV_TOUCH60),
+                NULL, TR(STR_SET_ADV_NOT_INSTALLED), 0, NULL, NULL);
     }
     y += 116;
 
-    SettingsRow tt = add_row(s, y, 84, LV_SYMBOL_EDIT, "触屏测试",
+    SettingsRow tt = add_row(s, y, 84, LV_SYMBOL_EDIT, TR(STR_SET_PAGE_TOUCH_TEST),
                              NULL, NULL, 1,
                              nav_row_cb, s);
     lv_obj_set_user_data(tt.row, (void *)(intptr_t)PAGE_TOUCH_TEST);
@@ -421,12 +423,12 @@ void build_advanced(SettingsUI *s) {
      * only toasted "硬件音量表不可用".  Hide the entry instead of offering a
      * dead page (device 2026-12-14). */
     if (ui_audio_cal_hw_available()) {
-        y = add_section(s, y, "校准");
+        y = add_section(s, y, TR(STR_SET_ADV_SEC_CAL));
         char cal_value[16];
         snprintf(cal_value, sizeof(cal_value), "%d/%d",
                  ui_volume_cal_saved_count(), VOLUME_CAL_ROUTE_COUNT);
         s->pg.sound.advanced_cal = add_row(
-            s, y, 84, LV_SYMBOL_AUDIO, "音量步进校准",
+            s, y, 84, LV_SYMBOL_AUDIO, TR(STR_SET_PAGE_CAL),
             NULL, cal_value, 1,
             nav_row_cb, s);
         lv_obj_set_user_data(s->pg.sound.advanced_cal.row,
@@ -434,8 +436,8 @@ void build_advanced(SettingsUI *s) {
         y += 96;
     }
 
-    y = add_section(s, y, "诊断");
-    SettingsRow logs = add_row(s, y, 84, LV_SYMBOL_FILE, "日志查看器",
+    y = add_section(s, y, TR(STR_SET_ADV_SEC_DIAG));
+    SettingsRow logs = add_row(s, y, 84, LV_SYMBOL_FILE, TR(STR_SET_ADV_LOG_VIEWER),
                                NULL, NULL, 1,
                                nav_row_cb, s);
     lv_obj_set_user_data(logs.row, (void *)(intptr_t)PAGE_LOGS);
@@ -468,37 +470,40 @@ void refresh_root(SettingsUI *s) {
     int total = st->internal_tracks + st->sd_tracks;
     char buf[96];
 
-    snprintf(buf, sizeof(buf), "%d 首", total);
+    snprintf(buf, sizeof(buf), TR(STR_SET_TRACKS_FMT), total);
     if (s->pg.root.storage.value)
         lv_label_set_text(s->pg.root.storage.value, buf);
-    snprintf(buf, sizeof(buf), "内部 %d · SD %d%s",
+    snprintf(buf, sizeof(buf), TR(STR_SET_ROOT_STOR_SUB_FMT),
              st->internal_tracks, st->sd_tracks,
-             st->scanning ? " · 扫描中" : "");
+             st->scanning ? TR(STR_SET_ROOT_STOR_SCAN_SFX) : "");
     if (s->pg.root.storage.sub)
         lv_label_set_text(s->pg.root.storage.sub, buf);
     if (s->pg.root.wifi.row) {
         const char *wsub = s->wifi.connected && s->wifi.ssid[0] ? s->wifi.ssid
-                         : s->wifi.powered ? "未连接" : "已关闭";
-        const char *wval = s->wifi.connected ? "已连接"
-                         : (s->wifi.powered ? "已开启" : "已关闭");
+                         : TR(s->wifi.powered ? STR_DISCONNECTED : STR_DISABLED);
+        const char *wval = TR(s->wifi.connected ? STR_CONNECTED
+                         : (s->wifi.powered ? STR_ENABLED : STR_DISABLED));
         ui_label_set_if_changed(s->pg.root.wifi.sub, wsub);
         ui_label_set_if_changed(s->pg.root.wifi.value, wval);
     }
     if (s->pg.root.airplay.row) {
         const char *apsub = s->airplay.connected && s->airplay.current_name[0]
                                 ? s->airplay.current_name
-                                : (s->airplay.enabled ? "未连接" : "已关闭");
-        const char *apval = s->airplay.connected ? "已连接"
-                          : (s->airplay.enabled ? "已开启" : "已关闭");
+                                : TR(s->airplay.enabled ? STR_DISCONNECTED : STR_DISABLED);
+        const char *apval = TR(s->airplay.connected ? STR_CONNECTED
+                          : (s->airplay.enabled ? STR_ENABLED : STR_DISABLED));
         ui_label_set_if_changed(s->pg.root.airplay.sub, apsub);
         ui_label_set_if_changed(s->pg.root.airplay.value, apval);
     }
     if (s->pg.root.web.row) {
         const char *websub = !strcmp(s->web.mode, "lan")
-                                 ? (s->web.running && s->web.url[0] ? s->web.url : "局域网模式")
-                           : !strcmp(s->web.mode, "tunnel") ? "仅 SSH 隧道" : "已关闭";
-        const char *webval = !strcmp(s->web.mode, "lan") ? "局域网"
-                           : !strcmp(s->web.mode, "tunnel") ? "隧道" : "已关闭";
+                                 ? (s->web.running && s->web.url[0] ? s->web.url
+                                                                    : TR(STR_SET_ROOT_WEB_LAN_SUB))
+                           : TR(!strcmp(s->web.mode, "tunnel") ? STR_SET_ROOT_WEB_TUNNEL_SUB
+                                                               : STR_DISABLED);
+        const char *webval = TR(!strcmp(s->web.mode, "lan") ? STR_SET_ROOT_WEB_LAN
+                           : !strcmp(s->web.mode, "tunnel") ? STR_SET_ROOT_WEB_TUNNEL
+                                                            : STR_DISABLED);
         ui_label_set_if_changed(s->pg.root.web.sub, websub);
         ui_label_set_if_changed(s->pg.root.web.value, webval);
     }

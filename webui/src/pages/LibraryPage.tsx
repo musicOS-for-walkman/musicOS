@@ -8,18 +8,20 @@ import {
   type LibraryTrack,
 } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useI18n } from "../i18n";
 import { formatDuration } from "../utils/format";
 
 type LibraryTab = "tracks" | "albums" | "artists";
 const PAGE_SIZE = 100;
 
 const DEMO_TRACKS: LibraryTrack[] = [
-  { id: 1, title: "Merry Christmas Mr. Lawrence", artist: "坂本龍一", album: "1996", duration: 287, path: "/contents_ext/MUSIC/坂本龍一/1996/10.flac" },
-  { id: 2, title: "First Love", artist: "宇多田ヒカル", album: "First Love", duration: 257, path: "/contents_ext/MUSIC/宇多田ヒカル/First Love/01.flac" },
+  { id: 1, title: "Merry Christmas Mr. Lawrence", artist: "Ryuichi Sakamoto", album: "1996", duration: 287, path: "/contents_ext/MUSIC/Ryuichi Sakamoto/1996/10.flac" },
+  { id: 2, title: "First Love", artist: "Hikaru Utada", album: "First Love", duration: 257, path: "/contents_ext/MUSIC/Hikaru Utada/First Love/01.flac" },
 ];
 
 export function LibraryPage() {
   const { demoMode } = useAuth();
+  const { t, localizeToken } = useI18n();
   const [tab, setTab] = useState<LibraryTab>("tracks");
   const [query, setQuery] = useState("");
   const [albumFilter, setAlbumFilter] = useState<string | null>(null);
@@ -43,12 +45,12 @@ export function LibraryPage() {
     if (demoMode) {
       setTracks(DEMO_TRACKS);
       setAlbums([
-        { album: "1996", album_artist: "坂本龍一", track_count: 16, total_duration_s: 4320 },
-        { album: "First Love", album_artist: "宇多田ヒカル", track_count: 12, total_duration_s: 3290 },
+        { album: "1996", album_artist: "Ryuichi Sakamoto", track_count: 16, total_duration_s: 4320 },
+        { album: "First Love", album_artist: "Hikaru Utada", track_count: 12, total_duration_s: 3290 },
       ]);
       setArtists([
-        { artist: "坂本龍一", track_count: 42, album_count: 4 },
-        { artist: "宇多田ヒカル", track_count: 38, album_count: 3 },
+        { artist: "Ryuichi Sakamoto", track_count: 42, album_count: 4 },
+        { artist: "Hikaru Utada", track_count: 38, album_count: 3 },
       ]);
       setTotal(2);
       setError(null);
@@ -78,11 +80,15 @@ export function LibraryPage() {
         setTotal(res.total);
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "加载失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.loadFailed")
+      );
     } finally {
       setLoading(false);
     }
-  }, [demoMode, tab, query, albumFilter, artistFilter, offset]);
+  }, [demoMode, tab, query, albumFilter, artistFilter, offset, localizeToken, t]);
 
   useEffect(() => {
     void loadData();
@@ -117,7 +123,11 @@ export function LibraryPage() {
       await api.triggerScan();
       setScanStatus({ running: true, done: 0, total: 0 });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "扫描启动失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("home.scanStartFailed")
+      );
     }
   };
 
@@ -128,9 +138,9 @@ export function LibraryPage() {
           <div className="tab-bar" role="tablist">
             {(
               [
-                ["tracks", "曲目"],
-                ["albums", "专辑"],
-                ["artists", "艺术家"],
+                ["tracks", t("library.tabTracks")],
+                ["albums", t("library.tabAlbums")],
+                ["artists", t("library.tabArtists")],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -151,7 +161,7 @@ export function LibraryPage() {
             <Search size={14} />
             <input
               className="input"
-              placeholder="搜索标题 / 艺术家 / 专辑"
+              placeholder={t("library.searchPlaceholder")}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -162,12 +172,12 @@ export function LibraryPage() {
 
           {albumFilter && (
             <span className="pill pill-accent">
-              专辑：{albumFilter}
+              {t("library.filterAlbum", { name: localizeToken(albumFilter) })}
               <button
                 type="button"
                 style={{ border: 0, background: "transparent", padding: 0, display: "inline-flex" }}
                 onClick={() => setAlbumFilter(null)}
-                aria-label="清除专辑筛选"
+                aria-label={t("library.clearAlbumFilter")}
               >
                 <X size={12} />
               </button>
@@ -176,12 +186,12 @@ export function LibraryPage() {
 
           {artistFilter && (
             <span className="pill pill-accent">
-              艺术家：{artistFilter}
+              {t("library.filterArtist", { name: localizeToken(artistFilter) })}
               <button
                 type="button"
                 style={{ border: 0, background: "transparent", padding: 0, display: "inline-flex" }}
                 onClick={() => setArtistFilter(null)}
-                aria-label="清除艺术家筛选"
+                aria-label={t("library.clearArtistFilter")}
               >
                 <X size={12} />
               </button>
@@ -198,9 +208,12 @@ export function LibraryPage() {
           <RefreshCw size={14} className={scanStatus.running ? "spin" : undefined} />
           {scanStatus.running
             ? scanStatus.total > 0
-              ? `扫描 ${scanStatus.done}/${scanStatus.total}`
-              : "扫描中…"
-            : "扫描曲库"}
+              ? t("home.scanProgress", {
+                  done: scanStatus.done,
+                  total: scanStatus.total,
+                })
+              : t("library.scanningEllipsis")
+            : t("home.scanLibrary")}
         </button>
       </div>
 
@@ -212,33 +225,37 @@ export function LibraryPage() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>标题</th>
-                  <th>艺术家</th>
-                  <th>专辑</th>
-                  <th className="cell-right">时长</th>
+                  <th>{t("library.colTitle")}</th>
+                  <th>{t("library.colArtist")}</th>
+                  <th>{t("library.colAlbum")}</th>
+                  <th className="cell-right">{t("library.colDuration")}</th>
                 </tr>
               </thead>
               <tbody>
                 {tracks.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="empty-state">
-                      {loading ? "加载中…" : "暂无曲目"}
+                      {loading ? t("common.loading") : t("library.emptyTracks")}
                     </td>
                   </tr>
                 ) : (
-                  tracks.map((t, idx) => (
-                    <tr key={t.id ?? t.path ?? idx}>
+                  tracks.map((tr, idx) => (
+                    <tr key={tr.id ?? tr.path ?? idx}>
                       <td>
                         <div className="cell-main">
-                          <span className="cell-ellipsis">{t.title || t.path || "—"}</span>
+                          <span className="cell-ellipsis">
+                            {localizeToken(tr.title) || tr.path || "—"}
+                          </span>
                         </div>
                       </td>
-                      <td className="cell-ellipsis">{t.artist || "—"}</td>
+                      <td className="cell-ellipsis">
+                        {localizeToken(tr.artist) || "—"}
+                      </td>
                       <td className="cell-ellipsis" style={{ color: "var(--c-dim)" }}>
-                        {t.album || "—"}
+                        {localizeToken(tr.album) || "—"}
                       </td>
                       <td className="cell-right mono tabular" style={{ color: "var(--c-dim)" }}>
-                        {formatDuration(t.duration)}
+                        {formatDuration(tr.duration)}
                       </td>
                     </tr>
                   ))
@@ -251,17 +268,17 @@ export function LibraryPage() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>专辑</th>
-                  <th>艺术家</th>
-                  <th className="cell-right">曲目</th>
-                  <th className="cell-right">总时长</th>
+                  <th>{t("library.colAlbum")}</th>
+                  <th>{t("library.colArtist")}</th>
+                  <th className="cell-right">{t("library.colTracks")}</th>
+                  <th className="cell-right">{t("library.colTotalDuration")}</th>
                 </tr>
               </thead>
               <tbody>
                 {albums.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="empty-state">
-                      {loading ? "加载中…" : "暂无专辑"}
+                      {loading ? t("common.loading") : t("library.emptyAlbums")}
                     </td>
                   </tr>
                 ) : (
@@ -276,8 +293,10 @@ export function LibraryPage() {
                         setOffset(0);
                       }}
                     >
-                      <td style={{ color: "var(--c-strong)", fontWeight: 500 }}>{a.album}</td>
-                      <td>{a.album_artist}</td>
+                      <td style={{ color: "var(--c-strong)", fontWeight: 500 }}>
+                        {localizeToken(a.album)}
+                      </td>
+                      <td>{localizeToken(a.album_artist)}</td>
                       <td className="cell-right mono tabular">{a.track_count}</td>
                       <td className="cell-right mono tabular" style={{ color: "var(--c-dim)" }}>
                         {formatDuration(a.total_duration_s)}
@@ -293,16 +312,16 @@ export function LibraryPage() {
             <table className="data-table">
               <thead>
                 <tr>
-                  <th>艺术家</th>
-                  <th className="cell-right">专辑</th>
-                  <th className="cell-right">曲目</th>
+                  <th>{t("library.colArtist")}</th>
+                  <th className="cell-right">{t("library.colAlbums")}</th>
+                  <th className="cell-right">{t("library.colTracks")}</th>
                 </tr>
               </thead>
               <tbody>
                 {artists.length === 0 ? (
                   <tr>
                     <td colSpan={3} className="empty-state">
-                      {loading ? "加载中…" : "暂无艺术家"}
+                      {loading ? t("common.loading") : t("library.emptyArtists")}
                     </td>
                   </tr>
                 ) : (
@@ -317,7 +336,9 @@ export function LibraryPage() {
                         setOffset(0);
                       }}
                     >
-                      <td style={{ color: "var(--c-strong)", fontWeight: 500 }}>{a.artist}</td>
+                      <td style={{ color: "var(--c-strong)", fontWeight: 500 }}>
+                        {localizeToken(a.artist)}
+                      </td>
                       <td className="cell-right mono tabular">{a.album_count}</td>
                       <td className="cell-right mono tabular">{a.track_count}</td>
                     </tr>
@@ -329,7 +350,7 @@ export function LibraryPage() {
         </div>
 
         <div className="pagination tabular">
-          <span>共 {total} 条</span>
+          <span>{t("library.totalRows", { total })}</span>
           <div className="toolbar-group">
             <button
               type="button"
@@ -337,7 +358,7 @@ export function LibraryPage() {
               disabled={offset === 0}
               onClick={() => setOffset((o) => Math.max(0, o - PAGE_SIZE))}
             >
-              上一页
+              {t("library.prevPage")}
             </button>
             <button
               type="button"
@@ -345,7 +366,7 @@ export function LibraryPage() {
               disabled={offset + PAGE_SIZE >= total}
               onClick={() => setOffset((o) => o + PAGE_SIZE)}
             >
-              下一页
+              {t("library.nextPage")}
             </button>
           </div>
         </div>

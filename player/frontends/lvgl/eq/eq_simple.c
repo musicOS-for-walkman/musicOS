@@ -5,6 +5,7 @@
  * directly on the page (no card border/background) to match the 专业 view.
  */
 #include "frontends/lvgl/eq/eq_internal.h"
+#include "shared/i18n.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -212,10 +213,10 @@ EqSimpleView *eq_simple_create(EqUI *ui, lv_obj_t *parent) {
 
     /* frequency plot: no card border/background, just the graph on the page */
     lv_obj_t *card = ui_obj_new(v->root, 14, 8, 452, 198 + EQ_UI_EXTRA);
-    lv_obj_t *head = ui_label_new(card, "频响", ui->fonts->text_xs, C_CHEVRON,
+    lv_obj_t *head = ui_label_new(card, TR(STR_EQ_RESPONSE), ui->fonts->text_xs, C_CHEVRON,
                                   12, 6);
     (void)head;
-    lv_obj_t *unit = ui_label_new(card, "±12 dB · 硬件 5 段",
+    lv_obj_t *unit = ui_label_new(card, TR(STR_EQ_RANGE_SPEC),
                                   ui->fonts->text_xs, C_CHEVRON, 180, 6);
     lv_obj_set_width(unit, 260);
     lv_obj_set_style_text_align(unit, LV_TEXT_ALIGN_RIGHT, 0);
@@ -224,15 +225,17 @@ EqSimpleView *eq_simple_create(EqUI *ui, lv_obj_t *parent) {
     if (v->curve) v->curve->pro = 0;
 
     /* three macro knobs */
-    make_knob(ui, v->root, 0, KNOB_X0, 226 + EQ_UI_EXTRA, "低音");
-    make_knob(ui, v->root, 1, KNOB_X0 + KNOB_STEP, 226 + EQ_UI_EXTRA, "中音");
-    make_knob(ui, v->root, 2, KNOB_X0 + KNOB_STEP * 2, 226 + EQ_UI_EXTRA, "高音");
+    make_knob(ui, v->root, 0, KNOB_X0, 226 + EQ_UI_EXTRA, TR(STR_EQ_KNOB_BASS));
+    make_knob(ui, v->root, 1, KNOB_X0 + KNOB_STEP, 226 + EQ_UI_EXTRA, TR(STR_EQ_KNOB_MID));
+    make_knob(ui, v->root, 2, KNOB_X0 + KNOB_STEP * 2, 226 + EQ_UI_EXTRA, TR(STR_EQ_KNOB_TREBLE));
 
     /* preset chips */
-    static const char *const names[5] = {"平坦", "低音", "人声", "高音",
-                                         "自定义"};
+    static const UiStrId names[5] = {
+        STR_EQ_PRESET_FLAT, STR_EQ_PRESET_BASS, STR_EQ_PRESET_VOCAL,
+        STR_EQ_PRESET_TREBLE, STR_CUSTOM
+    };
     for (int i = 0; i < 5; i++) {
-        v->chip[i] = eq_pill(v->root, 24 + i * 88, 386 + EQ_UI_EXTRA, 80, 40, names[i],
+        v->chip[i] = eq_pill(v->root, 24 + i * 88, 386 + EQ_UI_EXTRA, 80, 40, TR(names[i]),
                              ui->fonts->text_sm, preset_cb, ui);
         lv_obj_set_user_data(v->chip[i], (void *)(intptr_t)i);
     }
@@ -241,10 +244,10 @@ EqSimpleView *eq_simple_create(EqUI *ui, lv_obj_t *parent) {
     lv_obj_t *line = ui_obj_new(v->root, 0, 604, EQ_UI_W, 1);
     lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
     lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-    v->apply_state = ui_label_new(v->root, "已应用（界面预览）",
+    v->apply_state = ui_label_new(v->root, TR(STR_EQ_APPLIED_PREVIEW),
                                   ui->fonts->text_xs, C_DIM, 16, 621 + EQ_UI_EXTRA);
     lv_obj_set_width(v->apply_state, 190);
-    v->apply_btn = ui_button(v->root, 218, 612 + EQ_UI_EXTRA, 246, 48, "应用",
+    v->apply_btn = ui_button(v->root, 218, 612 + EQ_UI_EXTRA, 246, 48, TR(STR_APPLY),
                              ui->fonts->text_base, UI_BTN_ACCENT, apply_cb, ui);
     lv_obj_set_style_radius(v->apply_btn, 12, 0);
     return v;
@@ -271,13 +274,13 @@ void eq_simple_update(EqUI *ui) {
     const char *state;
     lv_color_t color;
     if (ui->applying) {
-        state = "应用中…";
+        state = TR(STR_EQ_APPLYING);
         color = C_ACCENT;
     } else if (ui->error[0]) {
-        state = "有未应用的改动";
+        state = TR(STR_EQ_UNAPPLIED);
         color = C_WARN;
     } else if (ui->st.dirty) {
-        state = "有未应用的改动";
+        state = TR(STR_EQ_UNAPPLIED);
         color = C_ACCENT;
     } else {
         state = eq_apply_label(ui);
@@ -287,7 +290,7 @@ void eq_simple_update(EqUI *ui) {
     lv_obj_set_style_text_color(v->apply_state, color, 0);
 
     int disabled = ui->applying || !ui->st.dirty;
-    eq_button_set(v->apply_btn, ui->applying ? "应用中…" : "应用",
+    eq_button_set(v->apply_btn, ui->applying ? TR(STR_EQ_APPLYING) : TR(STR_APPLY),
                   disabled, 1);
 
     if (v->curve) eq_curve_draw(v->curve, &chain);

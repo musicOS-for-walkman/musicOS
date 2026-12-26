@@ -220,7 +220,7 @@ static int rtsp_exchange_locked(AirplaySender *s, const char *method, const char
 
 static int do_pair_setup(AirplaySender *s, const char *pin) {
     AirplaySrp srp;
-    if (airplay_srp_init(&srp) != 0) { set_err(s, "SRP 初始化失败"); return -1; }
+    if (airplay_srp_init(&srp) != 0) { set_err(s, "@i18n:AP_SRP_INIT"); return -1; }
 
     RtspResp resp;
     memset(&resp, 0, sizeof(resp));
@@ -234,16 +234,16 @@ static int do_pair_setup(AirplaySender *s, const char *pin) {
     tlv_buf_free(&m1);
     if (rc != 0 || resp.status != 200) {
         if (resp.status == 403 || resp.status == 470)
-            set_err(s, "接收端访问策略拒绝（请检查家庭共享设置或密码）");
+            set_err(s, "@i18n:AP_POLICY_DENY");
         else
-            set_err(s, "配对 M1/M2 被拒绝");
+            set_err(s, "@i18n:AP_M1M2_DENY");
         rtsp_resp_free(&resp);
         return -1;
     }
 
     uint8_t tlv_err = 0;
     if (tlv_get_u8(resp.body, resp.body_len, TLV_ERROR, &tlv_err) == 0) {
-        snprintf(s->stats.error, sizeof(s->stats.error), "配对 M2 返回错误 0x%02x", tlv_err);
+        snprintf(s->stats.error, sizeof(s->stats.error), "@i18n:AP_M2_ERR|0x%02x", tlv_err);
         rtsp_resp_free(&resp);
         return -1;
     }
@@ -252,7 +252,7 @@ static int do_pair_setup(AirplaySender *s, const char *pin) {
     int B_n = tlv_get(resp.body, resp.body_len, TLV_PUBLIC_KEY, srv_B, sizeof(srv_B));
     rtsp_resp_free(&resp);
     if (salt_n != 16 || B_n <= 0 || airplay_srp_process_m2(&srp, pin, salt, srv_B, (size_t)B_n) != 0) {
-        set_err(s, "SRP 密钥协商失败");
+        set_err(s, "@i18n:AP_SRP_NEG");
         return -1;
     }
 
@@ -265,13 +265,13 @@ static int do_pair_setup(AirplaySender *s, const char *pin) {
                               "application/octet-stream", m3.data, m3.len, &resp, 5000);
     tlv_buf_free(&m3);
     if (rc != 0 || resp.status != 200) {
-        set_err(s, "配对 M3/M4 认证失败（密码错误或访问受限）");
+        set_err(s, "@i18n:AP_M3M4_AUTH");
         rtsp_resp_free(&resp);
         return -1;
     }
     if (tlv_get_u8(resp.body, resp.body_len, TLV_ERROR, &tlv_err) == 0) {
-        if (tlv_err == 0x02) set_err(s, "配对认证失败（密码错误或需同网权限）");
-        else snprintf(s->stats.error, sizeof(s->stats.error), "配对 M4 错误 0x%02x", tlv_err);
+        if (tlv_err == 0x02) set_err(s, "@i18n:AP_AUTH_FAIL");
+        else snprintf(s->stats.error, sizeof(s->stats.error), "@i18n:AP_M4_ERR|0x%02x", tlv_err);
         rtsp_resp_free(&resp);
         return -1;
     }
@@ -279,7 +279,7 @@ static int do_pair_setup(AirplaySender *s, const char *pin) {
     int m2_n = tlv_get(resp.body, resp.body_len, TLV_PROOF, srv_M2, sizeof(srv_M2));
     rtsp_resp_free(&resp);
     if (m2_n != 64 || airplay_srp_verify_m4(&srp, srv_M2) != 0) {
-        set_err(s, "接收端身份证明校验失败");
+        set_err(s, "@i18n:AP_PROOF_ERR");
         return -1;
     }
 
@@ -288,7 +288,7 @@ static int do_pair_setup(AirplaySender *s, const char *pin) {
                             "Control-Write-Encryption-Key", wkey, 32) != 0 ||
         airplay_hkdf_sha512(srp.shared_K, 64, "Control-Salt",
                             "Control-Read-Encryption-Key", rkey, 32) != 0) {
-        set_err(s, "控制信道密钥派生失败");
+        set_err(s, "@i18n:AP_KEY_DERIVE");
         return -1;
     }
     airplay_ctrl_cipher_init(&s->ctrl_cipher, wkey, rkey);
@@ -337,7 +337,7 @@ int airplay_sender_connect(AirplaySender *s, const AirplaySenderTarget *t) {
     s->ntp_offset_us = real_us - (int64_t)ap_mono_us();
 
     uint8_t rnd[48];
-    if (airplay_rand_bytes(rnd, sizeof(rnd)) != 0) { set_err(s, "随机数生成失败"); return -1; }
+    if (airplay_rand_bytes(rnd, sizeof(rnd)) != 0) { set_err(s, "@i18n:AP_RAND_ERR"); return -1; }
     snprintf(s->client_dev_id, sizeof(s->client_dev_id), "%02X:%02X:%02X:%02X:%02X:%02X",
              (rnd[0] | 0x02) & 0xFE, rnd[1], rnd[2], rnd[3], rnd[4], rnd[5]);
     snprintf(s->dacp_id, sizeof(s->dacp_id), "%02X%02X%02X%02X%02X%02X",
@@ -366,13 +366,13 @@ int airplay_sender_connect(AirplaySender *s, const AirplaySenderTarget *t) {
     memset(s->retx, 0, sizeof(s->retx));
 
     s->rtsp_fd = airplay_tcp_connect_timeout(s->remote_ip, s->remote_port, 5000);
-    if (s->rtsp_fd < 0) { set_err(s, "无法连接到 AirPlay 设备"); return -1; }
+    if (s->rtsp_fd < 0) { set_err(s, "@i18n:AP_TCP_ERR"); return -1; }
 
     RtspResp resp;
     memset(&resp, 0, sizeof(resp));
     if (rtsp_exchange_locked(s, "GET", "/info", NULL, NULL, NULL, 0, &resp, 5000) != 0 ||
         resp.status != 200) {
-        set_err(s, "GET /info 失败");
+        set_err(s, "@i18n:AP_INFO_ERR");
         rtsp_resp_free(&resp);
         goto fail;
     }
@@ -387,7 +387,7 @@ int airplay_sender_connect(AirplaySender *s, const AirplaySenderTarget *t) {
     s->ctrl_fd = airplay_bind_ephemeral_udp(&s->local_ctrl_port, 0);
     s->data_fd = airplay_bind_ephemeral_udp(NULL, 1);
     if (s->timing_fd < 0 || s->ctrl_fd < 0 || s->data_fd < 0) {
-        set_err(s, "无法绑定本地音频 UDP 端口");
+        set_err(s, "@i18n:AP_UDP_BIND");
         goto fail;
     }
 
@@ -399,7 +399,7 @@ int airplay_sender_connect(AirplaySender *s, const AirplaySenderTarget *t) {
     /* SETUP Phase 1 */
     uint8_t *p1_bytes = NULL; size_t p1_len = 0;
     if (airplay_build_setup_phase1(s, &p1_bytes, &p1_len) != 0) {
-        set_err(s, "SETUP 阶段 1 编码失败");
+        set_err(s, "@i18n:AP_SETUP1_ENC");
         goto fail;
     }
     int rc = rtsp_exchange_locked(s, "SETUP", s->rtsp_uri, NULL,
@@ -407,7 +407,7 @@ int airplay_sender_connect(AirplaySender *s, const AirplaySenderTarget *t) {
                                   p1_bytes, p1_len, &resp, 5000);
     free(p1_bytes);
     if (rc != 0 || resp.status != 200) {
-        snprintf(s->stats.error, sizeof(s->stats.error), "SETUP 阶段 1 失败 (RTSP %d)", resp.status);
+        snprintf(s->stats.error, sizeof(s->stats.error), "@i18n:AP_SETUP1_ERR|%d", resp.status);
         rtsp_resp_free(&resp);
         goto fail;
     }
@@ -427,7 +427,7 @@ int airplay_sender_connect(AirplaySender *s, const AirplaySenderTarget *t) {
     /* SETUP Phase 2 (Realtime ALAC PT=96) */
     uint8_t *p2_bytes = NULL; size_t p2_len = 0;
     if (airplay_build_setup_phase2(s, &p2_bytes, &p2_len) != 0) {
-        set_err(s, "SETUP 阶段 2 编码失败");
+        set_err(s, "@i18n:AP_SETUP2_ENC");
         goto fail;
     }
     rc = rtsp_exchange_locked(s, "SETUP", s->rtsp_uri, NULL,
@@ -435,7 +435,7 @@ int airplay_sender_connect(AirplaySender *s, const AirplaySenderTarget *t) {
                               p2_bytes, p2_len, &resp, 5000);
     free(p2_bytes);
     if (rc != 0 || resp.status != 200) {
-        snprintf(s->stats.error, sizeof(s->stats.error), "SETUP 阶段 2 失败 (RTSP %d)", resp.status);
+        snprintf(s->stats.error, sizeof(s->stats.error), "@i18n:AP_SETUP2_ERR|%d", resp.status);
         rtsp_resp_free(&resp);
         goto fail;
     }
@@ -451,7 +451,7 @@ int airplay_sender_connect(AirplaySender *s, const AirplaySenderTarget *t) {
         }
         bp_free(r2);
     }
-    if (s->stats.data_port == 0) { set_err(s, "SETUP 阶段 2 未返回有效音频端口"); goto fail; }
+    if (s->stats.data_port == 0) { set_err(s, "@i18n:AP_SETUP2_PORT"); goto fail; }
 
     memset(&s->remote_data, 0, sizeof(s->remote_data));
     s->remote_data.sin_family = AF_INET;
@@ -567,7 +567,7 @@ int airplay_sender_keepalive(AirplaySender *s) {
     int rc = rtsp_exchange_locked(s, "POST", "/feedback", NULL, NULL, NULL, 0, &resp, 8000);
     if (rc == 0) rtsp_resp_free(&resp);
     pthread_mutex_unlock(&s->rtsp_mu);
-    if (rc != 0) set_err(s, "AirPlay 心跳超时，连接已断开");
+    if (rc != 0) set_err(s, "@i18n:AP_HEARTBEAT");
     return rc;
 }
 

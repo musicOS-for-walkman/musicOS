@@ -2170,6 +2170,19 @@ mod tests {
                             "id": id,
                             "result": { "hw_accel": 1, "home": 1 }
                         }),
+                        "region.get" => serde_json::json!({
+                            "id": id,
+                            "result": { "timezone": "Asia/Shanghai", "locale": "zh-CN", "clock_24h": 1, "ntp_auto": 1 }
+                        }),
+                        "region.set" => serde_json::json!({
+                            "id": id,
+                            "result": {
+                                "timezone": v["params"].get("timezone").and_then(|x| x.as_str()).unwrap_or("Asia/Shanghai"),
+                                "locale": v["params"].get("locale").and_then(|x| x.as_str()).unwrap_or("zh-CN"),
+                                "clock_24h": 1,
+                                "ntp_auto": 1
+                            }
+                        }),
                         "settings.set" => serde_json::json!({
                             "id": id,
                             "result": { "ok": true, "key": v["params"]["key"] }
@@ -2248,6 +2261,7 @@ mod tests {
             let set_j = body_json(set_r).await;
             assert_eq!(set_j["power"]["backlight_pct"], 80);
             assert_eq!(set_j["display"]["hw_accel"], 1);
+            assert_eq!(set_j["region"]["locale"], "zh-CN");
 
             // Read-only token cannot mutate EQ or settings (403).
             let eq_deny = app
@@ -2301,6 +2315,23 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(patch_s.status(), StatusCode::OK);
+
+            let patch_reg = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PATCH)
+                        .uri("/api/v1/settings/region")
+                        .header(header::HOST, "127.0.0.1:8080")
+                        .header(header::AUTHORIZATION, &ctl_authz)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(r#"{"locale":"en-US"}"#))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(patch_reg.status(), StatusCode::OK);
+            assert_eq!(body_json(patch_reg).await["locale"], "en-US");
 
             // MCP set_eq with control token works.
             let mcp_eq = app

@@ -18,13 +18,14 @@ import {
   X,
 } from "lucide-react";
 import type { OverviewSnapshot } from "../data/mockDevice";
+import { useI18n, type TranslationKey } from "../i18n";
 
 export type ThemeMode = "dark" | "light";
 
 interface NavItemDef {
   to: string;
-  label: string;
-  shortLabel: string;
+  labelKey: TranslationKey;
+  shortLabelKey: TranslationKey;
   icon: typeof LayoutDashboard;
   group: "overview" | "media" | "system";
   end?: boolean;
@@ -33,65 +34,65 @@ interface NavItemDef {
 export const NAV_ITEMS: NavItemDef[] = [
   {
     to: "/",
-    label: "概览",
-    shortLabel: "概览",
+    labelKey: "nav.overview",
+    shortLabelKey: "nav.overviewShort",
     icon: LayoutDashboard,
     group: "overview",
     end: true,
   },
   {
     to: "/files",
-    label: "文件",
-    shortLabel: "文件",
+    labelKey: "nav.files",
+    shortLabelKey: "nav.filesShort",
     icon: FolderOpen,
     group: "media",
   },
   {
     to: "/library",
-    label: "曲库",
-    shortLabel: "曲库",
+    labelKey: "nav.library",
+    shortLabelKey: "nav.libraryShort",
     icon: Disc3,
     group: "media",
   },
   {
     to: "/playlists",
-    label: "歌单",
-    shortLabel: "歌单",
+    labelKey: "nav.playlists",
+    shortLabelKey: "nav.playlistsShort",
     icon: ListMusic,
     group: "media",
   },
   {
     to: "/sync",
-    label: "同步",
-    shortLabel: "同步",
+    labelKey: "nav.sync",
+    shortLabelKey: "nav.syncShort",
     icon: RefreshCw,
     group: "media",
   },
   {
     to: "/trash",
-    label: "回收站",
-    shortLabel: "回收站",
+    labelKey: "nav.trash",
+    shortLabelKey: "nav.trashShort",
     icon: Trash2,
     group: "media",
   },
   {
     to: "/eq",
-    label: "硬件 EQ",
-    shortLabel: "EQ",
+    labelKey: "nav.eq",
+    shortLabelKey: "nav.eqShort",
     icon: SlidersHorizontal,
     group: "system",
   },
   {
     to: "/settings",
-    label: "设备设置",
-    shortLabel: "设置",
+    labelKey: "nav.settings",
+    shortLabelKey: "nav.settingsShort",
     icon: Settings,
     group: "system",
   },
   {
     to: "/security",
-    label: "凭据与接入",
-    shortLabel: "凭据",
+    labelKey: "nav.security",
+    shortLabelKey: "nav.securityShort",
     icon: ShieldCheck,
     group: "system",
   },
@@ -112,6 +113,7 @@ export function AppShell({
   activeUploads = 0,
   children,
 }: AppShellProps) {
+  const { lang, toggleLang, t } = useI18n();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const location = useLocation();
 
@@ -160,7 +162,7 @@ export function AppShell({
               onClick={() => setDrawerOpen(false)}
             >
               <Icon size={16} strokeWidth={1.8} />
-              <span className="nav-item-label">{item.label}</span>
+              <span className="nav-item-label">{t(item.labelKey)}</span>
               {badge && (
                 <span
                   className={`nav-badge${badge.live ? " nav-badge-live" : ""}`}
@@ -185,7 +187,10 @@ export function AppShell({
         aria-hidden="true"
       />
 
-      <aside className={`sidebar${drawerOpen ? " open" : ""}`} aria-label="主导航">
+      <aside
+        className={`sidebar${drawerOpen ? " open" : ""}`}
+        aria-label={t("nav.mainAria")}
+      >
         <div className="sidebar-brand">
           <div className="brand-mark" aria-hidden="true">
             <Disc3 size={16} strokeWidth={2} />
@@ -198,8 +203,8 @@ export function AppShell({
 
         <nav className="sidebar-nav">
           {renderGroup("overview")}
-          {renderGroup("media", "媒体")}
-          {renderGroup("system", "系统")}
+          {renderGroup("media", t("nav.groupMedia"))}
+          {renderGroup("system", t("nav.groupSystem"))}
         </nav>
 
         <div className="sidebar-footer">
@@ -232,11 +237,11 @@ export function AppShell({
               type="button"
               className="menu-btn"
               onClick={() => setDrawerOpen((v) => !v)}
-              aria-label={drawerOpen ? "关闭导航" : "打开导航"}
+              aria-label={drawerOpen ? t("nav.closeMenu") : t("nav.openMenu")}
             >
               {drawerOpen ? <X size={17} /> : <Menu size={17} />}
             </button>
-            <h1 className="topbar-title">{currentNav.label}</h1>
+            <h1 className="topbar-title">{t(currentNav.labelKey)}</h1>
           </div>
 
           <div className="topbar-right">
@@ -259,10 +264,28 @@ export function AppShell({
 
             <button
               type="button"
+              className="lang-btn"
+              onClick={toggleLang}
+              title={t("shell.switchLang")}
+              aria-label={t("shell.switchLang")}
+            >
+              <span className={lang === "zh-CN" ? "lang-active" : undefined}>
+                {t("lang.zhLabel")}
+              </span>
+              <span className="lang-sep">/</span>
+              <span className={lang === "en-US" ? "lang-active" : undefined}>
+                {t("lang.enLabel")}
+              </span>
+            </button>
+
+            <button
+              type="button"
               className="icon-btn"
               onClick={onToggleTheme}
-              title={theme === "dark" ? "浅色主题" : "暗色主题"}
-              aria-label="切换主题"
+              title={
+                theme === "dark" ? t("shell.themeLight") : t("shell.themeDark")
+              }
+              aria-label={t("shell.toggleTheme")}
             >
               {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
             </button>
@@ -272,7 +295,7 @@ export function AppShell({
         <main className="page-content">{children}</main>
       </div>
 
-      <nav className="mobile-bottom-nav" aria-label="快捷导航">
+      <nav className="mobile-bottom-nav" aria-label={t("nav.quickAria")}>
         {mobileTabs.map((item) => {
           const Icon = item.icon;
           return (
@@ -285,7 +308,7 @@ export function AppShell({
               }
             >
               <Icon size={18} strokeWidth={1.8} />
-              <span>{item.shortLabel}</span>
+              <span>{t(item.shortLabelKey)}</span>
             </NavLink>
           );
         })}
@@ -295,7 +318,7 @@ export function AppShell({
           onClick={() => setDrawerOpen(true)}
         >
           <Menu size={18} strokeWidth={1.8} />
-          <span>更多</span>
+          <span>{t("nav.more")}</span>
         </button>
       </nav>
     </div>

@@ -2,10 +2,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { Check, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, ApiError, type PendingAgentInfo, type Scope } from "../api/client";
+import { useI18n } from "../i18n";
 
 const AGENT_SCOPES: Scope[] = ["read", "write", "delete", "control"];
 
 export function PairAgentPage() {
+  const { t, localizeToken } = useI18n();
   const [params] = useSearchParams();
   const navigate = useNavigate();
 
@@ -33,7 +35,11 @@ export function PairAgentPage() {
       setScopes(valid.length > 0 ? valid : ["read"]);
     } catch (err) {
       setPending(null);
-      setError(err instanceof ApiError ? err.message : "查询失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("pairAgent.lookupFailed")
+      );
     } finally {
       setLoading(false);
     }
@@ -93,7 +99,11 @@ export function PairAgentPage() {
         res.status === "approved" ? "approved" : "awaiting_device"
       );
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "审批失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("pairAgent.approveFailed")
+      );
     } finally {
       setLoading(false);
     }
@@ -103,7 +113,7 @@ export function PairAgentPage() {
     <div className="page-stack" style={{ maxWidth: 520 }}>
       <section className="card">
         <div className="card-header">
-          <h3 className="card-title">Agent 配对审批</h3>
+          <h3 className="card-title">{t("pairAgent.title")}</h3>
           <ShieldCheck size={15} style={{ color: "var(--c-accent)" }} />
         </div>
 
@@ -111,13 +121,13 @@ export function PairAgentPage() {
           <input
             className="input mono"
             style={{ flex: 1, minWidth: 160 }}
-            placeholder="输入 8 位 Agent 配对码"
+            placeholder={t("pairAgent.codePlaceholder")}
             value={code}
             onChange={(e) => setCode(e.target.value)}
             maxLength={12}
           />
           <button type="submit" className="btn" disabled={loading || !code.trim()}>
-            查询
+            {t("pairAgent.lookup")}
           </button>
         </form>
 
@@ -131,17 +141,17 @@ export function PairAgentPage() {
           <div className="page-stack" style={{ marginTop: 14 }}>
             <div className="kv-list">
               <div className="kv-row">
-                <span className="kv-label">客户端</span>
+                <span className="kv-label">{t("pairAgent.client")}</span>
                 <span className="kv-val">{pending.name}</span>
               </div>
               <div className="kv-row">
-                <span className="kv-label">配对码</span>
+                <span className="kv-label">{t("pairAgent.code")}</span>
                 <span className="kv-val mono">{pending.user_code}</span>
               </div>
             </div>
 
             <div className="field">
-              <span className="field-label">授予权限</span>
+              <span className="field-label">{t("pairAgent.grantScopes")}</span>
               <div className="scope-grid">
                 {AGENT_SCOPES.map((sc) => {
                   const checked = scopes.includes(sc);
@@ -166,7 +176,7 @@ export function PairAgentPage() {
               <div className="banner banner-accent">
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                   <RefreshCw size={14} className="spin" />
-                  请在 Walkman 屏幕点击确认
+                  {t("security.confirmOnWalkman")}
                 </span>
               </div>
             )}
@@ -175,21 +185,23 @@ export function PairAgentPage() {
               <div className="banner banner-ok">
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                   <Check size={14} />
-                  已批准
+                  {t("pairAgent.approved")}
                 </span>
                 <button
                   type="button"
                   className="btn btn-sm"
                   onClick={() => navigate("/security")}
                 >
-                  查看凭据
+                  {t("pairAgent.viewCredentials")}
                 </button>
               </div>
             )}
 
             {(approvalState === "denied" || approvalState === "expired") && (
               <div className="banner banner-warn">
-                {approvalState === "denied" ? "设备端已拒绝" : "确认已超时"}
+                {approvalState === "denied"
+                  ? t("pairAgent.denied")
+                  : t("pairAgent.expired")}
               </div>
             )}
 
@@ -200,7 +212,7 @@ export function PairAgentPage() {
                 disabled={loading || scopes.length === 0}
                 onClick={handleApprove}
               >
-                批准授权
+                {t("pairAgent.approveAuth")}
               </button>
             )}
           </div>

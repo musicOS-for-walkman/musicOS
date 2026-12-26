@@ -6,7 +6,8 @@
  * with Mali-450 / desktop GLES2 hardware composition (zero LVGL, zero daemon
  * headers).
  *
- *   musicos-ui-classic [--socket PATH] [--font PATH] [--theme silver|black]
+ *   musicos-ui-classic [--socket PATH] [--font PATH] [--lang zh_CN|en_US]
+ *                      [--theme silver|black]
  *                      [--screen main|nowplaying|albums|songs|settings]
  *                      [--frames N] [--dump PATH]
  */
@@ -31,6 +32,8 @@
 #include "classic_art.h"
 #include "classic_font.h"
 #include "classic_gpu.h"
+#define CLASSIC_I18N_IMPL
+#include "classic_i18n.h"
 #include "classic_library.h"
 #include "classic_nav.h"
 #include "classic_render.h"
@@ -95,6 +98,18 @@ static void on_mf_event(void *ctx, const MfEvent *ev) {
     uint32_t now = now_ms();
     switch (ev->kind) {
     case MF_EV_VIEW_COMMITTED:
+        if (!classic_i18n_has_override()) {
+            const MfView *v = mf_view(app->mf);
+            if (v && v->region.present && v->region.locale[0]) {
+                ClassicLang prev = classic_i18n_lang();
+                if (classic_i18n_set_name(v->region.locale) == 0 &&
+                    classic_i18n_lang() != prev)
+                    app->cf_card_dirty = true;
+            }
+        }
+        if (app->lib) classic_lib_rebuild(app->lib, app->mf);
+        app->dirty = true;
+        break;
     case MF_EV_LIBRARY_CHANGED:
         if (app->lib) classic_lib_rebuild(app->lib, app->mf);
         app->dirty = true;
@@ -181,14 +196,15 @@ static void on_mf_event(void *ctx, const MfEvent *ev) {
         app->dirty = true;
         break;
     case MF_EV_TOAST:
-        classic_toast(app, ev->u.toast.text, now, 2400u);
+        classic_toast(app, classic_localize_unknown(ev->u.toast.text), now, 2400u);
         break;
     case MF_EV_OP_RESULT:
         if (ev->u.op_result.state == MF_OP_REJECTED ||
             ev->u.op_result.state == MF_OP_STALE ||
             ev->u.op_result.state == MF_OP_OUTCOME_UNKNOWN) {
             char msg[112];
-            snprintf(msg, sizeof(msg), "op failed: %s",
+            snprintf(msg, sizeof(msg), "%s: %s",
+                     classic_tr("操作失败", "op failed"),
                      ev->u.op_result.error_name[0]
                          ? ev->u.op_result.error_name
                          : mf_error_name(MF_ERR_IO));
@@ -287,6 +303,7 @@ static ClassicScreenKind parse_screen(const char *s) {
 int main(int argc, char **argv) {
     const char *sock = NULL;
     const char *font_path = NULL;
+    const char *lang_arg = NULL;
     const char *dump_path = NULL;
     const char *start_screen = NULL;
     ClassicTheme theme = CLASSIC_THEME_SILVER;
@@ -295,6 +312,7 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--socket") && i + 1 < argc) sock = argv[++i];
         else if (!strcmp(argv[i], "--font") && i + 1 < argc) font_path = argv[++i];
+        else if (!strcmp(argv[i], "--lang") && i + 1 < argc) lang_arg = argv[++i];
         else if (!strcmp(argv[i], "--theme") && i + 1 < argc) {
             const char *t = argv[++i];
             theme = (!strcmp(t, "black") || !strcmp(t, "dark"))
@@ -308,8 +326,8 @@ int main(int argc, char **argv) {
             dump_path = argv[++i];
         } else if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) {
             printf("usage: musicos-ui-classic [--socket PATH] [--font PATH] "
-                   "[--theme silver|black] [--screen NAME] [--frames N] "
-                   "[--dump PATH]\n");
+                   "[--lang zh_CN|en_US] [--theme silver|black] [--screen NAME] "
+                   "[--frames N] [--dump PATH]\n");
             return 0;
         } else {
             fprintf(stderr, "classic: unknown argument %s\n", argv[i]);
@@ -393,6 +411,13 @@ int main(int argc, char **argv) {
         (!use_gpu && (!app.fb || !app.anim_prev_lcd))) {
         fprintf(stderr, "classic: out of memory\n");
         goto cleanup;
+    }
+
+    {
+        const MfView *v = mf_view(app.mf);
+        const char *cfg_locale = (v && v->region.present && v->region.locale[0])
+                                     ? v->region.locale : NULL;
+        classic_i18n_init(lang_arg, cfg_locale);
     }
 
     classic_lib_rebuild(app.lib, app.mf);

@@ -16,15 +16,15 @@ int dir_entry_cmp(const void *a, const void *b) {
 }
 
 void build_files_root(BrowserUI *b) {
-    set_section(b, "存储");
+    set_section(b, TR(STR_BR_STORAGE));
     const char *roots[2] = {music_root(), music_sd_root()};
-    const char *names[2] = {"内部存储", "SD 卡"};
+    const char *names[2] = {TR(STR_INTERNAL_STORAGE), TR(STR_SD_CARD)};
     const char *icons[2] = {LV_SYMBOL_DRIVE, LV_SYMBOL_SD_CARD};
 
     for (int i = 0; i < 2; i++) {
         int ok = access(roots[i], R_OK) == 0;
         item_add(b, IT_DIR, 0, roots[i], NULL, icons[i], names[i],
-                 roots[i], ok ? "已挂载" : "未挂载", 1);
+                 roots[i], ok ? TR(STR_BR_MOUNTED) : TR(STR_BR_UNMOUNTED), 1);
     }
 }
 
@@ -52,10 +52,10 @@ void build_files_dir(BrowserUI *b) {
     qsort(ents, (size_t)n, sizeof(*ents), dir_entry_cmp);
 
     char sub[64];
-    snprintf(sub, sizeof(sub), "%d 项", n);
+    snprintf(sub, sizeof(sub), TR(STR_BR_COUNT_ITEMS), n);
     set_section(b, sub);
     if (n == 0) {
-        set_empty(b, "目录为空或不可读");
+        set_empty(b, TR(STR_BR_EMPTY_DIR));
         free(ents);
         return;
     }
@@ -73,8 +73,9 @@ void build_files_dir(BrowserUI *b) {
         item_add(b, ents[i].is_dir ? IT_DIR : IT_PLAY_PATH, 0, path, NULL,
                  ents[i].is_dir ? LV_SYMBOL_DIRECTORY : LV_SYMBOL_AUDIO,
                  ents[i].name,
-                 ents[i].is_dir ? (ignored ? "文件夹 · 已忽略" : "文件夹")
-                                : "音频文件",
+                 ents[i].is_dir
+                     ? (ignored ? TR(STR_BR_FOLDER_IGNORED) : TR(STR_BR_FOLDER))
+                     : TR(STR_BR_AUDIO_FILE),
                  ents[i].is_dir ? NULL : sizebuf, 0);
     }
     free(ents);

@@ -133,7 +133,7 @@ int airplay_backend_request_connect(const char *id, const char *pin) {
     }
     if (found < 0) {
         g_sim.state = AIRPLAY_STATE_ERROR;
-        snprintf(g_sim.error, sizeof(g_sim.error), "未找到目标设备");
+        snprintf(g_sim.error, sizeof(g_sim.error), "@i18n:AP_NOT_FOUND");
         pthread_mutex_unlock(&g_mu);
         return -1;
     }

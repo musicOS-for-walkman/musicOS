@@ -18,6 +18,7 @@
 #include "musicos_frontend/mf.h"
 #include "musicos_platform/present.h"
 #include "frontends/lvgl/app/indev_lvgl.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "shared/region_config.h"
 
@@ -43,7 +44,7 @@ static void on_web_confirm_decide(void *ctx, const char *confirm_id,
     if (!g_mf) return;
     MfOpId op = 0;
     (void)mf_cmd_web_confirm_decide(g_mf, confirm_id, approved != 0, &op);
-    ui_show_toast(&g_ui, approved ? "已允许 Web 授权" : "已拒绝 Web 授权");
+    ui_show_toast(&g_ui, TR(approved ? STR_WEBCFG_APPROVED : STR_WEBCFG_DENIED));
 }
 
 static void sync_web_confirm_modal(const MfWebView *w) {
@@ -297,11 +298,20 @@ void shell_region_apply(void) {
     region_config_defaults(&cfg);
     if (v->region.timezone[0])
         snprintf(cfg.timezone, sizeof(cfg.timezone), "%s", v->region.timezone);
+    if (v->region.locale[0])
+        snprintf(cfg.locale, sizeof(cfg.locale), "%s", v->region.locale);
     cfg.clock_24h = v->region.clock_24h ? 1 : 0;
     cfg.ntp_auto = v->region.ntp_auto ? 1 : 0;
     region_config_clamp(&cfg);
     region_config_set_active(&cfg);
     region_config_apply_tz(cfg.timezone);
+    if (!i18n_has_override()) {
+        I18nLang want = I18N_LANG_ZH_CN;
+        if (i18n_parse_lang(cfg.locale, &want) == 0 && want != i18n_lang()) {
+            i18n_set_lang(want);
+            ui_app_request_restart();
+        }
+    }
 }
 
 int shell_battery_read(void *ctx, int *pct, int *charging, int *mv) {

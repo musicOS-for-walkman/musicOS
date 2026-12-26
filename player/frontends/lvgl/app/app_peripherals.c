@@ -9,6 +9,7 @@
 #include "musicos_frontend/mf_media_io.h"
 #include "musicos_frontend/mf_view.h"
 #include "frontends/lvgl/ui/ui.h"
+#include "shared/i18n.h"
 #include "shared/region_config.h"
 
 static const MfView *view_of(PlayerUI *ui) {
@@ -40,7 +41,7 @@ void periph_bt_status(PlayerUI *ui, SettingsBtStatus *st) {
     st->auto_off_s = b->auto_off_s;
     st->sample_rate = b->sample_rate ? b->sample_rate : 44100;
     st->delay_ms = b->delay_ms;
-    snprintf(st->error, sizeof(st->error), "%s", b->error);
+    (void)i18n_localize(b->error, st->error, sizeof(st->error));
 
     for (int i = 0; i < b->device_count && i < SETTINGS_BT_MAX; i++) {
         SettingsBtDevice *d = &st->devices[st->device_count++];
@@ -103,7 +104,7 @@ void periph_wifi_status(PlayerUI *ui, SettingsWifiStatus *st) {
     st->freq_mhz = w->freq_mhz;
     st->rssi = w->rssi;
     st->link_speed_mbps = w->link_speed_mbps;
-    snprintf(st->error, sizeof(st->error), "%s", w->error);
+    (void)i18n_localize(w->error, st->error, sizeof(st->error));
     for (int i = 0; i < w->network_count && i < SETTINGS_WIFI_MAX; i++) {
         SettingsWifiNetwork *d = &st->networks[st->network_count++];
         snprintf(d->ssid, sizeof(d->ssid), "%s", w->networks[i].ssid);
@@ -152,7 +153,7 @@ void periph_airplay_status(PlayerUI *ui, SettingsAirplayStatus *st) {
     snprintf(st->codec, sizeof(st->codec), "%s", a->codec[0] ? a->codec : "ALAC");
     st->sample_rate = a->sample_rate ? a->sample_rate : 44100;
     st->volume = a->volume;
-    snprintf(st->error, sizeof(st->error), "%s", a->error);
+    (void)i18n_localize(a->error, st->error, sizeof(st->error));
     for (int i = 0; i < a->device_count && i < SETTINGS_AIRPLAY_MAX; i++) {
         SettingsAirplayDevice *d = &st->devices[st->device_count++];
         snprintf(d->id, sizeof(d->id), "%s", a->devices[i].id);
@@ -206,7 +207,7 @@ void periph_web_status(PlayerUI *ui, SettingsWebStatus *st) {
     st->lease_active = w->lease_active ? 1 : 0;
     st->lease_remaining_s = w->lease_remaining_s;
     st->quiescing = w->quiescing ? 1 : 0;
-    snprintf(st->error, sizeof(st->error), "%s", w->error);
+    (void)i18n_localize(w->error, st->error, sizeof(st->error));
 }
 
 int periph_web_cmd(PlayerUI *ui, int kind, const char *arg, int flag) {
@@ -228,16 +229,20 @@ void periph_region_status(PlayerUI *ui, SettingsRegionStatus *st) {
     const MfView *v = view_of(ui);
     memset(st, 0, sizeof(*st));
     snprintf(st->timezone, sizeof(st->timezone), "%s", "Asia/Shanghai");
+    snprintf(st->locale, sizeof(st->locale), "%s",
+             i18n_lang_code(i18n_lang()));
     st->clock_24h = 1;
     st->ntp_auto = 1;
     if (!v || !v->region.present) return;
     if (v->region.timezone[0])
         snprintf(st->timezone, sizeof(st->timezone), "%s", v->region.timezone);
+    if (!i18n_has_override() && v->region.locale[0])
+        snprintf(st->locale, sizeof(st->locale), "%s", v->region.locale);
     st->clock_24h = v->region.clock_24h ? 1 : 0;
     st->ntp_auto = v->region.ntp_auto ? 1 : 0;
     st->ntp_syncing = v->region.ntp_syncing ? 1 : 0;
     st->ntp_last_ok = v->region.ntp_last_ok;
-    snprintf(st->ntp_error, sizeof(st->ntp_error), "%s", v->region.ntp_error);
+    (void)i18n_localize(v->region.ntp_error, st->ntp_error, sizeof(st->ntp_error));
 }
 
 int periph_region_set(PlayerUI *ui, const char *timezone, int clock_24h,
@@ -262,6 +267,18 @@ int periph_region_set(PlayerUI *ui, const char *timezone, int clock_24h,
     region_config_set_active(&cfg);
     region_config_apply_tz(cfg.timezone);
     return 1;
+}
+
+int periph_region_set_locale(PlayerUI *ui, const char *locale) {
+    if (!ui || !ui->mf || !locale || !locale[0]) return -1;
+    I18nLang want = I18N_LANG_ZH_CN;
+    if (i18n_parse_lang(locale, &want) != 0) return -1;
+    const char *code = i18n_lang_code(want);
+    MfOpId op = 0;
+    if (mf_cmd_region_set_locale(ui->mf, code, &op) != MF_OK) return -1;
+    int changed = (i18n_lang() != want);
+    i18n_set_lang(want);
+    return changed ? 1 : 0;
 }
 
 int periph_region_set_time(PlayerUI *ui, long long epoch_s) {
@@ -297,7 +314,7 @@ void periph_usbdac_status(PlayerUI *ui, UsbDacStatus *out) {
     if (!v) return;
     const MfUsbDacView *d = &v->usbdac;
     out->state = usbdac_state_of(d->state);
-    snprintf(out->host, sizeof(out->host), "%s", d->host);
+    (void)i18n_localize(d->host, out->host, sizeof(out->host));
     out->usb_speed = d->usb_speed;
     out->uptime_s = d->uptime_s;
     out->charging = d->charging ? 1 : 0;
@@ -310,9 +327,9 @@ void periph_usbdac_status(PlayerUI *ui, UsbDacStatus *out) {
     out->xrun = d->xrun;
     out->data_mb = d->data_mb;
     out->level = d->level;
-    snprintf(out->error, sizeof(out->error), "%s", d->error);
-    snprintf(out->host_detail, sizeof(out->host_detail), "%s", d->host_detail);
-    snprintf(out->alt, sizeof(out->alt), "%s", d->alt);
+    (void)i18n_localize(d->error, out->error, sizeof(out->error));
+    (void)i18n_localize(d->host_detail, out->host_detail, sizeof(out->host_detail));
+    (void)i18n_localize(d->alt, out->alt, sizeof(out->alt));
     snprintf(out->endpoint, sizeof(out->endpoint), "%s", d->endpoint);
 }
 
@@ -375,7 +392,7 @@ void periph_btsink_status(PlayerUI *ui, BtSinkStatus *out) {
     if (!v) return;
     const MfBtSinkView *b = &v->btsink;
     out->state = btsink_state_of(b->state);
-    snprintf(out->device, sizeof(out->device), "%s", b->device);
+    (void)i18n_localize(b->device, out->device, sizeof(out->device));
     snprintf(out->address, sizeof(out->address), "%s", b->address);
     snprintf(out->codec, sizeof(out->codec), "%s", b->codec);
     snprintf(out->title, sizeof(out->title), "%s", b->title);
@@ -394,7 +411,7 @@ void periph_btsink_status(PlayerUI *ui, BtSinkStatus *out) {
     out->data_mb = b->data_mb;
     out->level = b->level;
     out->playing = b->playing ? 1 : 0;
-    snprintf(out->error, sizeof(out->error), "%s", b->error);
+    (void)i18n_localize(b->error, out->error, sizeof(out->error));
     snprintf(out->adapter_name, sizeof(out->adapter_name), "%s",
              b->adapter_name);
     out->discoverable = b->discoverable ? 1 : 0;

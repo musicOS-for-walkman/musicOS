@@ -12,6 +12,7 @@
 #include "classic_font.h"
 #include "classic_gfx.h"
 #include "classic_gl_es2.h"
+#include "classic_i18n.h"
 #include "classic_library.h"
 #include "musicos_platform/present.h"
 
@@ -310,7 +311,7 @@ static void render_flip_card(ClassicCoverFlow *cf, ClassicApp *app) {
                  cg_rgb(26, 31, 40), cg_rgb(34, 40, 50));
     classic_font_set_bold(app->font, true);
     classic_font_draw(app->font, &c, 12, 11, 18, cg_rgb(246, 248, 252),
-                      alb->name, CF_CARD_W - 24);
+                      classic_localize_unknown(alb->name), CF_CARD_W - 24);
     classic_font_set_bold(app->font, false);
 
     int *idx = (int *)malloc(sizeof(int) * 256u);

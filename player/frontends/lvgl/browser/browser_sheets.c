@@ -110,13 +110,13 @@ static void m3u_delete_cb(lv_event_t *e) {
     snprintf(path, sizeof(path), "%s", b->drawer_path);
     if (unlink(path) != 0) {
         char msg[160];
-        snprintf(msg, sizeof(msg), "删除失败：%s", strerror(errno));
+        snprintf(msg, sizeof(msg), TR(STR_BR_ERR_DELETE_FMT), strerror(errno));
         browser_toast(b, msg);
         return;
     }
     ui_lib_playlist_forget(path);
     char msg[160];
-    snprintf(msg, sizeof(msg), "已删除播放列表：%s", b->drawer_name);
+    snprintf(msg, sizeof(msg), TR(STR_BR_M3U_DELETED_FMT), b->drawer_name);
     m3u_menu_close(b);
     m3u_rebuild(b);
     browser_toast(b, msg);
@@ -128,7 +128,7 @@ static int m3u_rename_validate(void *ctx, const char *text, char *err,
     char name[128];
     m3u_name_clean(text, name, sizeof(name));
     if (!m3u_name_valid(name)) {
-        snprintf(err, errn, "请输入英文名称");
+        snprintf(err, errn, "%s", TR(STR_BR_M3U_ERR_ASCII));
         return 1;
     }
     return 0;
@@ -141,22 +141,22 @@ static int m3u_rename_confirm(void *ctx, const char *text, char *err,
     char name[128], dir[512], new_path[512];
     m3u_name_clean(text, name, sizeof(name));
     if (!m3u_name_valid(name)) {
-        snprintf(err, errn, "请输入英文名称");
+        snprintf(err, errn, "%s", TR(STR_BR_M3U_ERR_ASCII));
         return -1;
     }
     ui_path_dirname(b->drawer_path, dir, sizeof(dir));
     int n = snprintf(new_path, sizeof(new_path), "%s/%s.m3u", dir, name);
     if (n < 0 || (size_t)n >= sizeof(new_path)) {
-        snprintf(err, errn, "路径过长");
+        snprintf(err, errn, "%s", TR(STR_BR_M3U_ERR_PATH_LONG));
         return -1;
     }
     if (strcmp(new_path, b->drawer_path) != 0 && access(new_path, F_OK) == 0) {
-        snprintf(err, errn, "同名播放列表已存在");
+        snprintf(err, errn, "%s", TR(STR_BR_M3U_ERR_EXISTS));
         return -1;
     }
     int moved = strcmp(new_path, b->drawer_path) != 0;
     if (rename(b->drawer_path, new_path) != 0) {
-        snprintf(err, errn, "重命名失败：%s", strerror(errno));
+        snprintf(err, errn, TR(STR_BR_M3U_ERR_RENAME_FMT), strerror(errno));
         return -1;
     }
     /* Insert the new path first; if parsing fails the old row still exists
@@ -164,7 +164,7 @@ static int m3u_rename_confirm(void *ctx, const char *text, char *err,
     ui_lib_playlist_refresh(new_path);
     if (moved) ui_lib_playlist_forget(b->drawer_path);
     char msg[160];
-    snprintf(msg, sizeof(msg), "已重命名：%s", name);
+    snprintf(msg, sizeof(msg), TR(STR_BR_M3U_RENAMED_FMT), name);
     snprintf(b->drawer_name, sizeof(b->drawer_name), "%s", name);
     snprintf(b->drawer_path, sizeof(b->drawer_path), "%s", new_path);
     m3u_menu_close(b);
@@ -178,8 +178,8 @@ static void m3u_rename_cb(lv_event_t *e) {
     if (!b || !b->textpad) return;
     m3u_gpu_close(b);
     UiTextPadConfig cfg = {
-        .title = "重命名播放列表",
-        .placeholder = "英文名称",
+        .title = TR(STR_BR_M3U_RENAME_TITLE),
+        .placeholder = TR(STR_BR_M3U_ASCII_HINT),
         .initial = b->drawer_name,
         .max_len = 48,
         .validate = m3u_rename_validate,
@@ -213,13 +213,13 @@ void m3u_menu_open(BrowserUI *b, const char *path, const char *name) {
     lv_obj_set_style_border_color(b->drawer, C_LINE, 0);
     lv_obj_set_style_border_opa(b->drawer, LV_OPA_COVER, 0);
 
-    ui_label_new(b->drawer, "播放列表", b->fonts->text_sm, C_DIM, 20, 16);
+    ui_label_new(b->drawer, TR(STR_BR_PLAYLISTS), b->fonts->text_sm, C_DIM, 20, 16);
     lv_obj_t *n = ui_label_new(b->drawer, b->drawer_name, b->fonts->text_lg,
                                C_STRONG, 20, 42);
     ui_label_dot(n, 392, 34, LV_TEXT_ALIGN_LEFT);
-    ui_button(b->drawer, 20, 112, 190, 56, "重命名",
+    ui_button(b->drawer, 20, 112, 190, 56, TR(STR_BR_RENAME),
               b->fonts->text_base, UI_BTN_OUTLINE, m3u_rename_cb, b);
-    ui_button(b->drawer, 222, 112, 190, 56, "删除",
+    ui_button(b->drawer, 222, 112, 190, 56, TR(STR_DELETE),
               b->fonts->text_base, UI_BTN_DANGER, m3u_delete_cb, b);
 
     lv_obj_move_foreground(b->drawer_scrim);
@@ -430,7 +430,7 @@ static void folder_play_cb(lv_event_t *e) {
     if (!b || !b->folder_path[0]) return;
     int n = folder_collect(b->folder_path, b->queue_buf, UI_LIB_MAX_TRACKS);
     if (n <= 0) {
-        browser_toast(b, "文件夹里没有可播放的曲目");
+        browser_toast(b, TR(STR_BR_FOLDER_NO_PLAYABLE));
         return;
     }
     UiQueueOrigin origin = current_origin(b, b->folder_item);
@@ -438,7 +438,7 @@ static void folder_play_cb(lv_event_t *e) {
     if (!b->hooks.set_queue ||
         b->hooks.set_queue(b->hooks.ctx, b->queue_buf, n, 0,
                            b->folder_name, &origin) <= 0) {
-        browser_toast(b, "无法播放该文件夹");
+        browser_toast(b, TR(STR_BR_FOLDER_CANNOT_PLAY));
         return;
     }
     folder_sheet_close(b);
@@ -471,12 +471,12 @@ static void folder_picker_row_cb(lv_event_t *e) {
             added++;
     }
     if (added <= 0) {
-        browser_toast(b, "没有可添加的曲目");
+        browser_toast(b, TR(STR_BR_FOLDER_NO_ADDABLE));
         return;
     }
     ui_lib_playlist_refresh(b->folder_playlist_paths[idx]);
     char msg[192];
-    snprintf(msg, sizeof(msg), "已添加 %d 首到：%s", added,
+    snprintf(msg, sizeof(msg), TR(STR_BR_FOLDER_ADDED_FMT), added,
              b->folder_playlist_names[idx]);
     folder_picker_close(b);
     folder_sheet_close(b);
@@ -521,14 +521,14 @@ static void folder_playlist_cb(lv_event_t *e) {
     lv_obj_set_style_border_width(card, 1, 0);
     lv_obj_set_style_border_color(card, C_LINE, 0);
     lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    ui_label_new(card, "添加到播放列表", b->fonts->text_lg, C_STRONG, 20, 18);
+    ui_label_new(card, TR(STR_BR_ADD_TO_PLAYLIST), b->fonts->text_lg, C_STRONG, 20, 18);
 
     lv_obj_t *list = ui_obj_new(card, 0, 58, 432, 278);
     lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(list, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
     if (b->folder_playlist_count == 0) {
-        lv_obj_t *empty = ui_label_new(list, "没有可用的 m3u 播放列表",
+        lv_obj_t *empty = ui_label_new(list, TR(STR_BR_NO_AVAILABLE_M3U),
                                        b->fonts->text_base, C_DIM, 0, 90);
         lv_obj_set_width(empty, 432);
         lv_obj_set_style_text_align(empty, LV_TEXT_ALIGN_CENTER, 0);
@@ -545,7 +545,7 @@ static void folder_playlist_cb(lv_event_t *e) {
             ui_label_dot(name, 330, 26, LV_TEXT_ALIGN_LEFT);
             lv_obj_t *sub = ui_label_new(row,
                 music_path_is_sd(b->folder_playlist_paths[i])
-                    ? "SD 卡 · m3u" : "内部存储 · m3u",
+                    ? TR(STR_BR_M3U_SD) : TR(STR_BR_M3U_INTERNAL),
                 b->fonts->text_xs, C_DIM, 12, 36);
             (void)sub;
             ui_label_new(row, LV_SYMBOL_RIGHT, ui_icon(24), C_CHEVRON, 360, 20);
@@ -556,7 +556,7 @@ static void folder_playlist_cb(lv_event_t *e) {
             }
         }
     }
-    ui_button(card, 20, 352, 392, 48, "取消", b->fonts->text_base,
+    ui_button(card, 20, 352, 392, 48, TR(STR_CANCEL), b->fonts->text_base,
               UI_BTN_OUTLINE, folder_picker_cancel_cb, b);
     b->folder_picker = ov;
     lv_obj_move_foreground(ov);
@@ -569,7 +569,7 @@ static void folder_ignore_cb(lv_event_t *e) {
     char name[128];
     snprintf(name, sizeof(name), "%s", b->folder_name);
     if (ui_lib_set_dir_ignored(b->folder_path, on) != 0) {
-        browser_toast(b, "无法保存忽略设置：音乐库扫描中或目录只读");
+        browser_toast(b, TR(STR_BR_FOLDER_IGNORE_ERR));
         return;
     }
     int still = ui_lib_dir_ignored(b->folder_path);
@@ -578,11 +578,11 @@ static void folder_ignore_cb(lv_event_t *e) {
     refresh_list(b);
     char msg[192];
     if (on)
-        snprintf(msg, sizeof(msg), "已忽略：%s", name);
+        snprintf(msg, sizeof(msg), TR(STR_BR_FOLDER_IGNORED_FMT), name);
     else if (still)
-        snprintf(msg, sizeof(msg), "已移除该文件夹的忽略（父文件夹仍忽略）");
+        snprintf(msg, sizeof(msg), "%s", TR(STR_BR_FOLDER_UNIGNORED_PARENT));
     else
-        snprintf(msg, sizeof(msg), "已恢复：%s", name);
+        snprintf(msg, sizeof(msg), TR(STR_BR_FOLDER_RESTORED_FMT), name);
     browser_toast(b, msg);
 }
 
@@ -619,12 +619,12 @@ static void folder_confirm_delete_cb(lv_event_t *e) {
     char path[PATH_MAX], name[128];
     snprintf(name, sizeof(name), "%s", b->folder_name);
     if (!folder_delete_target(b->folder_path, path, sizeof(path))) {
-        browser_toast(b, "不能删除该目录");
+        browser_toast(b, TR(STR_BR_FOLDER_CANNOT_DELETE));
         return;
     }
     if (nftw(path, folder_remove_cb, 16, FTW_DEPTH | FTW_PHYS) != 0) {
         char msg[192];
-        snprintf(msg, sizeof(msg), "删除失败：%s", strerror(errno));
+        snprintf(msg, sizeof(msg), TR(STR_BR_ERR_DELETE_FMT), strerror(errno));
         browser_toast(b, msg);
         return;
     }
@@ -633,7 +633,7 @@ static void folder_confirm_delete_cb(lv_event_t *e) {
     refresh_list(b);
     ui_lib_rescan();
     char msg[192];
-    snprintf(msg, sizeof(msg), "已删除：%s", name);
+    snprintf(msg, sizeof(msg), TR(STR_BR_FOLDER_DELETED_FMT), name);
     browser_toast(b, msg);
 }
 
@@ -669,14 +669,14 @@ static void folder_delete_cb(lv_event_t *e) {
     lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(card, 8, 0);
 
-    ui_label_new(card, "删除文件夹？", b->fonts->text_lg, C_STRONG, 24, 18);
+    ui_label_new(card, TR(STR_BR_FOLDER_DEL_TITLE), b->fonts->text_lg, C_STRONG, 24, 18);
     char body[640];
     if (b->folder_tracks > 0)
         snprintf(body, sizeof(body),
-                 "将永久删除「%s」及其中的 %d 首歌曲，无法恢复。",
+                 TR(STR_BR_FOLDER_DEL_BODY_TRACKS_FMT),
                  b->folder_name, b->folder_tracks);
     else
-        snprintf(body, sizeof(body), "将永久删除「%s」，无法恢复。",
+        snprintf(body, sizeof(body), TR(STR_BR_FOLDER_DEL_BODY_FMT),
                  b->folder_name);
     lv_obj_t *body_label = ui_label_new(card, body, b->fonts->text_base,
                                         C_TEXT, 24, 64);
@@ -684,9 +684,9 @@ static void folder_delete_cb(lv_event_t *e) {
     lv_label_set_long_mode(body_label, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_line_space(body_label, 6, 0);
 
-    ui_button(card, 24, ch - 88, 164, 56, "取消", b->fonts->text_base,
+    ui_button(card, 24, ch - 88, 164, 56, TR(STR_CANCEL), b->fonts->text_base,
               UI_BTN_OUTLINE, folder_confirm_scrim_cb, b);
-    ui_button(card, 212, ch - 88, 164, 56, "删除", b->fonts->text_base,
+    ui_button(card, 212, ch - 88, 164, 56, TR(STR_DELETE), b->fonts->text_base,
               UI_BTN_DANGER, folder_confirm_delete_cb, b);
     b->folder_confirm = ov;
     lv_obj_move_foreground(ov);
@@ -744,7 +744,7 @@ void folder_sheet_open(BrowserUI *b, const char *path,
     lv_obj_set_style_bg_color(handle, C_TRACK, 0);
     lv_obj_set_style_bg_opa(handle, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(handle, LV_RADIUS_CIRCLE, 0);
-    ui_label_new(card, "文件夹信息", b->fonts->text_lg, C_STRONG, 24, 26);
+    ui_label_new(card, TR(STR_BR_FOLDER_INFO_TITLE), b->fonts->text_lg, C_STRONG, 24, 26);
     lv_obj_t *path_label = ui_label_new(card, path, b->fonts->text_xs,
                                         C_DIM, 24, 58);
     ui_label_dot(path_label, 400, 20, LV_TEXT_ALIGN_LEFT);
@@ -772,32 +772,35 @@ void folder_sheet_open(BrowserUI *b, const char *path,
     b->folder_body = body;
 
     int y = 0;
-    y = folder_add_section(b, body, y, "操作");
+    y = folder_add_section(b, body, y, TR(STR_BR_SECTION_ACTIONS));
     if (fi.tracks > 0) {
-        y = folder_add_action(b, body, y, "播放全部", 0, folder_play_cb);
-        y = folder_add_action(b, body, y, "添加到播放列表", 0,
+        y = folder_add_action(b, body, y, TR(STR_BR_ACTION_PLAY_ALL), 0, folder_play_cb);
+        y = folder_add_action(b, body, y, TR(STR_BR_ADD_TO_PLAYLIST), 0,
                               folder_playlist_cb);
     }
     if (fi.own_ignored || !fi.ignored)
         y = folder_add_action(b, body, y,
-                              fi.ignored ? "恢复到音乐库" : "从音乐库中忽略",
+                              fi.ignored ? TR(STR_BR_ACTION_RESTORE_LIB)
+                                         : TR(STR_BR_ACTION_IGNORE_LIB),
                               0, folder_ignore_cb);
-    y = folder_add_action(b, body, y, "删除文件夹", 1, folder_delete_cb);
+    y = folder_add_action(b, body, y, TR(STR_BR_ACTION_DELETE_FOLDER), 1,
+                          folder_delete_cb);
 
-    y = folder_add_section(b, body, y, "统计");
+    y = folder_add_section(b, body, y, TR(STR_BR_SECTION_STATS));
     char val[64], dur[32], size[32];
-    snprintf(val, sizeof(val), "%d 首", fi.tracks);
-    y = folder_add_stat(b, body, y, "曲目", val);
+    snprintf(val, sizeof(val), TR(STR_BR_COUNT_TRACKS), fi.tracks);
+    y = folder_add_stat(b, body, y, TR(STR_BR_STAT_TRACKS), val);
     if (fi.bytes > 0) ui_human_size(fi.bytes, size, sizeof(size));
     else snprintf(size, sizeof(size), "—");
-    y = folder_add_stat(b, body, y, "总大小", size);
+    y = folder_add_stat(b, body, y, TR(STR_BR_STAT_SIZE), size);
     folder_fmt_duration(fi.duration, dur, sizeof(dur));
-    y = folder_add_stat(b, body, y, "总时长", dur);
-    y = folder_add_stat(b, body, y, "格式", fi.formats);
+    y = folder_add_stat(b, body, y, TR(STR_BR_STAT_DURATION), dur);
+    y = folder_add_stat(b, body, y, TR(STR_BR_STAT_FORMATS), fi.formats);
     const char *status = fi.ignored
-                             ? (fi.own_ignored ? "已忽略" : "已忽略（继承）")
-                             : "正常";
-    y = folder_add_stat(b, body, y, "状态", status);
+                             ? (fi.own_ignored ? TR(STR_BR_STATUS_IGNORED)
+                                               : TR(STR_BR_STATUS_IGNORED_INHERITED))
+                             : TR(STR_BR_STATUS_NORMAL);
+    y = folder_add_stat(b, body, y, TR(STR_BR_STAT_STATUS), status);
     ui_obj_new(body, 0, y, UI_SCREEN_W, 16);
 
     lv_obj_move_foreground(b->folder_scrim);

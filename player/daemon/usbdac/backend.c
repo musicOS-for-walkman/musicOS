@@ -82,12 +82,12 @@ void activation_ready(void) {
     g.st.host[0] = 0;
     g.st.host_detail[0] = 0;
     if (configured) {
-        snprintf(g.st.host, sizeof(g.st.host), "USB 主机");
+        snprintf(g.st.host, sizeof(g.st.host), "@i18n:UAC_HOST");
         snprintf(g.st.host_detail, sizeof(g.st.host_detail),
                  "USB Audio Class 2.0");
     } else {
         snprintf(g.st.host_detail, sizeof(g.st.host_detail),
-                 "等待计算机连接");
+                 "@i18n:UAC_WAIT_CONN");
     }
     g.st.usb_speed = speed;
     g.st.charging = charging;
@@ -101,7 +101,7 @@ void activation_ready(void) {
     g.st.bytes_per_sec = 0;
     g.st.latency_ms = 0;
     g.st.buffer_ms = g.buffer_ms;
-    snprintf(g.st.alt, sizeof(g.st.alt), "UAC2 · 空闲");
+    snprintf(g.st.alt, sizeof(g.st.alt), "@i18n:UAC_ALT_IDLE");
     g.st.endpoint[0] = 0;
     pthread_mutex_unlock(&g.mu);
 }
@@ -118,10 +118,10 @@ void host_check(void) {
         close_stream();
         pthread_mutex_lock(&g.mu);
         g.st.state = USB_DAC_DISCONNECTED;
-        snprintf(g.st.error, sizeof(g.st.error), "UAC 声卡节点消失");
+        snprintf(g.st.error, sizeof(g.st.error), "@i18n:UAC_NODE_GONE");
         g.st.host[0] = 0;
         snprintf(g.st.host_detail, sizeof(g.st.host_detail),
-                 "等待计算机重新连接");
+                 "@i18n:UAC_WAIT_RECONN");
         g.host_seen = 0;
         g.connected_t0 = 0;
         pthread_mutex_unlock(&g.mu);
@@ -138,7 +138,7 @@ void host_check(void) {
                 g.st.state = USB_DAC_READY;
                 g.st.error[0] = 0;
             }
-            snprintf(g.st.host, sizeof(g.st.host), "USB 主机");
+            snprintf(g.st.host, sizeof(g.st.host), "@i18n:UAC_HOST");
             snprintf(g.st.host_detail, sizeof(g.st.host_detail),
                      "USB Audio Class 2.0");
             pthread_mutex_unlock(&g.mu);
@@ -150,7 +150,7 @@ void host_check(void) {
                 g.st.error[0] = 0;
                 g.connected_t0 = now_s();
             }
-            snprintf(g.st.host, sizeof(g.st.host), "USB 主机");
+            snprintf(g.st.host, sizeof(g.st.host), "@i18n:UAC_HOST");
             snprintf(g.st.host_detail, sizeof(g.st.host_detail),
                      "USB Audio Class 2.0");
             pthread_mutex_unlock(&g.mu);
@@ -162,10 +162,10 @@ void host_check(void) {
         g.host_seen = 0;
         g.connected_t0 = 0;
         g.st.state = USB_DAC_DISCONNECTED;
-        snprintf(g.st.error, sizeof(g.st.error), "计算机已断开 USB 音频连接");
+        snprintf(g.st.error, sizeof(g.st.error), "@i18n:UAC_HOST_DISC");
         g.st.host[0] = 0;
         snprintf(g.st.host_detail, sizeof(g.st.host_detail),
-                 "等待计算机重新连接");
+                 "@i18n:UAC_WAIT_RECONN");
         g.st.usb_speed = 0;
         g.st.uptime_s = 0;
         pthread_mutex_unlock(&g.mu);
@@ -318,14 +318,14 @@ static void *worker_main(void *arg) {
     if (write_runtime_text(UAC_MARKER, "1\n") != 0)
         uac_log("write active marker failed: %s", strerror(errno));
     if (guard_heartbeat_start() != 0) {
-        snprintf(failmsg, sizeof(failmsg), "心跳线程启动失败");
+        snprintf(failmsg, sizeof(failmsg), "@i18n:UAC_HB_ERR");
         failed = 1;
         goto done;
     }
 
     if (stop_requested()) goto done;
     if (usb_switch_uac() != 0) {
-        snprintf(failmsg, sizeof(failmsg), "无法切换 USB 音频功能");
+        snprintf(failmsg, sizeof(failmsg), "@i18n:UAC_GADGET_ERR");
         failed = 1;
         goto done;
     }
@@ -335,13 +335,13 @@ static void *worker_main(void *arg) {
         goto done;
     }
     if (rc != 0) {
-        snprintf(failmsg, sizeof(failmsg), "UAC 声卡未出现（card %d）", UAC_CARD);
+        snprintf(failmsg, sizeof(failmsg), "@i18n:UAC_NO_CARD|%d", UAC_CARD);
         failed = 1;
         goto done;
     }
     int fd = netlink_open();
     if (fd < 0) {
-        snprintf(failmsg, sizeof(failmsg), "无法监听 NETLINK_UAC2");
+        snprintf(failmsg, sizeof(failmsg), "@i18n:UAC_NL_ERR");
         failed = 1;
         goto done;
     }
@@ -364,14 +364,14 @@ static void *worker_main(void *arg) {
             int r = do_reconnect();
             if (r < 0) break;
             if (r == 0) {
-                snprintf(failmsg, sizeof(failmsg), "重新连接 USB 声卡失败");
+                snprintf(failmsg, sizeof(failmsg), "@i18n:UAC_RECONN_ERR");
                 failed = 1;
                 break;
             }
             continue;
         }
         if (poll_once() < 0) {
-            snprintf(failmsg, sizeof(failmsg), "USB 声卡事件轮询失败");
+            snprintf(failmsg, sizeof(failmsg), "@i18n:UAC_POLL_ERR");
             failed = 1;
             break;
         }
@@ -402,7 +402,7 @@ done:
     if (failed) {
         g.st.state = USB_DAC_ERROR;
         snprintf(g.st.error, sizeof(g.st.error), "%s",
-                 failmsg[0] ? failmsg : "USB 声卡启动失败");
+                 failmsg[0] ? failmsg : "@i18n:UAC_START_ERR");
     } else {
         g.st.state = USB_DAC_OFF;
         g.st.error[0] = 0;
@@ -449,7 +449,7 @@ int usbdac_backend_activate(void) {
     int mode_lock = usb_mode_lock_acquire("usbdac");
     if (mode_lock < 0) {
         g.st.state = USB_DAC_ERROR;
-        snprintf(g.st.error, sizeof(g.st.error), "USB 模式正被占用（U 盘？）");
+        snprintf(g.st.error, sizeof(g.st.error), "@i18n:UAC_USB_BUSY");
         pthread_mutex_unlock(&g.mu);
         return -1;
     }
@@ -480,7 +480,7 @@ int usbdac_backend_activate(void) {
         pthread_mutex_lock(&g.mu);
         g.worker = 0;
         g.st.state = USB_DAC_ERROR;
-        snprintf(g.st.error, sizeof(g.st.error), "无法创建 USB 音频线程");
+        snprintf(g.st.error, sizeof(g.st.error), "@i18n:UAC_THREAD_ERR");
         int lk = g.mode_lock;
         g.mode_lock = -1;
         pthread_mutex_unlock(&g.mu);

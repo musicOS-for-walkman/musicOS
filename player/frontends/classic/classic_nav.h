@@ -18,6 +18,7 @@ void classic_nav_goto(ClassicApp *app, ClassicScreenKind kind, uint32_t now_ms);
 void classic_nav_push(ClassicApp *app, ClassicScreenKind kind,
                       const char *title, const char *arg, const char *arg2,
                       uint32_t now_ms);
+const char *classic_nav_frame_title(const ClassicNavFrame *fr);
 void classic_nav_clamp(ClassicApp *app);
 void classic_nav_toast_err(ClassicApp *app, const char *what, MfError err,
                            uint32_t now_ms);

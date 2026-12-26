@@ -86,7 +86,7 @@ static void sim_advance(void) {
         } else if (g_sim.state == WIFI_STATE_CONNECTING) {
             if (g_sim.target_bad_key) {
                 g_sim.state = WIFI_STATE_ERROR;
-                snprintf(g_sim.error, sizeof(g_sim.error), "密码错误");
+                snprintf(g_sim.error, sizeof(g_sim.error), "@i18n:WIFI_WRONG_KEY");
                 return;
             }
             g_sim.state = WIFI_STATE_OBTAINING_IP;
@@ -243,7 +243,7 @@ int wifi_backend_request_connect(const char *ssid, const char *psk) {
     if (!g_sim.powered) (void)wifi_backend_set_powered(1);
     for (int i = 0; i < SIM_AP_COUNT; i++) {
         if (strcmp(SIM_APS[i].ssid, ssid) == 0 && !SIM_APS[i].supported) {
-            snprintf(g_sim.error, sizeof(g_sim.error), "不支持该加密方式");
+            snprintf(g_sim.error, sizeof(g_sim.error), "@i18n:WIFI_UNSUP_SEC");
             g_sim.state = WIFI_STATE_ERROR;
             return -1;
         }

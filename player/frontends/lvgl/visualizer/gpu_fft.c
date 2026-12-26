@@ -12,6 +12,7 @@
  */
 #include "frontends/lvgl/visualizer/internal.h"
 #include "frontends/lvgl/ui/ui_audio.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 
 
@@ -241,7 +242,7 @@ static void overlay_build(Visualizer *v, const char *mode, const char *stat)
     }
 
     vis_text_draw(&t, v->fonts->text_lg, vis_rgb(C_STRONG), 28, VIS_FOOTER_TITLE_Y, 424,
-                  v->info.title[0] ? v->info.title : "未播放", LV_TEXT_ALIGN_LEFT);
+                  v->info.title[0] ? v->info.title : TR(STR_VIS_NOT_PLAYING), LV_TEXT_ALIGN_LEFT);
     vis_text_draw(&t, v->fonts->text_sm, vis_rgb(C_DIM), 28, VIS_FOOTER_ARTIST_Y, 424,
                   v->info.artist[0] ? v->info.artist : "—", LV_TEXT_ALIGN_LEFT);
 
@@ -255,7 +256,7 @@ static void overlay_build(Visualizer *v, const char *mode, const char *stat)
     vis_text_draw(&t, v->fonts->text_xs, vis_rgb(C_DIM), 250, VIS_FOOTER_TIME_Y, 202, du,
                   LV_TEXT_ALIGN_RIGHT);
     vis_text_draw(&t, v->fonts->text_xs, vis_rgb(C_DIM), 250, VIS_FOOTER_HINT_Y, 202,
-                  "双击屏幕退出", LV_TEXT_ALIGN_RIGHT);
+                  TR(STR_VIS_EXIT_HINT), LV_TEXT_ALIGN_RIGHT);
     vis_text_end(&t);
 
     draw_progress(c, es, ds);
@@ -344,7 +345,7 @@ int vis_gpu_fft_init(Visualizer *v)
     g_ctx_gen = present_context_gen();
     g_last_draw = 0;
     g_last_text = 0;
-    overlay_build(v, "频谱", "—");
+    overlay_build(v, TR(STR_VIS_MODE_FFT), "—");
     LOG_D("vis-gpu", "FFT scene ready (%dx%d overlay)\n", g_tex_w, g_tex_h);
     return 0;
 }
@@ -425,9 +426,9 @@ int vis_gpu_fft_frame(Visualizer *v, double now)
 
     char stat[96];
     if (!v->info.playing) {
-        snprintf(stat, sizeof stat, "已暂停 · 静音");
+        snprintf(stat, sizeof stat, "%s", TR(STR_VIS_PAUSED_SILENT));
     } else if (vis_spectrum_peak_hz(&v->spectrum) > 1.0) {
-        snprintf(stat, sizeof stat, "峰值 %d Hz · %d dB",
+        snprintf(stat, sizeof stat, TR(STR_VIS_PEAK_FMT),
                  (int)lround(vis_spectrum_peak_hz(&v->spectrum)),
                  (int)lround(vis_spectrum_peak_db(&v->spectrum)));
     } else {
@@ -436,9 +437,9 @@ int vis_gpu_fft_frame(Visualizer *v, double now)
     }
     char mode[64];
     if (rate % 1000 == 0)
-        snprintf(mode, sizeof mode, "频谱 · %d 段 · %d kHz", VIS_FFT_BANDS, rate / 1000);
+        snprintf(mode, sizeof mode, TR(STR_VIS_FFT_MODE_INT_FMT), VIS_FFT_BANDS, rate / 1000);
     else
-        snprintf(mode, sizeof mode, "频谱 · %d 段 · %.1f kHz", VIS_FFT_BANDS, rate / 1000.0);
+        snprintf(mode, sizeof mode, TR(STR_VIS_FFT_MODE_FLT_FMT), VIS_FFT_BANDS, rate / 1000.0);
 
     /* Text is cheap to rebuild but the full-screen upload is not; 5 Hz. */
     if (now - g_last_text > 200.0) {

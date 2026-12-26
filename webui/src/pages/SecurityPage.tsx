@@ -16,6 +16,7 @@ import {
   type Scope,
 } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useI18n } from "../i18n";
 import { formatEpoch } from "../utils/format";
 
 const TOKEN_SCOPES: Scope[] = ["read", "write", "delete", "control"];
@@ -45,6 +46,7 @@ const DEMO_SESSIONS: PublicSession[] = [
 
 export function SecurityPage() {
   const { me, demoMode, logout } = useAuth();
+  const { lang, t, localizeToken } = useI18n();
   const navigate = useNavigate();
 
   const [sessions, setSessions] = useState<PublicSession[]>([]);
@@ -69,11 +71,15 @@ export function SecurityPage() {
       const res = await api.listSessions();
       setSessions(res.sessions);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "加载失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.loadFailed")
+      );
     } finally {
       setLoading(false);
     }
-  }, [demoMode]);
+  }, [demoMode, localizeToken, t]);
 
   useEffect(() => {
     void loadSessions();
@@ -94,14 +100,18 @@ export function SecurityPage() {
       } catch (err) {
         if (!alive) return;
         setPendingConfirmId(null);
-        setError(err instanceof ApiError ? err.message : "设备确认已拒绝或超时");
+        setError(
+          err instanceof ApiError
+            ? localizeToken(err.message)
+            : t("security.confirmRejected")
+        );
       }
     }, 1500);
     return () => {
       alive = false;
       window.clearInterval(timer);
     };
-  }, [pendingConfirmId, demoMode, loadSessions]);
+  }, [pendingConfirmId, demoMode, loadSessions, localizeToken, t]);
 
   const toggleScope = (sc: Scope) => {
     setTokenScopes((prev) =>
@@ -126,7 +136,11 @@ export function SecurityPage() {
         setPendingConfirmId(res.confirmation_id);
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "签发失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("security.issueFailed")
+      );
     } finally {
       setCreating(false);
     }
@@ -144,7 +158,11 @@ export function SecurityPage() {
       }
       void loadSessions();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "吊销失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("security.revokeFailed")
+      );
     }
   };
 
@@ -189,7 +207,7 @@ export function SecurityPage() {
             onClick={() => navigate("/pair-agent")}
           >
             <ShieldCheck size={14} />
-            审批 Agent 配对码
+            {t("security.approveAgentCode")}
           </button>
         </div>
         {!demoMode && (
@@ -199,7 +217,7 @@ export function SecurityPage() {
             onClick={() => void handleLogout()}
           >
             <LogOut size={14} />
-            退出当前会话
+            {t("security.logoutCurrent")}
           </button>
         )}
       </div>
@@ -212,14 +230,16 @@ export function SecurityPage() {
           className="toolbar"
           style={{ padding: "12px 16px", borderBottom: "1px solid var(--c-line-soft)" }}
         >
-          <h3 className="card-title">活跃会话与令牌 ({sessions.length})</h3>
+          <h3 className="card-title">
+            {t("security.sessionsTitle", { count: sessions.length })}
+          </h3>
           <button
             type="button"
             className="btn btn-sm btn-ghost"
             onClick={() => void loadSessions()}
           >
             <RefreshCw size={13} className={loading ? "spin" : undefined} />
-            刷新
+            {t("common.refresh")}
           </button>
         </div>
 
@@ -227,19 +247,19 @@ export function SecurityPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>名称</th>
-                <th>类型</th>
-                <th>权限</th>
-                <th className="cell-right">最近使用</th>
-                <th className="cell-right">过期</th>
-                <th className="cell-right">操作</th>
+                <th>{t("security.colName")}</th>
+                <th>{t("security.colType")}</th>
+                <th>{t("security.colScopes")}</th>
+                <th className="cell-right">{t("security.colLastUsed")}</th>
+                <th className="cell-right">{t("security.colExpires")}</th>
+                <th className="cell-right">{t("security.colActions")}</th>
               </tr>
             </thead>
             <tbody>
               {sessions.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="empty-state">
-                    暂无会话
+                    {t("security.emptySessions")}
                   </td>
                 </tr>
               ) : (
@@ -250,7 +270,11 @@ export function SecurityPage() {
                       <td>
                         <div className="cell-main">
                           <span>{s.label}</span>
-                          {isCurrent && <span className="pill pill-accent">当前</span>}
+                          {isCurrent && (
+                            <span className="pill pill-accent">
+                              {t("common.current")}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td>
@@ -262,10 +286,10 @@ export function SecurityPage() {
                         {s.scopes.join(", ")}
                       </td>
                       <td className="cell-right mono tabular" style={{ color: "var(--c-dim)" }}>
-                        {formatEpoch(s.last_used_at)}
+                        {formatEpoch(s.last_used_at, lang)}
                       </td>
                       <td className="cell-right mono tabular" style={{ color: "var(--c-dim)" }}>
-                        {formatEpoch(s.expires_at)}
+                        {formatEpoch(s.expires_at, lang)}
                       </td>
                       <td className="cell-right">
                         <button
@@ -273,10 +297,10 @@ export function SecurityPage() {
                           className="btn btn-sm btn-ghost"
                           onClick={() => void handleRevoke(s.id)}
                           disabled={demoMode}
-                          title="吊销"
+                          title={t("security.revoke")}
                         >
                           <Trash2 size={13} />
-                          吊销
+                          {t("security.revoke")}
                         </button>
                       </td>
                     </tr>
@@ -292,14 +316,14 @@ export function SecurityPage() {
       <div className="home-grid">
         <section className="card">
           <div className="card-header">
-            <h3 className="card-title">签发 Bearer Token</h3>
+            <h3 className="card-title">{t("security.issueTokenTitle")}</h3>
             <KeyRound size={15} style={{ color: "var(--c-accent)" }} />
           </div>
 
           <form className="page-stack" onSubmit={handleCreateToken}>
             <div className="field">
               <label className="field-label" htmlFor="tok-name">
-                名称
+                {t("security.fieldName")}
               </label>
               <input
                 id="tok-name"
@@ -312,7 +336,7 @@ export function SecurityPage() {
             </div>
 
             <div className="field">
-              <span className="field-label">权限</span>
+              <span className="field-label">{t("security.fieldScopes")}</span>
               <div className="scope-grid">
                 {TOKEN_SCOPES.map((sc) => {
                   const checked = tokenScopes.includes(sc);
@@ -337,7 +361,7 @@ export function SecurityPage() {
               <div className="banner banner-accent">
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
                   <RefreshCw size={14} className="spin" />
-                  请在 Walkman 屏幕点击确认
+                  {t("security.confirmOnWalkman")}
                 </span>
               </div>
             )}
@@ -346,7 +370,7 @@ export function SecurityPage() {
               <div className="token-reveal">
                 <div className="toolbar">
                   <span style={{ fontSize: 12, color: "var(--c-accent)" }}>
-                    仅展示一次，请立即保存
+                    {t("security.tokenOnceHint")}
                   </span>
                   <button
                     type="button"
@@ -354,7 +378,7 @@ export function SecurityPage() {
                     onClick={() => void copyText(issuedToken)}
                   >
                     {copied ? <Check size={13} /> : <Copy size={13} />}
-                    {copied ? "已复制" : "复制"}
+                    {copied ? t("common.copied") : t("common.copy")}
                   </button>
                 </div>
                 <code className="mono" style={{ fontSize: 12, wordBreak: "break-all" }}>
@@ -368,21 +392,21 @@ export function SecurityPage() {
               className="btn btn-primary"
               disabled={creating || !tokenName.trim() || tokenScopes.length === 0 || demoMode}
             >
-              {creating ? "提交中…" : "生成 Token"}
+              {creating ? t("security.submitting") : t("security.generateToken")}
             </button>
           </form>
         </section>
 
         <section className="card">
           <div className="card-header">
-            <h3 className="card-title">MCP 配置</h3>
+            <h3 className="card-title">{t("security.mcpConfigTitle")}</h3>
             <button
               type="button"
               className="btn btn-sm btn-ghost"
               onClick={() => void copyText(mcpSnippet)}
             >
               <Copy size={13} />
-              复制 JSON
+              {t("security.copyJson")}
             </button>
           </div>
           <pre className="code-block">{mcpSnippet}</pre>

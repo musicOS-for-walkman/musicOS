@@ -660,7 +660,7 @@ static void scroll_cb(lv_event_t *e) {
 
 static const char *page_title(BrowserUI *b) {
     switch (b->page.type) {
-    case BP_M3U: return "播放列表";
+    case BP_M3U: return TR(STR_BR_PLAYLISTS);
     case BP_M3U_TRACKS: {
         static char name[128];
         snprintf(name, sizeof(name), "%s", ui_base_name(b->page.arg));
@@ -668,21 +668,24 @@ static const char *page_title(BrowserUI *b) {
         if (dot) *dot = 0;
         return name;
     }
-    case BP_LIB_ROOT: return "音乐库";
-    case BP_LIB_TRACKS: return "全部曲目";
-    case BP_LIB_ALBUMS: return "专辑";
-    case BP_LIB_ARTISTS: return "艺术家";
+    case BP_LIB_ROOT: return TR(STR_BR_LIBRARY);
+    case BP_LIB_TRACKS: return TR(STR_BR_ALL_TRACKS);
+    case BP_LIB_ALBUMS: return TR(STR_BR_ALBUMS);
+    case BP_LIB_ARTISTS: return TR(STR_BR_ARTISTS);
     case BP_LIB_HIRES: return "Hi-Res";
-    case BP_LIB_HIRES_TRACKS: return "Hi-Res · 全部";
-    case BP_LIB_HIRES_ALBUMS: return "Hi-Res 专辑";
-    case BP_LIB_HIRES_ARTISTS: return "Hi-Res 艺术家";
+    case BP_LIB_HIRES_TRACKS: return TR(STR_BR_HIRES_ALL);
+    case BP_LIB_HIRES_ALBUMS: return TR(STR_BR_HIRES_ALBUMS);
+    case BP_LIB_HIRES_ARTISTS: return TR(STR_BR_HIRES_ARTISTS);
     case BP_LIB_ALBUM:
     case BP_LIB_ARTIST:
     case BP_LIB_HIRES_ALBUM:
-    case BP_LIB_HIRES_ARTIST: return b->page.arg;
-    case BP_FILES_ROOT: return "文件";
+    case BP_LIB_HIRES_ARTIST: {
+        static char title_buf[128];
+        return i18n_localize(b->page.arg, title_buf, sizeof(title_buf));
+    }
+    case BP_FILES_ROOT: return TR(STR_BR_FILES);
     case BP_FILES_DIR: return ui_base_name(b->page.arg);
-    default: return "浏览";
+    default: return TR(STR_BR_BROWSE);
     }
 }
 
@@ -729,18 +732,18 @@ void build_page(BrowserUI *b) {
             e->count = p.track_count;
         }
         char sec[64];
-        snprintf(sec, sizeof(sec), "%d 个文件", b->m3u_count);
+        snprintf(sec, sizeof(sec), TR(STR_BR_COUNT_FILES), b->m3u_count);
         set_section(b, sec);
         for (int i = 0; i < b->m3u_count; i++) {
             M3UEntry *e = &b->m3u[i];
             char count[48];
-            snprintf(count, sizeof(count), "%d 首", e->count);
+            snprintf(count, sizeof(count), TR(STR_BR_COUNT_TRACKS), e->count);
             const char *src = music_path_is_sd(e->path)
-                                  ? "SD 卡 · m3u" : "内部存储 · m3u";
+                                  ? TR(STR_BR_M3U_SD) : TR(STR_BR_M3U_INTERNAL);
             item_add(b, IT_M3U, 0, e->path, NULL, LV_SYMBOL_LIST,
                      e->name, src, count, 1);
         }
-        if (b->m3u_count == 0) set_empty(b, "未找到 m3u 文件");
+        if (b->m3u_count == 0) set_empty(b, TR(STR_BR_EMPTY_NO_M3U));
         break;
     }
     case BP_LIB_ROOT: build_lib_root(b); break;
@@ -757,10 +760,10 @@ void build_page(BrowserUI *b) {
     case BP_LIB_HIRES_ARTIST: build_lib_filter(b, 0, 1); break;
     case BP_FILES_ROOT: build_files_root(b); break;
     case BP_FILES_DIR: build_files_dir(b); break;
-    default: set_empty(b, "无内容"); break;
+    default: set_empty(b, TR(STR_BR_EMPTY_NO_CONTENT)); break;
     }
 
-    /* Leaf pages get a fixed "随机播放" first row: it plays every track in the
+    /* Leaf pages get a fixed "Shuffle" first row: it plays every track in the
      * page's scope (album/artist/playlist/folder) in random order. */
     browser_page_add_shuffle(b);
 
@@ -835,7 +838,7 @@ static void back_cb(lv_event_t *e) {
 static void page_push2(BrowserUI *b, int type, const char *arg,
                        const char *arg2) {
     if (b->depth >= B_STACK_MAX) {
-        browser_toast(b, "页面层级过深");
+        browser_toast(b, TR(STR_BR_TOAST_TOO_DEEP));
         return;
     }
     b->page.scroll_y = (int)lv_obj_get_scroll_y(b->host);
@@ -858,19 +861,20 @@ static const char *page_queue_label(BrowserUI *b) {
     switch (b->page.type) {
     case BP_LIB_ALBUM:
     case BP_LIB_ARTIST:
-        return b->page.arg;
-    case BP_LIB_TRACKS:
-        return "全部曲目";
-    case BP_LIB_HIRES_TRACKS:
-        return "Hi-Res 全部曲目";
     case BP_LIB_HIRES_ALBUM:
-    case BP_LIB_HIRES_ARTIST:
-        return b->page.arg;
+    case BP_LIB_HIRES_ARTIST: {
+        static char label_buf[128];
+        return i18n_localize(b->page.arg, label_buf, sizeof(label_buf));
+    }
+    case BP_LIB_TRACKS:
+        return TR(STR_BR_ALL_TRACKS);
+    case BP_LIB_HIRES_TRACKS:
+        return TR(STR_BR_HIRES_ALL_TRACKS);
     case BP_M3U_TRACKS:
         return page_title(b);
     case BP_FILES_DIR:
-        if (!strcmp(b->page.arg, music_root())) return "内部存储";
-        if (!strcmp(b->page.arg, music_sd_root())) return "SD 卡";
+        if (!strcmp(b->page.arg, music_root())) return TR(STR_INTERNAL_STORAGE);
+        if (!strcmp(b->page.arg, music_sd_root())) return TR(STR_SD_CARD);
         return ui_base_name(b->page.arg);
     default:
         return NULL;
@@ -928,7 +932,7 @@ UiQueueOrigin current_origin(BrowserUI *b, int item) {
 int browser_lib_stale(BrowserUI *b) {
     unsigned g = ui_lib_generation();
     if (!b || !g || !b->lib_gen || g == b->lib_gen) return 0;
-    browser_toast(b, "曲库已更新，请重新选择");
+    browser_toast(b, TR(STR_BR_TOAST_LIB_UPDATED));
     build_page(b);
     refresh_list(b);
     return 1;
@@ -946,7 +950,7 @@ static int play_page_queue(BrowserUI *b, int clicked, int from_paths) {
                               page_queue_label(b), &origin) > 0;
 }
 
-/* The "随机播放" row: the whole page becomes the queue, the player picks the
+/* The "Shuffle" row: the whole page becomes the queue, the player picks the
  * first track and switches to random mode. */
 static int shuffle_page_queue(BrowserUI *b) {
     if (!b || !b->hooks.set_queue_shuffled || browser_lib_stale(b)) return 0;
@@ -1001,23 +1005,23 @@ static void row_cb(lv_event_t *e) {
         if (shuffle_page_queue(b))
             browser_ui_close(b);
         else
-            browser_toast(b, "没有可播放的曲目");
+            browser_toast(b, TR(STR_BR_TOAST_NO_PLAYABLE));
         break;
     case IT_PLAY_INDEX:
         if (play_page_queue(b, item, 0))
             browser_ui_close(b);
         else
-            browser_toast(b, "无法播放该曲目");
+            browser_toast(b, TR(STR_BR_TOAST_CANNOT_PLAY));
         break;
     case IT_PLAY_PATH:
         if (ui_lib_find_path(it->path) < 0) {
-            browser_toast(b, "文件不在音乐库中");
+            browser_toast(b, TR(STR_BR_TOAST_NOT_IN_LIB));
             break;
         }
         if (play_page_queue(b, item, 1))
             browser_ui_close(b);
         else
-            browser_toast(b, "无法播放该曲目");
+            browser_toast(b, TR(STR_BR_TOAST_CANNOT_PLAY));
         break;
     case IT_M3U:
         page_push(b, BP_M3U_TRACKS, it->path);
@@ -1040,7 +1044,7 @@ static void row_cb(lv_event_t *e) {
             page_push(b, BP_FILES_DIR, it->path);
             browser_transition(b, +1);
         } else {
-            browser_toast(b, "目录不可访问");
+            browser_toast(b, TR(STR_BR_TOAST_DIR_INACCESSIBLE));
         }
         break;
     default:
@@ -1061,7 +1065,7 @@ static void row_long_cb(lv_event_t *e) {
     }
     if (it->type == IT_DIR) {
         if (b->page.type == BP_FILES_ROOT) {
-            browser_toast(b, "请进入目录后操作");
+            browser_toast(b, TR(STR_BR_TOAST_ENTER_DIR_FIRST));
             return;
         }
         folder_sheet_open(b, it->path, it->title, item);

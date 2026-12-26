@@ -31,6 +31,7 @@
 #include "musicos_platform/log.h"
 #include "musicos_platform/present.h"
 #include "shared/display_config.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "shared/pathcfg.h"
 #include "frontends/lvgl/app/indev_lvgl.h"
@@ -172,6 +173,7 @@ static void wasm_shell_tick(void) {
 int main(int argc, char **argv) {
     const char *sock = NULL;
     const char *font = NULL;
+    const char *lang_arg = NULL;
     const char *dump_path = NULL;
     const char *dump_gpu_path = NULL;
     uint32_t frames = 0;
@@ -181,6 +183,7 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
         int needs_value = !strcmp(arg, "--socket") || !strcmp(arg, "--font") ||
+                          !strcmp(arg, "--lang") ||
                           !strcmp(arg, "--frames") || !strcmp(arg, "--dump") ||
                           !strcmp(arg, "--dump-gpu") || !strcmp(arg, "--state");
         if (needs_value && i + 1 >= argc) {
@@ -189,13 +192,14 @@ int main(int argc, char **argv) {
         }
         if (!strcmp(arg, "--socket")) sock = argv[++i];
         else if (!strcmp(arg, "--font")) font = argv[++i];
+        else if (!strcmp(arg, "--lang")) lang_arg = argv[++i];
         else if (!strcmp(arg, "--frames")) frames = (uint32_t)atoi(argv[++i]);
         else if (!strcmp(arg, "--dump")) dump_path = argv[++i];
         else if (!strcmp(arg, "--dump-gpu")) dump_gpu_path = argv[++i];
         else if (!strcmp(arg, "--state")) debug_state_parse(argv[++i], &dbg);
         else if (!strcmp(arg, "--help") || !strcmp(arg, "-h")) {
             printf("usage: musicos-shell-ui [--socket PATH] [--font CHAIN] "
-                   "[--frames N] [--dump[-gpu] PATH] [--state NAME]\n");
+                   "[--lang zh_CN|en_US] [--frames N] [--dump[-gpu] PATH] [--state NAME]\n");
             return 0;
         } else {
             fprintf(stderr, "musicos-shell: unknown argument '%s'\n", arg);
@@ -272,6 +276,12 @@ int main(int argc, char **argv) {
     ui_runtime_bind(g_mf);
     ui_lib_bind(g_mf);
     ui_audio_bind(g_mf);
+    {
+        const MfView *v = mf_view(g_mf);
+        const char *cfg_locale = (v && v->region.present && v->region.locale[0])
+                                     ? v->region.locale : NULL;
+        i18n_init_from_env(lang_arg, cfg_locale);
+    }
     if (player_ui_init(&g_ui, font) != 0) {
         fprintf(stderr, "musicos-shell: player_ui_init failed\n");
         mf_close(g_mf);

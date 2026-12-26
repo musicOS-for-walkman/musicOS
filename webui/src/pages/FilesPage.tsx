@@ -20,13 +20,14 @@ import {
 } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useTransfer } from "../context/TransferContext";
+import { useI18n } from "../i18n";
 import { formatBytes, formatEpoch } from "../utils/format";
 
 const DEMO_ENTRIES: Record<string, DirEntryItem[]> = {
   "/sd": [
     { name: "Playlists", path: "/sd/Playlists", kind: "dir", size: 0, mtime: 1766590000 },
-    { name: "坂本龍一", path: "/sd/坂本龍一", kind: "dir", size: 0, mtime: 1766580000 },
-    { name: "宇多田ヒカル", path: "/sd/宇多田ヒカル", kind: "dir", size: 0, mtime: 1766500000 },
+    { name: "Ryuichi Sakamoto", path: "/sd/Ryuichi Sakamoto", kind: "dir", size: 0, mtime: 1766580000 },
+    { name: "Hikaru Utada", path: "/sd/Hikaru Utada", kind: "dir", size: 0, mtime: 1766500000 },
     { name: "01 - Opening.flac", path: "/sd/01 - Opening.flac", kind: "file", size: 28_400_000, mtime: 1766585000 },
   ],
   "/internal": [
@@ -36,6 +37,7 @@ const DEMO_ENTRIES: Record<string, DirEntryItem[]> = {
 
 export function FilesPage() {
   const { demoMode } = useAuth();
+  const { lang, t, localizeToken } = useI18n();
   const {
     uploads,
     uploadCompletionSeq,
@@ -79,12 +81,16 @@ export function FilesPage() {
       } catch (err) {
         setEntries([]);
         setTotal(0);
-        setError(err instanceof ApiError ? err.message : "加载失败");
+        setError(
+          err instanceof ApiError
+            ? localizeToken(err.message)
+            : t("common.loadFailed")
+        );
       } finally {
         setLoading(false);
       }
     },
-    [demoMode]
+    [demoMode, localizeToken, t]
   );
 
   useEffect(() => {
@@ -134,7 +140,11 @@ export function FilesPage() {
       setMkdirName("");
       void loadDir(dirPath);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "创建失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.createFailed")
+      );
     }
   };
 
@@ -147,7 +157,11 @@ export function FilesPage() {
       setMoveDest("");
       void loadDir(dirPath);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "移动失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("files.moveFailed")
+      );
     }
   };
 
@@ -158,7 +172,11 @@ export function FilesPage() {
       await api.deleteFile(entry.path);
       void loadDir(dirPath);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "删除失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.deleteFailed")
+      );
     }
   };
 
@@ -174,24 +192,24 @@ export function FilesPage() {
     >
       <div className="toolbar">
         <div className="toolbar-group">
-          <div className="tab-bar" role="tablist" aria-label="存储卷">
+          <div className="tab-bar" role="tablist" aria-label={t("files.ariaVolumes")}>
             <button
               type="button"
               className={`tab-btn${root === "sd" ? " active" : ""}`}
               onClick={() => switchRoot("sd")}
             >
-              SD 卡 (/sd)
+              {t("volume.sdTab")}
             </button>
             <button
               type="button"
               className={`tab-btn${root === "internal" ? " active" : ""}`}
               onClick={() => switchRoot("internal")}
             >
-              内置 (/internal)
+              {t("volume.internalTab")}
             </button>
           </div>
 
-          <nav className="breadcrumbs" aria-label="目录路径">
+          <nav className="breadcrumbs" aria-label={t("files.ariaBreadcrumbs")}>
             {segments.map((seg, idx) => {
               const target = "/" + segments.slice(0, idx + 1).join("/");
               const isLast = idx === segments.length - 1;
@@ -218,7 +236,7 @@ export function FilesPage() {
               checked={overwrite}
               onChange={(e) => setOverwrite(e.target.checked)}
             />
-            允许覆盖
+            {t("files.allowOverwrite")}
           </label>
 
           <input
@@ -240,7 +258,7 @@ export function FilesPage() {
             onClick={() => fileInputRef.current?.click()}
           >
             <Upload size={14} />
-            上传
+            {t("files.upload")}
           </button>
           <button
             type="button"
@@ -251,14 +269,14 @@ export function FilesPage() {
             }}
           >
             <FolderPlus size={14} />
-            新建目录
+            {t("files.newFolder")}
           </button>
           <button
             type="button"
             className="icon-btn"
             onClick={() => void loadDir(dirPath)}
-            title="刷新"
-            aria-label="刷新目录"
+            title={t("common.refresh")}
+            aria-label={t("files.refreshAria")}
           >
             <RefreshCw size={14} className={loading ? "spin" : undefined} />
           </button>
@@ -270,13 +288,15 @@ export function FilesPage() {
       {uploads.length > 0 && (
         <section className="card">
           <div className="card-header">
-            <h3 className="card-title">上传队列 ({uploads.length})</h3>
+            <h3 className="card-title">
+              {t("files.uploadQueue", { count: uploads.length })}
+            </h3>
             <button
               type="button"
               className="btn btn-sm btn-ghost"
               onClick={clearFinishedUploads}
             >
-              清除已完成
+              {t("files.clearFinished")}
             </button>
           </div>
           <div className="upload-queue">
@@ -296,23 +316,26 @@ export function FilesPage() {
                         : u.targetPath}
                     </span>
                     <div className="toolbar-group">
-                      <span className="mono tabular" style={{ fontSize: 11.5, color: "var(--c-dim)" }}>
+                      <span
+                        className="mono tabular"
+                        style={{ fontSize: 11.5, color: "var(--c-dim)" }}
+                      >
                         {u.status === "uploading" && u.speedBps > 0
                           ? `${formatBytes(u.speedBps)}/s · ${pct}%`
                           : u.status === "uploading"
                           ? `${pct}%`
                           : u.status === "done"
-                          ? "完成"
+                          ? t("files.uploadDone")
                           : u.status === "error" || u.status === "canceled"
-                          ? u.error ?? "失败"
-                          : "排队中"}
+                          ? u.error ?? t("files.uploadFailed")
+                          : t("files.uploadQueued")}
                       </span>
                       {(u.status === "uploading" || u.status === "queued") && (
                         <button
                           type="button"
                           className="btn btn-sm btn-ghost"
                           onClick={() => cancelFileUpload(u.id)}
-                          aria-label="取消上传"
+                          aria-label={t("files.cancelUploadAria")}
                         >
                           <X size={13} />
                         </button>
@@ -339,17 +362,17 @@ export function FilesPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th>名称</th>
-                <th className="cell-right">大小</th>
-                <th className="cell-right">修改时间</th>
-                <th className="cell-right">操作</th>
+                <th>{t("files.colName")}</th>
+                <th className="cell-right">{t("files.colSize")}</th>
+                <th className="cell-right">{t("files.colModified")}</th>
+                <th className="cell-right">{t("files.colActions")}</th>
               </tr>
             </thead>
             <tbody>
               {entries.length === 0 ? (
                 <tr>
                   <td colSpan={4} className="empty-state">
-                    {loading ? "加载中…" : "目录为空，可拖入音频文件上传"}
+                    {loading ? t("common.loading") : t("files.emptyDir")}
                   </td>
                 </tr>
               ) : (
@@ -375,7 +398,7 @@ export function FilesPage() {
                       {entry.kind === "dir" ? "—" : formatBytes(entry.size)}
                     </td>
                     <td className="cell-right mono tabular" style={{ color: "var(--c-dim)" }}>
-                      {formatEpoch(entry.mtime)}
+                      {formatEpoch(entry.mtime, lang)}
                     </td>
                     <td
                       className="cell-right"
@@ -387,7 +410,7 @@ export function FilesPage() {
                             className="btn btn-sm btn-ghost"
                             href={`/api/v1/files/${encodeVirtualPath(entry.path)}`}
                             download={entry.name}
-                            title="下载"
+                            title={t("files.downloadTitle")}
                           >
                             <Download size={13} />
                           </a>
@@ -395,7 +418,7 @@ export function FilesPage() {
                         <button
                           type="button"
                           className="btn btn-sm btn-ghost"
-                          title="重命名 / 移动"
+                          title={t("files.renameMoveTitle")}
                           onClick={() => {
                             setMoveTarget(entry);
                             setMoveDest(entry.path);
@@ -406,7 +429,7 @@ export function FilesPage() {
                         <button
                           type="button"
                           className="btn btn-sm btn-ghost"
-                          title="移入回收站"
+                          title={t("files.trashTitle")}
                           onClick={() => void handleDelete(entry)}
                         >
                           <Trash2 size={13} />
@@ -420,7 +443,7 @@ export function FilesPage() {
           </table>
         </div>
         <div className="pagination tabular">
-          <span>共 {total} 项</span>
+          <span>{t("files.totalItems", { total })}</span>
           <span className="mono">{dirPath}</span>
         </div>
       </section>
@@ -428,10 +451,10 @@ export function FilesPage() {
       {mkdirOpen && (
         <div className="modal-scrim" onClick={() => setMkdirOpen(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <h3 className="card-title">新建目录</h3>
+            <h3 className="card-title">{t("files.mkdirTitle")}</h3>
             <input
               className="input"
-              placeholder="目录名"
+              placeholder={t("files.mkdirPlaceholder")}
               value={mkdirName}
               onChange={(e) => setMkdirName(e.target.value)}
               autoFocus
@@ -441,7 +464,7 @@ export function FilesPage() {
             />
             <div className="modal-foot">
               <button type="button" className="btn" onClick={() => setMkdirOpen(false)}>
-                取消
+                {t("common.cancel")}
               </button>
               <button
                 type="button"
@@ -449,7 +472,7 @@ export function FilesPage() {
                 onClick={() => void handleMkdir()}
                 disabled={!mkdirName.trim()}
               >
-                创建
+                {t("common.create")}
               </button>
             </div>
           </div>
@@ -459,7 +482,7 @@ export function FilesPage() {
       {moveTarget && (
         <div className="modal-scrim" onClick={() => setMoveTarget(null)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <h3 className="card-title">移动 / 重命名</h3>
+            <h3 className="card-title">{t("files.moveTitle")}</h3>
             <input
               className="input mono"
               value={moveDest}
@@ -471,7 +494,7 @@ export function FilesPage() {
             />
             <div className="modal-foot">
               <button type="button" className="btn" onClick={() => setMoveTarget(null)}>
-                取消
+                {t("common.cancel")}
               </button>
               <button
                 type="button"
@@ -479,7 +502,7 @@ export function FilesPage() {
                 onClick={() => void handleMove()}
                 disabled={!moveDest.trim()}
               >
-                确定
+                {t("common.confirm")}
               </button>
             </div>
           </div>

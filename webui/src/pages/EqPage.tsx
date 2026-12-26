@@ -19,10 +19,11 @@ import {
   type EqStateDto,
 } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useI18n } from "../i18n";
 import {
   BUILTIN_PRESETS,
   EQ_BANDS,
-  FILTER_TYPE_LABELS,
+  FILTER_TYPE_LABEL_KEYS,
   clamp,
   defaultBands,
   demoBands,
@@ -132,6 +133,7 @@ function dtoToBands(dto: EqStateDto): EqBand[] {
 
 export function EqPage() {
   const { demoMode } = useAuth();
+  const { t, localizeToken } = useI18n();
   const [bands, setBands] = useState<EqBand[]>(() =>
     demoMode ? demoBands() : defaultBands()
   );
@@ -199,12 +201,16 @@ export function EqPage() {
         setActiveId(dto.active_profile_id);
       }
       if (!dto.available && dto.message) {
-        setStatusMsg(dto.message);
+        setStatusMsg(localizeToken(dto.message));
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "读取 EQ 失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("eq.readFailed")
+      );
     }
-  }, [demoMode]);
+  }, [demoMode, localizeToken, t]);
 
   useEffect(() => {
     void loadEqAndProfiles();
@@ -231,11 +237,15 @@ export function EqPage() {
         const res = await api.getEqApplyResult(seq);
         if (res.done) {
           if (res.ok) {
-            setStatusMsg(res.message || "已写入硬件 EQ");
+            setStatusMsg(
+              res.message ? localizeToken(res.message) : t("eq.appliedHw")
+            );
             setDirty(false);
             void loadEqAndProfiles();
           } else {
-            setError(res.message || "硬件写入失败");
+            setError(
+              res.message ? localizeToken(res.message) : t("eq.hwWriteFailed")
+            );
           }
           return;
         }
@@ -276,8 +286,8 @@ export function EqPage() {
       }
       setStatusMsg(
         activeProfile
-          ? `已写入并同步到「${activeProfile.name}」`
-          : "曲线校验通过（Q37 稳定）"
+          ? t("eq.appliedSynced", { name: activeProfile.name })
+          : t("eq.curveValid")
       );
       setDirty(false);
       return;
@@ -290,11 +300,15 @@ export function EqPage() {
       if (res.apply?.seq) {
         await pollApplySeq(res.apply.seq);
       } else {
-        setStatusMsg("已保存");
+        setStatusMsg(t("common.saved"));
         setDirty(false);
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "写入失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("eq.writeFailed")
+      );
     } finally {
       setApplying(false);
     }
@@ -311,7 +325,7 @@ export function EqPage() {
       setPreampAuto(found.preampAuto);
       setPreampManual(found.preampManual);
       setDirty(false);
-      setStatusMsg(`已载入「${found.name}」`);
+      setStatusMsg(t("eq.loadedProfile", { name: found.name }));
       return;
     }
     setApplying(true);
@@ -329,10 +343,14 @@ export function EqPage() {
       if (res.load.queued && res.load.seq) {
         await pollApplySeq(res.load.seq);
       } else {
-        setStatusMsg(`已载入「${res.load.name}」`);
+        setStatusMsg(t("eq.loadedProfile", { name: res.load.name }));
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "载入配置失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("eq.loadProfileFailed")
+      );
     } finally {
       setApplying(false);
     }
@@ -356,7 +374,7 @@ export function EqPage() {
         )
       );
       setDirty(false);
-      setStatusMsg(`已保存到「${activeProfile?.name ?? activeId}」`);
+      setStatusMsg(t("eq.savedProfile", { name: activeProfile?.name ?? activeId }));
       return;
     }
     setError(null);
@@ -364,10 +382,14 @@ export function EqPage() {
       await pushCurveToDaemon(false);
       await api.updateEqProfile(activeId);
       setDirty(false);
-      setStatusMsg(`已保存到「${activeProfile?.name ?? activeId}」`);
+      setStatusMsg(t("eq.savedProfile", { name: activeProfile?.name ?? activeId }));
       void loadEqAndProfiles();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "保存配置失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("eq.saveProfileFailed")
+      );
     }
   };
 
@@ -375,7 +397,7 @@ export function EqPage() {
     const clean = profileNameInput.trim();
     if (!clean) return;
     if (clean.length > 24) {
-      setError("配置名最多 24 个字符");
+      setError(t("eq.nameTooLong"));
       return;
     }
     setError(null);
@@ -383,7 +405,7 @@ export function EqPage() {
     if (profileModal === "save_as") {
       if (demoMode) {
         if (demoStore.some((p) => p.name.toLowerCase() === clean.toLowerCase())) {
-          setError("已存在同名配置");
+          setError(t("eq.nameDuplicate"));
           return;
         }
         const nextNum = demoStore.length + 1;
@@ -409,7 +431,7 @@ export function EqPage() {
         setActiveId(newId);
         setDirty(false);
         setProfileModal(null);
-        setStatusMsg(`已另存为「${clean}」`);
+        setStatusMsg(t("eq.savedAsProfile", { name: clean }));
         return;
       }
       try {
@@ -418,10 +440,14 @@ export function EqPage() {
         setActiveId(created.id);
         setDirty(false);
         setProfileModal(null);
-        setStatusMsg(`已另存为「${created.name}」`);
+        setStatusMsg(t("eq.savedAsProfile", { name: created.name }));
         void loadEqAndProfiles();
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : "保存配置失败");
+        setError(
+          err instanceof ApiError
+            ? localizeToken(err.message)
+            : t("eq.saveProfileFailed")
+        );
       }
     } else if (profileModal === "rename" && activeId) {
       if (demoMode) {
@@ -439,16 +465,20 @@ export function EqPage() {
           }))
         );
         setProfileModal(null);
-        setStatusMsg(`已重命名为「${clean}」`);
+        setStatusMsg(t("eq.renamedProfile", { name: clean }));
         return;
       }
       try {
         await api.renameEqProfile(activeId, clean);
         setProfileModal(null);
-        setStatusMsg(`已重命名为「${clean}」`);
+        setStatusMsg(t("eq.renamedProfile", { name: clean }));
         void loadEqAndProfiles();
       } catch (err) {
-        setError(err instanceof ApiError ? err.message : "重命名失败");
+        setError(
+          err instanceof ApiError
+            ? localizeToken(err.message)
+            : t("eq.renameFailed")
+        );
       }
     }
   };
@@ -471,17 +501,21 @@ export function EqPage() {
         }))
       );
       setActiveId("");
-      setStatusMsg("已删除配置");
+      setStatusMsg(t("eq.deletedProfile"));
       return;
     }
     setError(null);
     try {
       await api.deleteEqProfile(activeId);
       setActiveId("");
-      setStatusMsg("已删除配置");
+      setStatusMsg(t("eq.deletedProfile"));
       void loadEqAndProfiles();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "删除失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.deleteFailed")
+      );
     }
   };
 
@@ -491,7 +525,7 @@ export function EqPage() {
       setBands(defaultBands());
       setPreampAuto(true);
       setDirty(false);
-      setStatusMsg("已恢复平坦");
+      setStatusMsg(t("eq.restoredFlat"));
       return;
     }
     setApplying(true);
@@ -505,7 +539,11 @@ export function EqPage() {
         void loadEqAndProfiles();
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "恢复失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("eq.restoreFailed")
+      );
     } finally {
       setApplying(false);
     }
@@ -529,7 +567,7 @@ export function EqPage() {
   const handleImportText = () => {
     const parsed = parseAutoEqText(ioText);
     if (parsed.parsedCount === 0) {
-      setError("未识别到 Filter 行");
+      setError(t("eq.noFilterLines"));
       return;
     }
     setBands(parsed.bands);
@@ -542,8 +580,8 @@ export function EqPage() {
     setError(null);
     setStatusMsg(
       parsed.truncated
-        ? `已导入前 5 段（原共 ${parsed.parsedCount} 段）`
-        : `已导入 ${parsed.parsedCount} 段`
+        ? t("eq.importedTruncated", { count: parsed.parsedCount })
+        : t("eq.importedCount", { count: parsed.parsedCount })
     );
   };
 
@@ -595,10 +633,10 @@ export function EqPage() {
         <div className="toolbar">
           <div className="toolbar-group">
             <Headphones size={15} style={{ color: "var(--c-accent)" }} />
-            <div className="tab-bar" role="tablist" aria-label="耳机配置">
+            <div className="tab-bar" role="tablist" aria-label={t("eq.ariaProfiles")}>
               {profiles.length === 0 ? (
                 <span style={{ padding: "0 10px", fontSize: 12, color: "var(--c-dim)" }}>
-                  暂无配置
+                  {t("eq.noProfiles")}
                 </span>
               ) : (
                 profiles.map((p) => {
@@ -628,10 +666,10 @@ export function EqPage() {
                   className="btn btn-sm"
                   onClick={() => void handleSaveCurrentProfile()}
                   disabled={!dirty || !chain.allValid || applying}
-                  title="覆盖保存到当前配置"
+                  title={t("eq.saveCurrentTitle")}
                 >
                   <Save size={13} />
-                  保存
+                  {t("common.save")}
                 </button>
                 <button
                   type="button"
@@ -640,8 +678,8 @@ export function EqPage() {
                     setProfileNameInput(activeProfile.name);
                     setProfileModal("rename");
                   }}
-                  title="重命名"
-                  aria-label="重命名当前配置"
+                  title={t("eq.renameTitle")}
+                  aria-label={t("eq.renameCurrentAria")}
                 >
                   <Pencil size={13} />
                 </button>
@@ -650,10 +688,10 @@ export function EqPage() {
                   className={`btn btn-sm ${confirmDelete ? "btn-danger" : "btn-ghost"}`}
                   onClick={() => void handleDeleteProfile()}
                   onBlur={() => setConfirmDelete(false)}
-                  title="删除当前配置"
+                  title={t("eq.deleteCurrentTitle")}
                 >
                   <Trash2 size={13} />
-                  {confirmDelete && "确认"}
+                  {confirmDelete && t("eq.confirmShort")}
                 </button>
               </>
             )}
@@ -667,7 +705,7 @@ export function EqPage() {
               disabled={!chain.allValid}
             >
               <Plus size={13} />
-              另存为
+              {t("eq.saveAs")}
             </button>
           </div>
         </div>
@@ -676,7 +714,7 @@ export function EqPage() {
       {/* Preset, telemetry & hardware apply toolbar */}
       <div className="toolbar">
         <div className="toolbar-group">
-          <div className="tab-bar" role="group" aria-label="快捷曲线">
+          <div className="tab-bar" role="group" aria-label={t("eq.ariaQuickPresets")}>
             {BUILTIN_PRESETS.map((p) => (
               <button
                 key={p.id}
@@ -687,7 +725,7 @@ export function EqPage() {
                   setDirty(true);
                 }}
               >
-                {p.label}
+                {t(p.labelKey)}
               </button>
             ))}
           </div>
@@ -707,7 +745,7 @@ export function EqPage() {
           </span>
           {appliedComp > 0.05 && (
             <span className="pill pill-scope mono tabular">
-              +{appliedComp.toFixed(1)} dB 补偿
+              {t("eq.compBadge", { db: appliedComp.toFixed(1) })}
             </span>
           )}
         </div>
@@ -724,7 +762,7 @@ export function EqPage() {
             disabled={applying}
           >
             <RotateCcw size={13} />
-            恢复原厂
+            {t("eq.restoreStock")}
           </button>
           <button
             type="button"
@@ -737,7 +775,11 @@ export function EqPage() {
             ) : (
               <Upload size={13} />
             )}
-            {applying ? "写入中…" : dirty ? "写入硬件 *" : "写入硬件"}
+            {applying
+              ? t("eq.applying")
+              : dirty
+              ? t("eq.applyDirty")
+              : t("eq.apply")}
           </button>
         </div>
       </div>
@@ -752,9 +794,7 @@ export function EqPage() {
         </div>
       )}
       {!chain.allValid && (
-        <div className="banner banner-warn">
-          存在超出范围或 Q37 不稳定的频段，无法写入硬件
-        </div>
+        <div className="banner banner-warn">{t("eq.invalidBanner")}</div>
       )}
 
       {/* Interactive Frequency Response Curve */}
@@ -869,7 +909,7 @@ export function EqPage() {
         <div className="toolbar">
           <div className="toolbar-group">
             <span style={{ fontSize: 13, fontWeight: 600, color: "var(--c-strong)" }}>
-              前级增益
+              {t("eq.preamp")}
             </span>
             <label className="check-row" style={{ fontSize: 12.5 }}>
               <input
@@ -880,7 +920,7 @@ export function EqPage() {
                   setDirty(true);
                 }}
               />
-              自动（-1.0 dB）
+              {t("eq.preampAuto")}
             </label>
           </div>
 
@@ -911,13 +951,13 @@ export function EqPage() {
           <table className="data-table">
             <thead>
               <tr>
-                <th style={{ width: 52 }}>段</th>
-                <th style={{ width: 52 }}>启用</th>
-                <th style={{ width: 128 }}>类型</th>
-                <th>频率 (Hz)</th>
+                <th style={{ width: 52 }}>{t("eq.colBand")}</th>
+                <th style={{ width: 52 }}>{t("eq.colEnabled")}</th>
+                <th style={{ width: 128 }}>{t("eq.colType")}</th>
+                <th>{t("eq.colFreq")}</th>
                 <th style={{ width: 110 }}>Q</th>
-                <th>增益 (dB)</th>
-                <th className="cell-right">状态</th>
+                <th>{t("eq.colGain")}</th>
+                <th className="cell-right">{t("eq.colStatus")}</th>
               </tr>
             </thead>
             <tbody>
@@ -942,7 +982,7 @@ export function EqPage() {
                         type="checkbox"
                         checked={b.on}
                         onChange={(e) => updateBand(i, { on: e.target.checked })}
-                        aria-label={`启用段 ${i + 1}`}
+                        aria-label={t("eq.enableBandAria", { n: i + 1 })}
                       />
                     </td>
                     <td>
@@ -955,13 +995,13 @@ export function EqPage() {
                           })
                         }
                       >
-                        {(Object.keys(FILTER_TYPE_LABELS) as EqFilterType[]).map(
-                          (t) => (
-                            <option key={t} value={t}>
-                              {FILTER_TYPE_LABELS[t]}
-                            </option>
-                          )
-                        )}
+                        {(
+                          Object.keys(FILTER_TYPE_LABEL_KEYS) as EqFilterType[]
+                        ).map((ft) => (
+                          <option key={ft} value={ft}>
+                            {t(FILTER_TYPE_LABEL_KEYS[ft])}
+                          </option>
+                        ))}
                       </select>
                     </td>
                     <td>
@@ -1031,11 +1071,11 @@ export function EqPage() {
                     </td>
                     <td className="cell-right">
                       {!b.on ? (
-                        <span className="pill">关闭</span>
+                        <span className="pill">{t("eq.bandOff")}</span>
                       ) : valid ? (
                         <span className="pill pill-ok">Q37 OK</span>
                       ) : (
-                        <span className="pill pill-warn">超限</span>
+                        <span className="pill pill-warn">{t("eq.bandOverLimit")}</span>
                       )}
                     </td>
                   </tr>
@@ -1051,12 +1091,14 @@ export function EqPage() {
         <div className="modal-scrim" onClick={() => setProfileModal(null)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
             <h3 className="card-title">
-              {profileModal === "save_as" ? "另存为配置" : "重命名配置"}
+              {profileModal === "save_as"
+                ? t("eq.modalSaveAs")
+                : t("eq.modalRename")}
             </h3>
             <input
               className="input"
               maxLength={24}
-              placeholder="耳机名称（最多 24 字符）"
+              placeholder={t("eq.profileNamePlaceholder")}
               value={profileNameInput}
               onChange={(e) => setProfileNameInput(e.target.value)}
               autoFocus
@@ -1070,7 +1112,7 @@ export function EqPage() {
                 className="btn"
                 onClick={() => setProfileModal(null)}
               >
-                取消
+                {t("common.cancel")}
               </button>
               <button
                 type="button"
@@ -1078,7 +1120,7 @@ export function EqPage() {
                 onClick={() => void handleSubmitProfileModal()}
                 disabled={!profileNameInput.trim()}
               >
-                确定
+                {t("common.confirm")}
               </button>
             </div>
           </div>
@@ -1101,7 +1143,7 @@ export function EqPage() {
                 onClick={() => void handleCopyText()}
               >
                 {copied ? <Check size={13} /> : <Copy size={13} />}
-                {copied ? "已复制" : "复制"}
+                {copied ? t("common.copied") : t("common.copy")}
               </button>
             </div>
             <textarea
@@ -1117,14 +1159,14 @@ export function EqPage() {
                 className="btn"
                 onClick={() => setIoModalOpen(false)}
               >
-                取消
+                {t("common.cancel")}
               </button>
               <button
                 type="button"
                 className="btn btn-primary"
                 onClick={handleImportText}
               >
-                解析并载入
+                {t("eq.parseAndLoad")}
               </button>
             </div>
           </div>

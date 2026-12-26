@@ -123,14 +123,14 @@ void build_m3u_tracks(BrowserUI *b) {
         n = m3u_load(b, b->page.arg, b->sort_buf, UI_LIB_MAX_TRACKS);
     }
     if (n < 0) {
-        set_empty(b, "无法读取该播放列表");
+        set_empty(b, TR(STR_BR_EMPTY_M3U_UNREADABLE));
         return;
     }
     char sec[48];
-    snprintf(sec, sizeof(sec), "%d 首", n);
+    snprintf(sec, sizeof(sec), TR(STR_BR_COUNT_TRACKS), n);
     set_section(b, sec);
     if (n == 0) {
-        set_empty(b, "列表中没有可播放曲目");
+        set_empty(b, TR(STR_BR_EMPTY_M3U_NO_TRACKS));
         return;
     }
     for (int i = 0; i < n; i++) add_track_item(b, b->sort_buf[i], NULL);

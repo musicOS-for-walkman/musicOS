@@ -197,6 +197,7 @@ static int rpc_method_allowed_for_webd(const char *method) {
         "settings.schema",    "settings.get",        "settings.set",
         "power.get",          "power.set_config",
         "display.get",        "display.set",
+        "region.get",         "region.set",
         NULL,
     };
     for (int i = 0; allow[i]; i++)

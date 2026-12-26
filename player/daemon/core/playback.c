@@ -42,7 +42,7 @@ static int start_track_audio(PlayerCore *core, const char *path, double seek) {
                  "%s", path);
         core->playback.pending_seek = seek;
         core->playback.playing = 0;
-        toast(core, "正在缓冲曲目...");
+        toast(core, "@i18n:PLAY_BUFFERING");
         return 1;
     }
     core->playback.pending_path[0] = 0;
@@ -200,7 +200,7 @@ void core_suspend_audio(PlayerCore *core) {
 int core_external_output_blocks(PlayerCore *core) {
     if (!audio_external_output_active()) return 0;
     if (audio_mix_active()) return 0;
-    toast(core, "外部音频模式占用输出（USB 声卡或蓝牙接收）");
+    toast(core, "@i18n:PLAY_EXT_BUSY");
     return 1;
 }
 
@@ -225,9 +225,12 @@ void core_select_index(PlayerCore *core, int idx, int autoplay) {
         if (sr < 0) {
             core->playback.playing = 0;
             notify(core, CORE_DIRTY_PLAY);
-            toast(core, "音频启动失败");
+            toast(core, "@i18n:PLAY_START_ERR");
         } else if (sr > 0) {
             notify(core, CORE_DIRTY_PLAY | CORE_DIRTY_STATUS);
+        } else {
+            audio_set_volume(core->volume);
+            core_queue_arm_engine(core);
         }
     } else {
         web_media_prefetch(t->path);
@@ -331,7 +334,7 @@ void core_adopt_track(PlayerCore *core, const char *path, int start_audio) {
         int sr = start_track_audio(core, t->path, 0.0);
         if (sr < 0) {
             core->playback.playing = 0;
-            toast(core, "音频启动失败");
+            toast(core, "@i18n:PLAY_START_ERR");
         } else {
             core->playback.playing = (sr == 0) ? 1 : 0;
         }
@@ -354,7 +357,7 @@ void core_tick_audio(PlayerCore *core) {
             core->playback.pending_path[0] = 0;
             core->playback.pending_seek = 0.0;
             if (!ready_ok) {
-                toast(core, "曲目加载失败");
+                toast(core, "@i18n:PLAY_LOAD_ERR");
             } else if ((seek > 0.0 ? audio_start_at(ready_path, seek)
                                    : audio_start(ready_path)) == 0) {
                 core->playback.playing = 1;
@@ -362,7 +365,7 @@ void core_tick_audio(PlayerCore *core) {
                 core_queue_arm_engine(core);
                 notify(core, CORE_DIRTY_PLAY | CORE_DIRTY_STATUS);
             } else {
-                toast(core, "音频启动失败");
+                toast(core, "@i18n:PLAY_START_ERR");
             }
         }
     }
@@ -379,7 +382,7 @@ void core_tick_audio(PlayerCore *core) {
             LOG_I("audio", "output error: paused at %ds\n",
                   core->playback.elapsed);
             notify(core, CORE_DIRTY_PLAY | CORE_DIRTY_PROGRESS);
-            toast(core, "音频输出中断，已暂停");
+            toast(core, "@i18n:PLAY_OUT_INTERRUPTED");
         }
         return;
     }
@@ -533,8 +536,10 @@ void core_cycle_mode(PlayerCore *core) {
      * order; MODE_PAUSE clears it, MODE_ONE points at the current track. */
     core_queue_arm_engine(core);
     notify(core, CORE_DIRTY_MODE);
-    static const char *labels[MODE_COUNT] = { "播完暂停", "顺序播放", "随机播放",
-                                              "单曲循环" };
+    static const char *labels[MODE_COUNT] = {
+        "@i18n:MODE_PAUSE", "@i18n:MODE_SEQ", "@i18n:MODE_SHUFFLE",
+        "@i18n:MODE_ONE"
+    };
     LOG_I("core", "mode=%s\n", labels[core->playback.play_mode]);
     toast(core, labels[core->playback.play_mode]);
     save_session(core);

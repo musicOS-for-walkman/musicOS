@@ -8,6 +8,7 @@
 #include "classic_art.h"
 #include "classic_font.h"
 #include "classic_gfx.h"
+#include "classic_i18n.h"
 #include "classic_library.h"
 #include "classic_nav.h"
 
@@ -67,7 +68,7 @@ static void draw_status_bar(ClassicApp *app, ClassicCanvas *c) {
     uint32_t badge_col = cg_rgb(46, 118, 214);
     if (!split) {
         if (v->sync_state != MF_SYNC_ONLINE) {
-            badge = "SYNC";
+            badge = classic_tr("同步", "SYNC");
             badge_col = cg_rgb(200, 120, 30);
         } else if (v->airplay.present && v->airplay.connected) {
             badge = "AP";
@@ -85,7 +86,7 @@ static void draw_status_bar(ClassicApp *app, ClassicCanvas *c) {
         right_x = bx - 8;
     }
 
-    const char *title = fr->title[0] ? fr->title : "musicOS";
+    const char *title = classic_nav_frame_title(fr);
     int max_tw = right_x - 14;
     if (max_tw < 32) max_tw = 32;
     classic_font_set_bold(app->font, true);
@@ -103,8 +104,8 @@ static void draw_list_rows(ClassicApp *app, ClassicCanvas *c,
     cg_fill_rect(c, rx, ry, rw, rh, cg_rgb(255, 255, 255));
     if (total <= 0) {
         const char *empty = (fr->kind == SCR_PLAYLIST_TRACKS)
-                                ? "Loading tracks..."
-                                : "No items";
+                                ? classic_tr("正在加载曲目…", "Loading tracks...")
+                                : classic_tr("暂无内容", "No items");
         classic_font_draw_center(app->font, c, rx + rw / 2, ry + rh / 2 - 12,
                                  20, cg_rgb(120, 128, 140), empty);
         return;
@@ -248,7 +249,8 @@ static void draw_np_bottom_bar(ClassicApp *app, ClassicCanvas *c,
     if (app->np_mode == NP_BAR_INFO) {
         cg_round_rect(c, x, y - 20, w, 64, 9, cg_rgba(24, 30, 40, 232));
         cg_rect_outline(c, x + 1, y - 19, w - 2, 62, cg_rgba(255, 255, 255, 28));
-        char l1[96] = "Idle", l2[96] = "";
+        char l1[96], l2[96] = "";
+        snprintf(l1, sizeof(l1), "%s", classic_tr("空闲", "Idle"));
         if (cur_t) {
             snprintf(l1, sizeof(l1), "%s  %d.%dkHz / %dbit",
                      cur_t->codec[0] ? cur_t->codec : "PCM",
@@ -258,14 +260,17 @@ static void draw_np_bottom_bar(ClassicApp *app, ClassicCanvas *c,
             double lufs = 0.0;
             int lr = mf_loudness_lookup(app->mf, cur_t->path, &lufs);
             const char *rt = v->airplay.connected ? "AirPlay"
-                           : v->bt.source_connected ? "Bluetooth"
-                           : "Headphone";
+                           : v->bt.source_connected ? classic_tr("蓝牙", "Bluetooth")
+                           : classic_tr("耳机", "Headphone");
             if (lr == 0)
-                snprintf(l2, sizeof(l2), "Loudness %.1f LUFS  |  %s", lufs, rt);
+                snprintf(l2, sizeof(l2), "%s %.1f LUFS  |  %s",
+                         classic_tr("响度", "Loudness"), lufs, rt);
             else if (lr == 1)
-                snprintf(l2, sizeof(l2), "Loudness: reading...  |  %s", rt);
+                snprintf(l2, sizeof(l2), "%s  |  %s",
+                         classic_tr("响度：读取中…", "Loudness: reading..."), rt);
             else
-                snprintf(l2, sizeof(l2), "Loudness: unanalyzed  |  %s", rt);
+                snprintf(l2, sizeof(l2), "%s  |  %s",
+                         classic_tr("响度：未分析", "Loudness: unanalyzed"), rt);
         }
         classic_font_set_bold(app->font, true);
         classic_font_draw(app->font, c, x + 14, y - 11, 16,
@@ -284,10 +289,11 @@ static void draw_np_bottom_bar(ClassicApp *app, ClassicCanvas *c,
         bool hg = classic_nav_setting_bool(app->mf, "sound.high_gain");
         char vr[16];
         snprintf(vr, sizeof(vr), "%d%s", vol, hg ? "H" : "");
-        classic_font_draw(app->font, c, x, y + 1, 18, cg_rgb(24, 28, 36), "VOL", 64);
+        const char *vlbl = classic_tr("音量", "VOL");
+        classic_font_draw(app->font, c, x, y + 1, 18, cg_rgb(24, 28, 36), vlbl, 64);
         classic_font_draw_right(app->font, c, x + w, y + 1, 18,
                                 hg ? cg_rgb(196, 98, 22) : cg_rgb(24, 28, 36), vr);
-        int lw_v = classic_font_measure(app->font, 18, "VOL") + 12;
+        int lw_v = classic_font_measure(app->font, 18, vlbl) + 12;
         int rw_v = classic_font_measure(app->font, 18, vr) + 12;
         int bx = x + lw_v;
         int bw = w - lw_v - rw_v;
@@ -352,30 +358,37 @@ static void draw_now_playing(ClassicApp *app, ClassicCanvas *c) {
 
     int tx = 210;
     int tw = lw - tx - 14;
-    const char *title = v->playback.title[0] ? v->playback.title : "Not Playing";
+    const char *title = v->playback.title[0] ? v->playback.title
+                                             : classic_tr("未播放", "Not Playing");
     classic_font_set_bold(app->font, true);
     int used_h = classic_font_draw_wrap(app->font, c, tx, by + 48, 24, 29,
                                         cg_rgb(16, 20, 26), title, tw, 2);
     int ay = by + 54 + used_h;
     if (v->playback.artist[0]) {
-        classic_font_draw(app->font, c, tx, ay, 20,
-                          cg_rgb(86, 94, 106), v->playback.artist, tw);
+        classic_font_draw(app->font, c, tx, ay, 20, cg_rgb(86, 94, 106),
+                          classic_localize_unknown(v->playback.artist), tw);
         ay += 28;
     }
     if (v->playback.album[0]) {
-        classic_font_draw(app->font, c, tx, ay, 19,
-                          cg_rgb(86, 94, 106), v->playback.album, tw);
+        classic_font_draw(app->font, c, tx, ay, 19, cg_rgb(86, 94, 106),
+                          classic_localize_unknown(v->playback.album), tw);
         ay += 32;
     }
     if (v->queue.count > 0) {
         char qidx[48];
-        snprintf(qidx, sizeof(qidx), "%d of %d",
-                 v->queue.pos + 1, v->queue.count);
+        if (classic_i18n_lang() == CLASSIC_LANG_EN_US)
+            snprintf(qidx, sizeof(qidx), "%d of %d",
+                     v->queue.pos + 1, v->queue.count);
+        else
+            snprintf(qidx, sizeof(qidx), "第 %d / %d 首",
+                     v->queue.pos + 1, v->queue.count);
         classic_font_draw(app->font, c, tx, ay, 19,
                           cg_rgb(22, 26, 34), qidx, tw - 54);
         if (v->playback.mode == MF_MODE_SHUFFLE ||
             v->playback.mode == MF_MODE_ONE) {
-            const char *m = (v->playback.mode == MF_MODE_SHUFFLE) ? "SHUF" : "RPT1";
+            const char *m = (v->playback.mode == MF_MODE_SHUFFLE)
+                                ? classic_tr("随机", "SHUF")
+                                : classic_tr("单曲", "RPT1");
             classic_font_draw_right(app->font, c, lw - 14, ay + 2, 15,
                                     cg_rgb(36, 116, 214), m);
         }
@@ -406,8 +419,10 @@ static void draw_overlays(ClassicApp *app, ClassicCanvas *c, uint32_t now_ms) {
         cg_rect_outline(c, mx + 1, my + 1, mw - 2, mh - 2,
                         cg_rgba(255, 255, 255, 36));
         classic_font_draw_center(app->font, c, mx + mw / 2, my + 16, 20,
-                                 cg_rgb(240, 244, 250), "Power");
-        static const char *const kPow[3] = { "Power Off", "Reboot", "Cancel" };
+                                 cg_rgb(240, 244, 250),
+                                 classic_tr("电源", "Power"));
+        static const char *const kPowZh[3] = { "关机", "重启", "取消" };
+        static const char *const kPowEn[3] = { "Power Off", "Reboot", "Cancel" };
         for (int i = 0; i < 3; i++) {
             int ry = my + 54 + i * 48;
             bool sel = (i == app->power_dialog_sel);
@@ -417,7 +432,7 @@ static void draw_overlays(ClassicApp *app, ClassicCanvas *c, uint32_t now_ms) {
             classic_font_draw_center(app->font, c, mx + mw / 2, ry + 10, 19,
                                      sel ? cg_rgb(255, 255, 255)
                                          : cg_rgb(200, 208, 220),
-                                     kPow[i]);
+                                     classic_tr(kPowZh[i], kPowEn[i]));
         }
     }
 
@@ -462,7 +477,8 @@ static void draw_coverflow_stage(ClassicApp *app, ClassicCanvas *c) {
     if (!app->lib || app->lib->album_count <= 0) {
         classic_font_set_bold(app->font, true);
         classic_font_draw_center(app->font, c, lw / 2, by + bh / 2 - 12, 20,
-                                 cg_rgb(140, 148, 162), "No albums");
+                                 cg_rgb(140, 148, 162),
+                                 classic_tr("暂无专辑", "No albums"));
         classic_font_set_bold(app->font, false);
         return;
     }
@@ -473,10 +489,12 @@ static void draw_coverflow_stage(ClassicApp *app, ClassicCanvas *c) {
 
     classic_font_set_bold(app->font, true);
     draw_centered_clamped(app->font, c, 14, lw - 28, CLASSIC_LCD_H - 54,
-                          19, cg_rgb(246, 248, 254), alb->name);
+                          19, cg_rgb(246, 248, 254),
+                          classic_localize_unknown(alb->name));
     classic_font_set_bold(app->font, false);
     draw_centered_clamped(app->font, c, 14, lw - 28, CLASSIC_LCD_H - 28,
-                          15, cg_rgb(158, 168, 184), alb->artist);
+                          15, cg_rgb(158, 168, 184),
+                          classic_localize_unknown(alb->artist));
 }
 
 void classic_render_lcd(ClassicApp *app, uint32_t now_ms) {

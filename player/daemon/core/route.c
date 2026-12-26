@@ -156,7 +156,7 @@ void core_set_headphone(PlayerCore *core, int state) {
           core->playback.elapsed);
     notify(core, CORE_DIRTY_PLAY | CORE_DIRTY_PROGRESS);
     session_save(core);
-    toast(core, "耳机已断开，已暂停");
+    toast(core, "@i18n:ROUTE_JACK_UNPLUG");
 }
 
 void core_set_bt_output(PlayerCore *core, const char *address, int sample_rate) {
@@ -237,7 +237,7 @@ void core_set_bt_output(PlayerCore *core, const char *address, int sample_rate) 
         LOG_I("audio", "route: cannot select %s\n", dev);
         audio_set_pcm_device("hw:0,0");
         core->bt_output[0] = 0;
-        toast(core, "音频输出切换失败");
+        toast(core, "@i18n:ROUTE_SWITCH_ERR");
         return;
     }
     snprintf(core->bt_output, sizeof(core->bt_output), "%s", want);
@@ -259,8 +259,8 @@ void core_set_bt_output(PlayerCore *core, const char *address, int sample_rate) 
             } else {
                 core->playback.playing = 0;
             }
-            toast(core, want[0] ? "蓝牙输出失败，已切回本机"
-                                : "本机输出恢复失败");
+            toast(core, want[0] ? "@i18n:ROUTE_BT_FALLBACK"
+                                : "@i18n:ROUTE_LOCAL_RESTORE_ERR");
         } else {
             core_queue_arm_engine(core);
         }
@@ -271,7 +271,7 @@ void core_set_bt_output(PlayerCore *core, const char *address, int sample_rate) 
             core->playback.elapsed > core->playback.duration)
             core->playback.elapsed = core->playback.duration;
         notify(core, CORE_DIRTY_PROGRESS);
-        toast(core, link_lost ? "蓝牙连接中断，已暂停" : "蓝牙已断开，已暂停");
+        toast(core, link_lost ? "@i18n:ROUTE_BT_LOST" : "@i18n:ROUTE_BT_DISC");
     }
     /* Also sync the headset volume when the route changes while stopped:
      * the next play must not start at the old AVRCP level. */
@@ -335,7 +335,7 @@ void core_set_airplay_output(PlayerCore *core, const char *peer_id,
         LOG_I("audio", "airplay route: cannot select %s\n", dev);
         audio_set_pcm_device("hw:0,0");
         core->airplay_output[0] = 0;
-        toast(core, "AirPlay 输出切换失败");
+        toast(core, "@i18n:ROUTE_AP_SWITCH_ERR");
         return;
     }
     snprintf(core->airplay_output, sizeof(core->airplay_output), "%s", want);
@@ -353,8 +353,8 @@ void core_set_airplay_output(PlayerCore *core, const char *peer_id,
                         : audio_start_at(path, pos);
             if (rc == 0) core_queue_arm_engine(core);
             else core->playback.playing = 0;
-            toast(core, want[0] ? "AirPlay 输出失败，已切回本机"
-                                : "本机输出恢复失败");
+            toast(core, want[0] ? "@i18n:ROUTE_AP_FALLBACK"
+                                : "@i18n:ROUTE_LOCAL_RESTORE_ERR");
         } else {
             core_queue_arm_engine(core);
         }
@@ -365,7 +365,7 @@ void core_set_airplay_output(PlayerCore *core, const char *peer_id,
             core->playback.elapsed > core->playback.duration)
             core->playback.elapsed = core->playback.duration;
         notify(core, CORE_DIRTY_PROGRESS);
-        toast(core, link_lost ? "AirPlay 连接中断，已暂停" : "AirPlay 已断开，已暂停");
+        toast(core, link_lost ? "@i18n:ROUTE_AP_LOST" : "@i18n:ROUTE_AP_DISC");
     }
     core_apply_volume(core);
     notify(core, CORE_DIRTY_PLAY | CORE_DIRTY_STATUS | CORE_DIRTY_VOLUME);

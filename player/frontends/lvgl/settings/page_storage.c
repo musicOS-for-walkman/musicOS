@@ -10,13 +10,13 @@ static void scan_row_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s) return;
     if (!s->hooks.start_scan) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         return;
     }
     int rc = s->hooks.start_scan(s->hooks.ctx);
-    if (rc == 1) show_toast(s, "已开始后台扫描");
-    else if (rc == 0) show_toast(s, "扫描已在进行中");
-    else show_toast(s, "无法启动扫描");
+    if (rc == 1) show_toast(s, TR(STR_SET_STOR_SCAN_STARTED));
+    else if (rc == 0) show_toast(s, TR(STR_SET_STOR_SCAN_BUSY));
+    else show_toast(s, TR(STR_SET_STOR_SCAN_ERR));
     if (s->hooks.get_status) s->hooks.get_status(s->hooks.ctx, &s->status);
     if (s->page == PAGE_BLUETOOTH) {
         memset(&s->bt, 0, sizeof(s->bt));
@@ -30,7 +30,7 @@ static void auto_mount_switch_cb(lv_event_t *e) {
     if (!s || !s->pg.storage.auto_switch || s->pg.storage.auto_updating) return;
     int on = lv_obj_has_state(s->pg.storage.auto_switch, LV_STATE_CHECKED);
     if (!s->hooks.set_auto_mount) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         s->pg.storage.auto_updating = 1;
         lv_obj_set_state(s->pg.storage.auto_switch, LV_STATE_CHECKED, !on);
         s->pg.storage.auto_updating = 0;
@@ -38,13 +38,13 @@ static void auto_mount_switch_cb(lv_event_t *e) {
     }
     int rc = s->hooks.set_auto_mount(s->hooks.ctx, on);
     if (rc < 0) {
-        show_toast(s, "无法保存自动挂载设置");
+        show_toast(s, TR(STR_SET_STOR_AUTOMOUNT_ERR));
         s->pg.storage.auto_updating = 1;
         lv_obj_set_state(s->pg.storage.auto_switch, LV_STATE_CHECKED, !on);
         s->pg.storage.auto_updating = 0;
         return;
     }
-    show_toast(s, on ? "已开启自动挂载" : "已关闭自动挂载");
+    show_toast(s, TR(on ? STR_SET_STOR_AUTOMOUNT_ON : STR_SET_STOR_AUTOMOUNT_OFF));
     if (s->hooks.get_status) s->hooks.get_status(s->hooks.ctx, &s->status);
     settings_ui_tick(s);
 }
@@ -70,13 +70,13 @@ static void sd_row_cb(lv_event_t *e) {
     if (mounted) action = s->hooks.unmount_sd;
     else action = s->hooks.mount_sd;
     if (!action) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         return;
     }
     int rc = action(s->hooks.ctx);
-    if (rc == 1) show_toast(s, mounted ? "已卸载 SD 卡" : "已挂载 SD 卡");
-    else if (rc == 0) show_toast(s, "SD 卡正在处理中");
-    else show_toast(s, mounted ? "无法卸载 SD 卡" : "无法挂载 SD 卡");
+    if (rc == 1) show_toast(s, TR(mounted ? STR_SET_STOR_SD_UNMOUNTED : STR_SET_STOR_SD_MOUNTED));
+    else if (rc == 0) show_toast(s, TR(STR_SET_STOR_SD_BUSY));
+    else show_toast(s, TR(mounted ? STR_SET_STOR_SD_UNMOUNT_ERR : STR_SET_STOR_SD_MOUNT_ERR));
     if (s->hooks.get_status) s->hooks.get_status(s->hooks.ctx, &s->status);
     if (s->page == PAGE_BLUETOOTH) {
         memset(&s->bt, 0, sizeof(s->bt));
@@ -90,11 +90,11 @@ static void ums_stop_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s) return;
     if (s->hooks.ums_stop && s->hooks.ums_stop(s->hooks.ctx) < 0) {
-        show_toast(s, "关闭 USB 存储失败，请重试");
+        show_toast(s, TR(STR_SET_STOR_UMS_STOP_ERR));
         return;
     }
     settings_ums_close_modal(s);
-    show_toast(s, "已关闭 USB 存储");
+    show_toast(s, TR(STR_SET_STOR_UMS_STOPPED));
     settings_ui_tick(s);
 }
 
@@ -103,11 +103,11 @@ static void ums_row_cb(lv_event_t *e) {
     if (!s) return;
     SettingsStatus *st = &s->status;
     if (!st->usb_present) {
-        show_toast(s, "请先把 USB 连接到电脑");
+        show_toast(s, TR(STR_SET_STOR_UMS_NO_USB));
         return;
     }
     if (!st->ums_supported) {
-        show_toast(s, "当前设备不支持 USB 存储");
+        show_toast(s, TR(STR_SET_STOR_UMS_UNSUP));
         return;
     }
     if (st->ums_active) {
@@ -115,7 +115,7 @@ static void ums_row_cb(lv_event_t *e) {
         return;
     }
     if (!s->hooks.ums_start) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         return;
     }
     char note[160] = "";
@@ -125,12 +125,16 @@ static void ums_row_cb(lv_event_t *e) {
         settings_ums_show_modal(s);
         /* A degraded session (internal LUN read-only) must say so: the plain
          * "shared" toast would claim a writable volume that is not there. */
-        if (note[0]) show_toast(s, note);
-        else show_toast(s, "SD 卡与内部存储已共享给电脑");
+        if (note[0]) {
+            char loc[160];
+            show_toast(s, i18n_localize(note, loc, sizeof(loc)));
+        } else {
+            show_toast(s, TR(STR_SET_STOR_UMS_SHARED));
+        }
     } else if (rc == 0) {
-        show_toast(s, "正在准备，请稍候");
+        show_toast(s, TR(STR_SET_STOR_UMS_PREPARING));
     } else {
-        show_toast(s, "无法开启：请确认 USB 已连接且 SD 卡可用");
+        show_toast(s, TR(STR_SET_STOR_UMS_START_ERR));
     }
     settings_ui_tick(s);
 }
@@ -152,13 +156,12 @@ void settings_ums_show_modal(SettingsUI *s) {
     lv_obj_t *icon = ui_label_new(ov, LV_SYMBOL_USB, ui_icon(40), C_ACCENT,
                                   0, 0);
     lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 130);
-    lv_obj_t *title = ui_label_new(ov, "USB 存储", s->fonts->text_lg,
+    lv_obj_t *title = ui_label_new(ov, TR(STR_SET_STOR_UMS), s->fonts->text_lg,
                                    C_STRONG, 0, 210);
     lv_obj_set_width(title, UI_SCREEN_W);
     lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_t *body = ui_label_new(
-        ov,
-        "拷贝完成后请在电脑上安全弹出，再点下方按钮关闭。",
+        ov, TR(STR_SET_STOR_UMS_MODAL_BODY),
         s->fonts->text_sm, C_MUTED, 24, 268);
     lv_obj_set_width(body, UI_SCREEN_W - 48);
     lv_obj_set_style_text_align(body, LV_TEXT_ALIGN_CENTER, 0);
@@ -166,7 +169,7 @@ void settings_ums_show_modal(SettingsUI *s) {
     lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
 
     ui_button(ov, 24, UI_CONTENT_H - 104, UI_SCREEN_W - 48, 64,
-              "关闭 USB 存储", s->fonts->text_base, UI_BTN_ACCENT,
+              TR(STR_SET_STOR_UMS_STOP_BTN), s->fonts->text_base, UI_BTN_ACCENT,
               ums_stop_cb, s);
     lv_obj_move_foreground(ov);
 }
@@ -189,11 +192,11 @@ int settings_ui_ums_modal_active(const SettingsUI *s) {
 int settings_ums_back(SettingsUI *s) {
     if (!s || !s->ums_modal) return 0;
     if (s->hooks.ums_stop && s->hooks.ums_stop(s->hooks.ctx) < 0) {
-        show_toast(s, "关闭 USB 存储失败，请重试");
+        show_toast(s, TR(STR_SET_STOR_UMS_STOP_ERR));
         return 1;
     }
     settings_ums_close_modal(s);
-    show_toast(s, "已关闭 USB 存储");
+    show_toast(s, TR(STR_SET_STOR_UMS_STOPPED));
     settings_ui_tick(s);
     return 1;
 }
@@ -203,23 +206,23 @@ void build_storage(SettingsUI *s) {
     char value[48];
 
     int y = 12;
-    y = add_section(s, y, "音乐库");
-    snprintf(value, sizeof(value), "%d 首", st->internal_tracks + st->sd_tracks);
-    s->pg.storage.stats = add_row(s, y, 84, LV_SYMBOL_BARS, "统计数据",
+    y = add_section(s, y, TR(STR_SET_STOR_SEC_LIB));
+    snprintf(value, sizeof(value), TR(STR_SET_TRACKS_FMT), st->internal_tracks + st->sd_tracks);
+    s->pg.storage.stats = add_row(s, y, 84, LV_SYMBOL_BARS, TR(STR_SET_PAGE_STATS),
                                NULL, value, 1, nav_row_cb, s);
     lv_obj_set_user_data(s->pg.storage.stats.row, (void *)(intptr_t)PAGE_STATS);
     y += 84;
 
-    snprintf(value, sizeof(value), "%d 个", ui_dirconfig_count_ignored());
+    snprintf(value, sizeof(value), TR(STR_SET_FOLDERS_FMT), ui_dirconfig_count_ignored());
     s->pg.storage.ignored = add_row(s, y, 84, LV_SYMBOL_DIRECTORY,
-                                 "已忽略的文件夹",
+                                 TR(STR_SET_PAGE_IGNORED),
                                  NULL, value, 1,
                                  nav_row_cb, s);
     lv_obj_set_user_data(s->pg.storage.ignored.row, (void *)(intptr_t)PAGE_IGNORED);
     y += 84;
 
-    s->pg.storage.scan = add_row(s, y, 92, LV_SYMBOL_REFRESH, "扫描音乐库",
-                              NULL, "空闲", 0,
+    s->pg.storage.scan = add_row(s, y, 92, LV_SYMBOL_REFRESH, TR(STR_SET_STOR_SCAN_LIB),
+                              NULL, TR(STR_SET_STOR_IDLE), 0,
                               scan_row_cb, s);
     s->pg.root.scan_bar = lv_bar_create(s->pg.storage.scan.row);
     lv_obj_set_pos(s->pg.root.scan_bar, 76, 78);
@@ -236,22 +239,22 @@ void build_storage(SettingsUI *s) {
     y += 92;
 
     char usage[64];
-    y = add_section(s, y + 20, "容量");
+    y = add_section(s, y + 20, TR(STR_SET_STOR_SEC_CAPACITY));
     format_usage(usage, sizeof(usage), st->internal_used, st->internal_total);
-    s->pg.storage.internal = add_row(s, y, 84, NULL, "内部存储",
+    s->pg.storage.internal = add_row(s, y, 84, NULL, TR(STR_INTERNAL_STORAGE),
                                   NULL, usage, 0, NULL, NULL);
     y += 84;
     if (st->sd_mounted)
         format_usage(usage, sizeof(usage), st->sd_used, st->sd_total);
     else
-        snprintf(usage, sizeof(usage), "%s", "未挂载");
-    s->pg.storage.sd_size = add_row(s, y, 84, NULL, "SD 卡",
+        snprintf(usage, sizeof(usage), "%s", TR(STR_SET_STOR_UNMOUNTED));
+    s->pg.storage.sd_size = add_row(s, y, 84, NULL, TR(STR_SD_CARD),
                                  NULL, usage, 0, NULL, NULL);
     y += 84;
 
-    y = add_section(s, y + 20, "存储");
+    y = add_section(s, y + 20, TR(STR_SET_SEC_STORAGE));
     SettingsRow auto_row = add_row(s, y, 84, LV_SYMBOL_SD_CARD,
-                                   "自动挂载 SD 卡",
+                                   TR(STR_SET_STOR_AUTO_MOUNT),
                                    NULL,
                                    NULL, 0, NULL, s);
     s->pg.storage.auto_switch = lv_switch_create(auto_row.row);
@@ -273,20 +276,20 @@ void build_storage(SettingsUI *s) {
         lv_obj_add_state(s->pg.storage.auto_switch, LV_STATE_CHECKED);
     y += 84;
 
-    s->pg.storage.rebuild = add_row(s, y, 96, LV_SYMBOL_TRASH, "重建数据库",
-                                 "清空索引并重新扫描", NULL,
+    s->pg.storage.rebuild = add_row(s, y, 96, LV_SYMBOL_TRASH, TR(STR_SET_PAGE_REBUILD),
+                                 TR(STR_SET_STOR_REBUILD_SUB), NULL,
                                  1, rebuild_row_cb, s);
     lv_obj_set_style_text_color(s->pg.storage.rebuild.title, C_WARN, 0);
     lv_obj_set_style_text_color(s->pg.storage.rebuild.icon, C_WARN, 0);
     y += 96;
 
 #ifdef MUSICOS_HOST
-    s->pg.storage.sd = add_row(s, y, 84, LV_SYMBOL_SD_CARD, "SD 卡",
-                            NULL, "仅设备可用", 0,
+    s->pg.storage.sd = add_row(s, y, 84, LV_SYMBOL_SD_CARD, TR(STR_SD_CARD),
+                            NULL, TR(STR_DEVICE_ONLY), 0,
                             NULL, s);
 #else
-    s->pg.storage.sd = add_row(s, y, 84, LV_SYMBOL_SD_CARD, "挂载 SD 卡",
-                            NULL, "未挂载", 0,
+    s->pg.storage.sd = add_row(s, y, 84, LV_SYMBOL_SD_CARD, TR(STR_SET_STOR_MOUNT_SD),
+                            NULL, TR(STR_SET_STOR_UNMOUNTED), 0,
                             sd_row_cb, s);
 #endif
     y += 84;
@@ -297,17 +300,17 @@ static void usb_switch_cb(lv_event_t *e) {
     if (!s || !s->pg.usb.switch_ || s->pg.usb.updating) return;
     int on = lv_obj_has_state(s->pg.usb.switch_, LV_STATE_CHECKED);
     if (!s->hooks.set_adbd) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         s->pg.usb.updating = 1;
         lv_obj_set_state(s->pg.usb.switch_, LV_STATE_CHECKED, !on);
         s->pg.usb.updating = 0;
         return;
     }
     int rc = s->hooks.set_adbd(s->hooks.ctx, on);
-    if (rc == 1) show_toast(s, on ? "USB 调试已开启" : "USB 调试已关闭");
-    else if (rc == 0) show_toast(s, "USB 调试状态未变化");
+    if (rc == 1) show_toast(s, TR(on ? STR_SET_USB_ADB_ON : STR_SET_USB_ADB_OFF));
+    else if (rc == 0) show_toast(s, TR(STR_SET_USB_ADB_UNCHANGED));
     else {
-        show_toast(s, "无法切换 USB 调试");
+        show_toast(s, TR(STR_SET_USB_ADB_ERR));
         s->pg.usb.updating = 1;
         lv_obj_set_state(s->pg.usb.switch_, LV_STATE_CHECKED, !on);
         s->pg.usb.updating = 0;
@@ -322,21 +325,21 @@ static void usb_switch_cb(lv_event_t *e) {
 
 void build_usb(SettingsUI *s) {
     int y = 12;
-    y = add_section(s, y, "音频");
-    SettingsRow dac = add_row(s, y, 84, LV_SYMBOL_AUDIO, "USB DAC 设置",
+    y = add_section(s, y, TR(STR_SET_USB_SEC_AUDIO));
+    SettingsRow dac = add_row(s, y, 84, LV_SYMBOL_AUDIO, TR(STR_SET_USB_DAC_SETTINGS),
                               NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(dac.row, (void *)(intptr_t)PAGE_USB_DAC);
     y += 84;
 
 #ifdef MUSICOS_HOST
-    y = add_section(s, y + 16, "连接");
-    add_row(s, y, 84, LV_SYMBOL_USB, "USB 调试",
-            NULL, "仅设备可用", 0, NULL, NULL);
+    y = add_section(s, y + 16, TR(STR_SET_SEC_CONNECTIVITY));
+    add_row(s, y, 84, LV_SYMBOL_USB, TR(STR_SET_USB_DEBUG),
+            NULL, TR(STR_DEVICE_ONLY), 0, NULL, NULL);
     return;
 #endif
-    y = add_section(s, y + 16, "调试");
-    SettingsRow r = add_row(s, y, 100, LV_SYMBOL_USB, "USB 调试",
-                            "关闭后断开 adb 连接", NULL, 0, NULL, NULL);
+    y = add_section(s, y + 16, TR(STR_SET_USB_SEC_DEBUG));
+    SettingsRow r = add_row(s, y, 100, LV_SYMBOL_USB, TR(STR_SET_USB_DEBUG),
+                            TR(STR_SET_USB_DEBUG_SUB), NULL, 0, NULL, NULL);
     ui_label_dot(r.title, 260, 34, LV_TEXT_ALIGN_LEFT);
     ui_label_dot(r.sub, 280, 28, LV_TEXT_ALIGN_LEFT);
 
@@ -355,19 +358,19 @@ void build_usb(SettingsUI *s) {
     lv_obj_add_event_cb(s->pg.usb.switch_, usb_switch_cb,
                         LV_EVENT_VALUE_CHANGED, s);
 
-    s->pg.usb.state = ui_label_new(r.row, "已关闭", s->fonts->text_xs, C_DIM, 368, 64);
+    s->pg.usb.state = ui_label_new(r.row, TR(STR_DISABLED), s->fonts->text_xs, C_DIM, 368, 64);
     lv_obj_set_width(s->pg.usb.state, 96);
     lv_obj_set_style_text_align(s->pg.usb.state, LV_TEXT_ALIGN_CENTER, 0);
     y += 100;
 
-    y = add_section(s, y + 16, "存储");
+    y = add_section(s, y + 16, TR(STR_SET_SEC_STORAGE));
     s->pg.storage.ums = add_row(s, y, 84, LV_SYMBOL_USB,
-                             "USB 存储",
+                             TR(STR_SET_STOR_UMS),
                              NULL,
-                             "USB 未连接", 0, ums_row_cb, s);
+                             TR(STR_SET_USB_NOT_CONN), 0, ums_row_cb, s);
     y += 84;
     lv_obj_t *note = ui_label_new(s->host,
-        "开启期间暂停音乐库访问，拔出 USB 自动恢复。",
+        TR(STR_SET_USB_UMS_NOTE),
         s->fonts->text_sm, C_DIM, 24, y + 12);
     lv_obj_set_width(note, 432);
     if (s->ums_preview) settings_ums_show_modal(s);
@@ -386,21 +389,21 @@ static void ignored_restore_cb(lv_event_t *e) {
     base = base ? base + 1 : path;
     snprintf(name, sizeof(name), "%s", base);
     if (ui_lib_set_dir_ignored(path, 0) != 0) {
-        show_toast(s, "无法恢复：曲库扫描中或目录只读");
+        show_toast(s, TR(STR_SET_IGN_RESTORE_ERR));
         return;
     }
     settings_build_page(s);
     char msg[192];
-    snprintf(msg, sizeof(msg), "已恢复：%s", name);
+    snprintf(msg, sizeof(msg), TR(STR_SET_IGN_RESTORED_FMT), name);
     show_toast(s, msg);
 }
 
 void build_ignored(SettingsUI *s) {
     s->ignored_count = ui_dirconfig_list_ignored(s->ignored_paths, 64);
     int y = 12;
-    y = add_section(s, y, "已忽略");
+    y = add_section(s, y, TR(STR_SET_IGN_SEC));
     if (s->ignored_count <= 0) {
-        lv_obj_t *l = ui_label_new(s->host, "没有已忽略的文件夹",
+        lv_obj_t *l = ui_label_new(s->host, TR(STR_SET_IGN_EMPTY),
                                    s->fonts->text_base, C_DIM, 0, 120);
         lv_obj_set_width(l, UI_SCREEN_W);
         lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
@@ -414,12 +417,12 @@ void build_ignored(SettingsUI *s) {
         base = base ? base + 1 : path;
         snprintf(name, sizeof(name), "%s", base);
         SettingsRow r = add_row(s, y, 96, LV_SYMBOL_DIRECTORY, name, path,
-                                "恢复", 0, ignored_restore_cb, s);
+                                TR(STR_SET_IGN_RESTORE), 0, ignored_restore_cb, s);
         lv_obj_set_user_data(r.row, (void *)(intptr_t)i);
         y += 96;
     }
     if (s->ignored_count > shown) {
-        lv_obj_t *more = ui_label_new(s->host, "仅显示前 64 个已忽略目录",
+        lv_obj_t *more = ui_label_new(s->host, TR(STR_SET_IGN_LIMIT_NOTE),
                                       s->fonts->text_xs, C_DIM, 24, y + 8);
         (void)more;
     }
@@ -453,14 +456,14 @@ static void usb_dac_pick_cb(lv_event_t *e) {
                   ? s->hooks.set_usbdac_latency(s->hooks.ctx, ms)
                   : -1;
     if (got < 0) {
-        show_toast(s, "无法保存 USB DAC 延迟");
+        show_toast(s, TR(STR_SET_USBDAC_LAT_ERR));
         return;
     }
     if (s->pg.usb.dac_latency.value)
         lv_label_set_text_fmt(s->pg.usb.dac_latency.value, "%d ms", got);
     usb_dac_modal_close(s);
     char msg[64];
-    snprintf(msg, sizeof(msg), "延迟已设为 %d ms", got);
+    snprintf(msg, sizeof(msg), TR(STR_SET_USBDAC_LAT_SET_FMT), got);
     show_toast(s, msg);
 }
 
@@ -493,8 +496,8 @@ static void usb_dac_latency_cb(lv_event_t *e) {
     lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(card, 8, 0);
 
-    ui_label_new(card, "延迟", s->fonts->text_lg, C_STRONG, 24, 18);
-    lv_obj_t *sub = ui_label_new(card, "越大越稳，越小延迟越低",
+    ui_label_new(card, TR(STR_SET_USBDAC_LATENCY), s->fonts->text_lg, C_STRONG, 24, 18);
+    lv_obj_t *sub = ui_label_new(card, TR(STR_SET_USBDAC_LAT_SUB),
                                  s->fonts->text_sm, C_DIM, 24, 58);
     lv_obj_set_width(sub, cw - 48);
     lv_label_set_long_mode(sub, LV_LABEL_LONG_WRAP);
@@ -509,7 +512,7 @@ static void usb_dac_latency_cb(lv_event_t *e) {
                                 usb_dac_pick_cb, s);
         lv_obj_set_user_data(b, (void *)(intptr_t)ms);
     }
-    ui_button(card, 24, ch - 64, cw - 48, 48, "取消",
+    ui_button(card, 24, ch - 64, cw - 48, 48, TR(STR_CANCEL),
               s->fonts->text_base, UI_BTN_OUTLINE,
               usb_dac_modal_scrim_cb, s);
 }
@@ -518,18 +521,19 @@ void build_usb_dac(SettingsUI *s) {
     int y = 12;
     y = add_section(s, y, "UAC");
     s->pg.usb.dac_version = add_row(s, y, 84, LV_SYMBOL_USB,
-                                 "UAC 版本",
+                                 TR(STR_SET_USBDAC_UAC_VER),
                                  NULL,
                                  "UAC2", 0, NULL, NULL);
     y += 84;
 
-    y = add_section(s, y + 16, "延迟");
+    y = add_section(s, y + 16, TR(STR_SET_USBDAC_LATENCY));
     int ms = s->hooks.get_usbdac_latency
                  ? s->hooks.get_usbdac_latency(s->hooks.ctx)
                  : 80;
     char value[32];
     snprintf(value, sizeof(value), "%d ms", ms);
-    s->pg.usb.dac_latency = add_row(s, y, 84, LV_SYMBOL_AUDIO, "缓冲延迟",
+    s->pg.usb.dac_latency = add_row(s, y, 84, LV_SYMBOL_AUDIO,
+                                 TR(STR_SET_USBDAC_BUF_LAT),
                                  NULL, value, 1,
                                  usb_dac_latency_cb, s);
 }
@@ -549,7 +553,7 @@ static lv_obj_t *stat_card(SettingsUI *s, int y, const char *title,
     (void)t;
     lv_obj_t *n = ui_label_new(card, "0", s->fonts->text_xl, color, 24, 38);
     lv_obj_set_width(n, 180);
-    lv_obj_t *u = ui_label_new(card, "首", s->fonts->text_base, C_DIM, 120, 70);
+    lv_obj_t *u = ui_label_new(card, TR(STR_SET_STATS_UNIT_TRACKS), s->fonts->text_base, C_DIM, 120, 70);
     (void)u;
     if (hint) {
         lv_obj_t *h = ui_label_new(card, hint, s->fonts->text_base, C_DIM, 208, 46);
@@ -565,17 +569,19 @@ static lv_obj_t *stat_card(SettingsUI *s, int y, const char *title,
 
 void build_stats(SettingsUI *s) {
     SettingsStatus *st = &s->status;
-    s->pg.stats.internal = stat_card(s, 24, "内部存储", NULL, C_ACCENT,
+    s->pg.stats.internal = stat_card(s, 24, TR(STR_INTERNAL_STORAGE), NULL, C_ACCENT,
                                   &s->pg.stats.internal_size);
-    s->pg.stats.sd = stat_card(s, 154, "SD 卡", NULL, C_TEXT,
+    s->pg.stats.sd = stat_card(s, 154, TR(STR_SD_CARD), NULL, C_TEXT,
                             &s->pg.stats.sd_size);
-    s->pg.stats.total = stat_card(s, 284, "合计", NULL, C_STRONG,
+    s->pg.stats.total = stat_card(s, 284, TR(STR_SET_STATS_TOTAL), NULL, C_STRONG,
                                &s->pg.stats.total_size);
 
     char hint[320];
     snprintf(hint, sizeof(hint),
-             "扫描状态：%s\n数据库：%s",
-             st->scanning ? "后台扫描中" : (st->scan_total ? "空闲" : "尚未扫描"),
+             TR(STR_SET_STATS_HINT_FMT),
+             st->scanning ? TR(STR_SET_STOR_BG_SCANNING)
+                          : (st->scan_total ? TR(STR_SET_STOR_IDLE)
+                                            : TR(STR_SET_STOR_NEVER_SCANNED)),
              st->db_path[0] ? st->db_path : music_db_path());
     s->pg.stats.hint = ui_label_new(s->host, hint, s->fonts->text_base, C_DIM, 24, 420);
     lv_obj_set_width(s->pg.stats.hint, 432);
@@ -592,17 +598,17 @@ static void rebuild_confirm_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s) return;
     if (!s->hooks.rebuild_db) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         return;
     }
     int rc = s->hooks.rebuild_db(s->hooks.ctx);
     if (rc == 1) {
-        show_toast(s, "已开始重建数据库");
+        show_toast(s, TR(STR_SET_REBUILD_STARTED));
         back_cb(e);
     } else if (rc == 0) {
-        show_toast(s, "重建已在进行中");
+        show_toast(s, TR(STR_SET_REBUILD_BUSY));
     } else {
-        show_toast(s, "无法重建数据库");
+        show_toast(s, TR(STR_SET_REBUILD_ERR));
     }
 }
 
@@ -612,16 +618,16 @@ void build_rebuild(SettingsUI *s) {
     (void)icon;
 
     lv_obj_t *body = ui_label_new(s->host,
-        "将清空索引并重新扫描，不会删除音频文件。",
+        TR(STR_SET_REBUILD_BODY),
         s->fonts->text_base, C_TEXT, 24, 96);
     lv_obj_set_size(body, 432, 220);
     lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_line_space(body, 8, 0);
 
     int button_y = UI_BODY_H - 136;
-    ui_button(s->host, 24, button_y, 200, 60, "取消", s->fonts->text_base,
+    ui_button(s->host, 24, button_y, 200, 60, TR(STR_CANCEL), s->fonts->text_base,
               UI_BTN_OUTLINE, rebuild_cancel_cb, s);
-    ui_button(s->host, 256, button_y, 200, 60, "删除并重建", s->fonts->text_base,
+    ui_button(s->host, 256, button_y, 200, 60, TR(STR_SET_REBUILD_CONFIRM), s->fonts->text_base,
               UI_BTN_DANGER, rebuild_confirm_cb, s);
 }
 
@@ -641,20 +647,21 @@ void refresh_storage(SettingsUI *s) {
     }
 
     if (s->pg.storage.stats.value) {
-        snprintf(buf, sizeof(buf), "%d 首", total);
+        snprintf(buf, sizeof(buf), TR(STR_SET_TRACKS_FMT), total);
         lv_label_set_text(s->pg.storage.stats.value, buf);
     }
     if (s->pg.storage.scan.value) {
         if (st->scanning)
             snprintf(buf, sizeof(buf), "%d / %d", st->scan_done, st->scan_total);
         else
-            snprintf(buf, sizeof(buf), "%s", st->scan_total ? "空闲" : "未扫描");
+            snprintf(buf, sizeof(buf), "%s",
+                     TR(st->scan_total ? STR_SET_STOR_IDLE : STR_SET_STOR_UNSCANNED));
         lv_label_set_text(s->pg.storage.scan.value, buf);
     }
     if (s->pg.storage.scan.sub) {
         lv_label_set_text(s->pg.storage.scan.sub,
-                          st->scanning ? "后台扫描中，可返回主界面"
-                                       : "后台缓慢比对新增、修改与删除");
+                          TR(st->scanning ? STR_SET_STOR_SCAN_SUB_ACTIVE
+                                          : STR_SET_STOR_SCAN_SUB_IDLE));
     }
     if (s->pg.root.scan_bar) {
         ui_set_hidden(s->pg.root.scan_bar, !st->scanning);
@@ -676,15 +683,17 @@ void refresh_storage(SettingsUI *s) {
         if (st->sd_mounted) {
             format_usage(usage, sizeof(usage), st->sd_used, st->sd_total);
         } else {
-            snprintf(usage, sizeof(usage), "%s", "未挂载");
+            snprintf(usage, sizeof(usage), "%s", TR(STR_SET_STOR_UNMOUNTED));
         }
         lv_label_set_text(s->pg.storage.sd_size.value, usage);
     }
     if (s->pg.storage.sd.title) {
         lv_label_set_text(s->pg.storage.sd.title,
-                          st->sd_mounted ? "卸载 SD 卡" : "挂载 SD 卡");
+                          TR(st->sd_mounted ? STR_SET_STOR_UNMOUNT_SD
+                                            : STR_SET_STOR_MOUNT_SD));
         lv_label_set_text(s->pg.storage.sd.value,
-                          st->sd_mounted ? "已挂载" : "未挂载");
+                          TR(st->sd_mounted ? STR_SET_STOR_MOUNTED
+                                            : STR_SET_STOR_UNMOUNTED));
     }
 
 }
@@ -710,7 +719,7 @@ void refresh_stats(SettingsUI *s) {
         if (st->sd_mounted)
             format_usage(usage, sizeof(usage), st->sd_used, st->sd_total);
         else
-            snprintf(usage, sizeof(usage), "%s", "未挂载");
+            snprintf(usage, sizeof(usage), "%s", TR(STR_SET_STOR_UNMOUNTED));
         lv_label_set_text(s->pg.stats.sd_size, usage);
     }
     if (s->pg.stats.total_size) {
@@ -722,9 +731,10 @@ void refresh_stats(SettingsUI *s) {
     }
     if (s->pg.stats.hint) {
         lv_label_set_text_fmt(s->pg.stats.hint,
-                              "扫描状态：%s\n数据库：%s",
-                              st->scanning ? "后台扫描中"
-                                           : (st->scan_total ? "空闲" : "尚未扫描"),
+                              TR(STR_SET_STATS_HINT_FMT),
+                              st->scanning ? TR(STR_SET_STOR_BG_SCANNING)
+                                           : (st->scan_total ? TR(STR_SET_STOR_IDLE)
+                                                             : TR(STR_SET_STOR_NEVER_SCANNED)),
                               st->db_path[0] ? st->db_path : music_db_path());
     }
 }
@@ -739,7 +749,7 @@ void refresh_usb(SettingsUI *s) {
             s->pg.usb.updating = 0;
         }
         if (s->pg.usb.state) {
-            lv_label_set_text(s->pg.usb.state, on ? "已开启" : "已关闭");
+            lv_label_set_text(s->pg.usb.state, TR(on ? STR_ENABLED : STR_DISABLED));
             lv_obj_set_style_text_color(s->pg.usb.state, on ? C_ACCENT : C_DIM, 0);
         }
     }
@@ -749,15 +759,15 @@ void refresh_usb(SettingsUI *s) {
     if (s->pg.storage.ums.row) {
         const char *value;
         if (st->ums_active)
-            value = "已开启";
+            value = TR(STR_ENABLED);
         else if (!st->ums_supported)
-            value = "不可用";
+            value = TR(STR_SET_NA);
         else if (!st->usb_present)
-            value = "USB 未连接";
+            value = TR(STR_SET_USB_NOT_CONN);
         else if (!st->sd_present)
-            value = "未检测到 SD 卡";
+            value = TR(STR_SET_STOR_NO_SD);
         else
-            value = "可开启";
+            value = TR(STR_SET_STOR_UMS_READY);
         int disabled = !st->ums_active &&
                        (!st->usb_present || !st->sd_present ||
                         !st->ums_supported);
@@ -780,6 +790,6 @@ void refresh_usb(SettingsUI *s) {
         lv_tick_get() - s->ums_modal_ms > 5000) {
         if (s->hooks.ums_stop) (void)s->hooks.ums_stop(s->hooks.ctx);
         settings_ums_close_modal(s);
-        show_toast(s, "USB 已断开，已关闭 USB 存储");
+        show_toast(s, TR(STR_SET_STOR_UMS_UNPLUGGED));
     }
 }

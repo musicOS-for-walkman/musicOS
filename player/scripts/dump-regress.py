@@ -187,6 +187,7 @@ def env_for(fixtures):
     env = dict(os.environ)
     env["MUSICOS_USAGE_OVERRIDE"] = USAGE_OVERRIDE
     env["MUSICOS_CLOCK_OVERRIDE"] = "12:00"
+    env.setdefault("MUSICOS_LANG", "zh_CN")
     if fixtures:
         music, db = fixtures
         env["MUSICOS_MUSIC_ROOT"] = music
@@ -291,6 +292,7 @@ def shell_setup(fixtures, run_dir):
     env = dict(os.environ)
     env["MUSICOS_USAGE_OVERRIDE"] = USAGE_OVERRIDE
     env["MUSICOS_CLOCK_OVERRIDE"] = "12:00"
+    env.setdefault("MUSICOS_LANG", "zh_CN")
     env["MUSICOS_DB_PATH"] = db
     env["MUSICOS_MUSIC_ROOT"] = music
     # Nothing may leak in from the developer's real config: the daemon writes

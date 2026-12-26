@@ -72,7 +72,7 @@ static EqFamily family_of_rate(int rate) {
 
 static int program_locked(unsigned *seq_out, char *err, size_t errn) {
     if (!g_backend) {
-        if (err && errn) snprintf(err, errn, "硬件 EQ 后端不可用");
+        if (err && errn) snprintf(err, errn, "@i18n:EQ_NO_BACKEND");
         return -1;
     }
     if (!eq_backend_available(g_backend)) {
@@ -81,7 +81,7 @@ static int program_locked(unsigned *seq_out, char *err, size_t errn) {
         LOG_I("eq", "EQ service: tone helper unavailable, leaving stock table\n");
         if (err && errn)
             snprintf(err, errn, "%s",
-                     bmsg[0] ? bmsg : "硬件 EQ 不可用：缺少 tone table/apply 接口");
+                     bmsg[0] ? bmsg : "@i18n:EQ_NO_PROC");
         return -1;
     }
     /* Queued, not applied inline: the backend worker runs the audio pause gate,
@@ -91,7 +91,7 @@ static int program_locked(unsigned *seq_out, char *err, size_t errn) {
     unsigned seq = ++g_apply_seq;
     if (eq_backend_submit_tag(g_backend, &g_state, seq) != 0) {
         LOG_I("eq", "EQ service: cannot queue the table write\n");
-        if (err && errn) snprintf(err, errn, "无法提交 EQ 写入任务");
+        if (err && errn) snprintf(err, errn, "@i18n:EQ_SUBMIT_WRITE");
         return -1;
     }
     g_programmed = 1;
@@ -268,13 +268,13 @@ int core_eq_apply_gate(void *ctx, int enter, char *err, size_t errn) {
              * would not quiet them.  Refuse instead of writing under a live
              * stream - the caller surfaces the message to the user. */
             if (mix_is_open())
-                snprintf(err, errn, "混音进行中，无法写入硬件 EQ，请先退出混音");
+                snprintf(err, errn, "@i18n:EQ_MIX_BUSY");
             else
-                snprintf(err, errn, "USB 声卡或蓝牙接收占用输出，请先退出该模式");
+                snprintf(err, errn, "@i18n:EQ_EXT_BUSY");
             return -1;
         }
         if (audio_pause() != 0) {
-            if (err && errn) snprintf(err, errn, "无法暂停播放");
+            if (err && errn) snprintf(err, errn, "@i18n:EQ_PAUSE_ERR");
             return -1;
         }
         /* audio_pause() only posts a request; wait for the writer to reach
@@ -284,7 +284,7 @@ int core_eq_apply_gate(void *ctx, int enter, char *err, size_t errn) {
             /* The pause request is still armed; leaving it would keep the
              * stream silent after a failed apply (2026-11-26 F-04). */
             audio_resume();
-            if (err && errn) snprintf(err, errn, "暂停播放超时，未写入 EQ");
+            if (err && errn) snprintf(err, errn, "@i18n:EQ_PAUSE_TIMEOUT");
             return -1;
         }
         paused = 1;
@@ -333,7 +333,7 @@ void core_eq_message(char *out, size_t cap) {
     if (g_backend)
         eq_backend_get_status(g_backend, NULL, out, cap);
     else
-        snprintf(out, cap, "硬件 EQ 后端不可用");
+        snprintf(out, cap, "@i18n:EQ_NO_BACKEND");
     pthread_mutex_unlock(&g_mu);
 }
 
@@ -415,7 +415,7 @@ int core_eq_restore(unsigned *seq_out, char *err, size_t errn) {
         pthread_mutex_unlock(&g_mu);
         if (err && errn)
             snprintf(err, errn, "%s",
-                     bmsg[0] ? bmsg : "硬件 EQ 不可用：缺少 tone table/apply 接口");
+                     bmsg[0] ? bmsg : "@i18n:EQ_NO_PROC");
         return -1;
     }
     EqState flat;
@@ -426,7 +426,7 @@ int core_eq_restore(unsigned *seq_out, char *err, size_t errn) {
     unsigned seq = ++g_apply_seq;
     if (eq_backend_submit_restore_tag(g_backend, &flat, seq) != 0) {
         pthread_mutex_unlock(&g_mu);
-        if (err && errn) snprintf(err, errn, "无法提交 EQ 恢复任务");
+        if (err && errn) snprintf(err, errn, "@i18n:EQ_SUBMIT_RESTORE");
         return -1;
     }
     g_done_seq = 0;

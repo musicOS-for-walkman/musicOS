@@ -1,5 +1,6 @@
 /* scope.c - shared oscilloscope + meter strip (see scope.h). */
 #include "frontends/lvgl/ui/scope.h"
+#include "shared/i18n.h"
 
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
@@ -167,7 +168,7 @@ ScopeView *scope_view_create(lv_obj_t *panel, const UiFonts *fonts,
     s->ms = 20;
     s->peak_hold_db[0] = s->peak_hold_db[1] = -60.0;
 
-    ui_label_new(panel, "输入波形", fonts->text_sm, C_DIM, 12, 10);
+    ui_label_new(panel, TR(STR_UI_SCOPE_INPUT), fonts->text_sm, C_DIM, 12, 10);
     s->ms_label = ui_label_new(panel, "20 ms", fonts->text_xs, C_DIM, 300, 10);
 
     for (int ch = 0; ch < 2; ch++) {

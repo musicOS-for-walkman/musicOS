@@ -33,5 +33,5 @@ void usbdac_backend_get_status(UsbDacStatus *out) {
     memset(out, 0, sizeof(*out));
     out->state = USB_DAC_OFF;
     snprintf(out->error, sizeof(out->error),
-             "桌面构建没有 UAC gadget 与本地音频桥接。");
+             "@i18n:UAC_STUB");
 }

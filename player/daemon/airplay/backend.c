@@ -204,7 +204,7 @@ static void handle_scan(void) {
         pthread_mutex_lock(&g_ap.mu);
         g_ap.snap.scanning = 0;
         g_ap.snap.state = AIRPLAY_STATE_ERROR;
-        snprintf(g_ap.snap.error, sizeof(g_ap.snap.error), "无法启动 musicos-airplayd");
+        snprintf(g_ap.snap.error, sizeof(g_ap.snap.error), "@i18n:AP_SPAWN_ERR");
         pthread_mutex_unlock(&g_ap.mu);
         return;
     }
@@ -228,7 +228,7 @@ static void handle_scan(void) {
         LOG_I("airplay", "scan found %d receiver(s)\n", nfound);
     } else {
         if (!g_ap.snap.connected) g_ap.snap.state = AIRPLAY_STATE_ERROR;
-        snprintf(g_ap.snap.error, sizeof(g_ap.snap.error), "扫描 AirPlay 设备超时");
+        snprintf(g_ap.snap.error, sizeof(g_ap.snap.error), "@i18n:AP_SCAN_TIMEOUT");
     }
     pthread_mutex_unlock(&g_ap.mu);
 }
@@ -259,7 +259,7 @@ static void handle_connect(const char *id, const char *pin) {
         pthread_mutex_lock(&g_ap.mu);
         g_ap.snap.connecting = 0;
         g_ap.snap.state = AIRPLAY_STATE_ERROR;
-        snprintf(g_ap.snap.error, sizeof(g_ap.snap.error), "未找到目标设备，请重新扫描");
+        snprintf(g_ap.snap.error, sizeof(g_ap.snap.error), "@i18n:AP_NOT_FOUND_RESCAN");
         pthread_mutex_unlock(&g_ap.mu);
         return;
     }
@@ -268,7 +268,7 @@ static void handle_connect(const char *id, const char *pin) {
         pthread_mutex_lock(&g_ap.mu);
         g_ap.snap.connecting = 0;
         g_ap.snap.state = AIRPLAY_STATE_ERROR;
-        snprintf(g_ap.snap.error, sizeof(g_ap.snap.error), "AirPlay 服务不可用");
+        snprintf(g_ap.snap.error, sizeof(g_ap.snap.error), "@i18n:AP_UNAVAILABLE");
         pthread_mutex_unlock(&g_ap.mu);
         return;
     }
@@ -312,7 +312,7 @@ static void handle_connect(const char *id, const char *pin) {
         g_ap.snap.state = AIRPLAY_STATE_ERROR;
         if (rc == 0) airplay_ipc_jget_str(resp, "error", g_ap.snap.error, sizeof(g_ap.snap.error));
         if (!g_ap.snap.error[0])
-            snprintf(g_ap.snap.error, sizeof(g_ap.snap.error), "AirPlay 连接失败");
+            snprintf(g_ap.snap.error, sizeof(g_ap.snap.error), "@i18n:AP_CONN_ERR");
         LOG_I("airplay", "connect failed: %s\n", g_ap.snap.error);
     }
     pthread_mutex_unlock(&g_ap.mu);
@@ -407,7 +407,7 @@ static void *worker_main(void *arg) {
                 pthread_mutex_lock(&g_ap.mu);
                 g_ap.snap.enabled = 0;
                 g_ap.snap.state = AIRPLAY_STATE_ERROR;
-                snprintf(g_ap.snap.error, sizeof(g_ap.snap.error), "未找到 musicos-airplayd");
+                snprintf(g_ap.snap.error, sizeof(g_ap.snap.error), "@i18n:AP_BIN_MISSING");
                 pthread_mutex_unlock(&g_ap.mu);
             }
             break;

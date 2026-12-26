@@ -41,8 +41,11 @@ const char *album_artist_name(const MfTrackInfo *t) {
 }
 
 const char *album_artist_display(const char *name) {
-    if (name && !strcasecmp(name, "Various Artists")) return "多位艺术家";
-    return name;
+    if (!name) return "";
+    if (!strcasecmp(name, "Various Artists")) return TR(STR_VARIOUS_ARTISTS);
+    if (!strcmp(name, UI_LIB_UNKNOWN_ARTIST)) return TR(STR_UNKNOWN_ARTIST);
+    if (!strcmp(name, UI_LIB_UNKNOWN_ALBUM)) return TR(STR_UNKNOWN_ALBUM);
+    return i18n_localize(name, NULL, 0);
 }
 
 int track_has_artist(const MfTrackInfo *t, const char *name) {
@@ -126,10 +129,11 @@ void add_track_item(BrowserUI *b, int idx, const char *sub_override) {
     const MfTrackInfo *t = ui_lib_borrow(idx);
     if (!t) return;
     int duration = (int)(t->duration_ms / 1000);
-    char dur[32];
+    char dur[32], sub_buf[160];
     snprintf(dur, sizeof(dur), "%d:%02d", duration / 60, duration % 60);
+    const char *raw_sub = sub_override ? sub_override : artist_name(t);
     item_add(b, IT_PLAY_INDEX, idx, t->path, NULL, LV_SYMBOL_AUDIO, t->title,
-             sub_override ? sub_override : artist_name(t), dur, 0);
+             i18n_localize(raw_sub, sub_buf, sizeof(sub_buf)), dur, 0);
 }
 
 void set_last_arg2(BrowserUI *b, const char *arg2) {
@@ -177,9 +181,9 @@ int browser_page_add_shuffle(BrowserUI *b) {
     it->type = IT_SHUFFLE;
     it->index = -1;
     snprintf(it->icon, sizeof(it->icon), "%s", LV_SYMBOL_SHUFFLE);
-    snprintf(it->title, sizeof(it->title), "随机播放");
+    snprintf(it->title, sizeof(it->title), "%s", TR(STR_BR_SHUFFLE));
     it->sub[0] = 0;
-    snprintf(it->value, sizeof(it->value), "%d 首", tracks);
+    snprintf(it->value, sizeof(it->value), TR(STR_BR_COUNT_TRACKS), tracks);
     b->item_count++;
     return tracks;
 }
@@ -189,45 +193,46 @@ void build_lib_root(BrowserUI *b) {
     int albums = count_albums_in_order(b->sort_buf, n);
     int hires = collect_order(b->sort_buf, UI_LIB_MAX_TRACKS, LIST_ALL, NULL, NULL, 1);
     char val[32];
-    set_section(b, "浏览");
+    set_section(b, TR(STR_BR_BROWSE));
 
-    snprintf(val, sizeof(val), "%d 首", n);
-    item_add(b, IT_DIR, 0, NULL, NULL, LV_SYMBOL_AUDIO, "全部曲目",
+    snprintf(val, sizeof(val), TR(STR_BR_COUNT_TRACKS_SHORT), n);
+    item_add(b, IT_DIR, 0, NULL, NULL, LV_SYMBOL_AUDIO, TR(STR_BR_ALL_TRACKS),
              NULL, val, 1);
 
-    snprintf(val, sizeof(val), "%d 张", albums);
-    item_add(b, IT_DIR, 1, NULL, NULL, LV_SYMBOL_DIRECTORY, "专辑",
+    snprintf(val, sizeof(val), TR(STR_BR_COUNT_ALBUMS_SHORT), albums);
+    item_add(b, IT_DIR, 1, NULL, NULL, LV_SYMBOL_DIRECTORY, TR(STR_BR_ALBUMS),
              NULL, val, 1);
 
-    snprintf(val, sizeof(val), "%d 位", ui_lib_artist_count());
-    item_add(b, IT_DIR, 2, NULL, NULL, LV_SYMBOL_DIRECTORY, "艺术家",
+    snprintf(val, sizeof(val), TR(STR_BR_COUNT_ARTISTS_SHORT), ui_lib_artist_count());
+    item_add(b, IT_DIR, 2, NULL, NULL, LV_SYMBOL_DIRECTORY, TR(STR_BR_ARTISTS),
              NULL, val, 1);
 
-    snprintf(val, sizeof(val), "%d 首", hires);
+    snprintf(val, sizeof(val), TR(STR_BR_COUNT_TRACKS_SHORT), hires);
     item_add(b, IT_DIR, 3, NULL, NULL, LV_SYMBOL_AUDIO, "Hi-Res",
              NULL, val, 1);
 
-    if (n == 0) set_empty(b, "音乐库未扫描");
+    if (n == 0) set_empty(b, TR(STR_BR_EMPTY_NOT_SCANNED));
 }
 
 void build_lib_tracks(BrowserUI *b) {
     int n = collect_order(b->sort_buf, UI_LIB_MAX_TRACKS, LIST_ALL, NULL, NULL, 0);
     char sub[64];
-    snprintf(sub, sizeof(sub), "%d 首", n);
+    snprintf(sub, sizeof(sub), TR(STR_BR_COUNT_TRACKS), n);
     set_section(b, sub);
     if (n == 0) {
-        set_empty(b, "音乐库未扫描");
+        set_empty(b, TR(STR_BR_EMPTY_NOT_SCANNED));
         return;
     }
     int limit = n < B_MAX_ITEMS ? n : B_MAX_ITEMS;
     for (int i = 0; i < limit; i++) add_track_item(b, b->sort_buf[i], NULL);
-    if (limit < n) set_empty(b, "仅显示前 1200 首");
+    if (limit < n) set_empty(b, TR(STR_BR_EMPTY_CAP_1200));
 }
 
 void build_lib_albums(BrowserUI *b) {
     int n = collect_order(b->sort_buf, UI_LIB_MAX_TRACKS, LIST_ALL, NULL, NULL, 0);
     char sub[64], val[32];
-    snprintf(sub, sizeof(sub), "%d 张专辑", count_albums_in_order(b->sort_buf, n));
+    snprintf(sub, sizeof(sub), TR(STR_BR_COUNT_ALBUMS),
+             count_albums_in_order(b->sort_buf, n));
     set_section(b, sub);
     for (int i = 0; i < n && b->item_count < B_MAX_ITEMS; ) {
         const MfTrackInfo *t = ui_lib_borrow(b->sort_buf[i]);
@@ -238,33 +243,36 @@ void build_lib_albums(BrowserUI *b) {
         const char *album = album_name(t);
         const char *album_artist = album_artist_name(t);
         int end = album_run_end(b->sort_buf, n, i);
-        snprintf(val, sizeof(val), "%d 首", end - i);
+        char album_disp[128];
+        snprintf(val, sizeof(val), TR(STR_BR_COUNT_TRACKS), end - i);
         item_add(b, IT_ALBUM, b->sort_buf[i], NULL, album, LV_SYMBOL_DIRECTORY,
-                 album, album_artist_display(album_artist), val, 1);
+                 i18n_localize(album, album_disp, sizeof(album_disp)),
+                 album_artist_display(album_artist), val, 1);
         set_last_arg2(b, album_artist);
         i = end;
     }
-    if (b->item_count == 0) set_empty(b, "音乐库未扫描");
+    if (b->item_count == 0) set_empty(b, TR(STR_BR_EMPTY_NOT_SCANNED));
 }
 
 void build_lib_artists(BrowserUI *b) {
     int n = ui_lib_artist_count();
     char sub[64], val[32];
-    snprintf(sub, sizeof(sub), "%d 位艺术家", n);
+    snprintf(sub, sizeof(sub), TR(STR_BR_COUNT_ARTISTS), n);
     set_section(b, sub);
     for (int i = 0; i < n; i++) {
         MfArtistInfo a;
         if (!ui_lib_artist_at(i, &a) || !a.name[0]) continue;
-        snprintf(val, sizeof(val), "%d 首", a.track_count);
-        /* "艺术家" under every artist row is noise; the count and the icon
+        snprintf(val, sizeof(val), TR(STR_BR_COUNT_TRACKS), a.track_count);
+        /* "Artist" under every artist row is noise; the count and the icon
          * already say what the row is. */
-        char idbuf[16];
+        char idbuf[16], name_disp[128];
         snprintf(idbuf, sizeof(idbuf), "%d", ui_lib_artist_id(i));
         item_add(b, IT_ARTIST, 0, NULL, a.name, LV_SYMBOL_DIRECTORY,
-                 a.name, NULL, val, 1);
+                 i18n_localize(a.name, name_disp, sizeof(name_disp)),
+                 NULL, val, 1);
         set_last_arg2(b, idbuf);
     }
-    if (b->item_count == 0) set_empty(b, "音乐库未扫描");
+    if (b->item_count == 0) set_empty(b, TR(STR_BR_EMPTY_NOT_SCANNED));
 }
 
 static int count_hires_artists(void) {
@@ -293,38 +301,39 @@ void build_lib_hires_root(BrowserUI *b) {
     int albums = count_albums_in_order(b->sort_buf, n);
     int artists = count_hires_artists();
     char val[32];
-    set_section(b, "浏览");
+    set_section(b, TR(STR_BR_BROWSE));
 
-    snprintf(val, sizeof(val), "%d 首", n);
-    item_add(b, IT_DIR, 0, NULL, NULL, LV_SYMBOL_AUDIO, "全部曲目",
+    snprintf(val, sizeof(val), TR(STR_BR_COUNT_TRACKS_SHORT), n);
+    item_add(b, IT_DIR, 0, NULL, NULL, LV_SYMBOL_AUDIO, TR(STR_BR_ALL_TRACKS),
              NULL, val, 1);
-    snprintf(val, sizeof(val), "%d 张", albums);
-    item_add(b, IT_DIR, 1, NULL, NULL, LV_SYMBOL_DIRECTORY, "专辑",
+    snprintf(val, sizeof(val), TR(STR_BR_COUNT_ALBUMS_SHORT), albums);
+    item_add(b, IT_DIR, 1, NULL, NULL, LV_SYMBOL_DIRECTORY, TR(STR_BR_ALBUMS),
              NULL, val, 1);
-    snprintf(val, sizeof(val), "%d 位", artists);
-    item_add(b, IT_DIR, 2, NULL, NULL, LV_SYMBOL_DIRECTORY, "艺术家",
+    snprintf(val, sizeof(val), TR(STR_BR_COUNT_ARTISTS_SHORT), artists);
+    item_add(b, IT_DIR, 2, NULL, NULL, LV_SYMBOL_DIRECTORY, TR(STR_BR_ARTISTS),
              NULL, val, 1);
-    if (n == 0) set_empty(b, "没有 Hi-Res 曲目");
+    if (n == 0) set_empty(b, TR(STR_BR_EMPTY_NO_HIRES_TRACKS));
 }
 
 void build_lib_hires_tracks(BrowserUI *b) {
     int n = collect_order(b->sort_buf, UI_LIB_MAX_TRACKS, LIST_ALL, NULL, NULL, 1);
     char sub[64];
-    snprintf(sub, sizeof(sub), "%d 首 Hi-Res", n);
+    snprintf(sub, sizeof(sub), TR(STR_BR_COUNT_HIRES_TRACKS), n);
     set_section(b, sub);
     if (n == 0) {
-        set_empty(b, "没有 Hi-Res 曲目");
+        set_empty(b, TR(STR_BR_EMPTY_NO_HIRES_TRACKS));
         return;
     }
     int limit = n < B_MAX_ITEMS ? n : B_MAX_ITEMS;
     for (int i = 0; i < limit; i++) add_track_item(b, b->sort_buf[i], NULL);
-    if (limit < n) set_empty(b, "仅显示前 1200 首");
+    if (limit < n) set_empty(b, TR(STR_BR_EMPTY_CAP_1200));
 }
 
 void build_lib_hires_albums(BrowserUI *b) {
     int n = collect_order(b->sort_buf, UI_LIB_MAX_TRACKS, LIST_ALL, NULL, NULL, 1);
     char sub[64], val[32];
-    snprintf(sub, sizeof(sub), "%d 张 Hi-Res 专辑", count_albums_in_order(b->sort_buf, n));
+    snprintf(sub, sizeof(sub), TR(STR_BR_COUNT_HIRES_ALBUMS),
+             count_albums_in_order(b->sort_buf, n));
     set_section(b, sub);
     for (int i = 0; i < n && b->item_count < B_MAX_ITEMS; ) {
         const MfTrackInfo *t = ui_lib_borrow(b->sort_buf[i]);
@@ -332,19 +341,22 @@ void build_lib_hires_albums(BrowserUI *b) {
         const char *album = album_name(t);
         const char *album_artist = album_artist_name(t);
         int end = album_run_end(b->sort_buf, n, i);
-        snprintf(val, sizeof(val), "%d 首", end - i);
+        char album_disp[128];
+        snprintf(val, sizeof(val), TR(STR_BR_COUNT_TRACKS), end - i);
         item_add(b, IT_ALBUM, b->sort_buf[i], NULL, album, LV_SYMBOL_DIRECTORY,
-                 album, album_artist_display(album_artist), val, 1);
+                 i18n_localize(album, album_disp, sizeof(album_disp)),
+                 album_artist_display(album_artist), val, 1);
         set_last_arg2(b, album_artist);
         i = end;
     }
-    if (b->item_count == 0) set_empty(b, "没有 Hi-Res 专辑");
+    if (b->item_count == 0) set_empty(b, TR(STR_BR_EMPTY_NO_HIRES_ALBUMS));
 }
 
 void build_lib_hires_artists(BrowserUI *b) {
     int n = ui_lib_artist_count();
     char sub[64], val[32];
-    snprintf(sub, sizeof(sub), "%d 位 Hi-Res 艺术家", count_hires_artists());
+    snprintf(sub, sizeof(sub), TR(STR_BR_COUNT_HIRES_ARTISTS),
+             count_hires_artists());
     set_section(b, sub);
     for (int i = 0; i < n; i++) {
         MfArtistInfo a;
@@ -358,14 +370,15 @@ void build_lib_hires_artists(BrowserUI *b) {
                          : track_has_artist(t, a.name))) hits++;
         }
         if (hits <= 0) continue;
-        snprintf(val, sizeof(val), "%d 首", hits);
-        char idbuf[16];
+        snprintf(val, sizeof(val), TR(STR_BR_COUNT_TRACKS), hits);
+        char idbuf[16], name_disp[128];
         snprintf(idbuf, sizeof(idbuf), "%d", ui_lib_artist_id(i));
         item_add(b, IT_ARTIST, 0, NULL, a.name, LV_SYMBOL_DIRECTORY,
-                 a.name, NULL, val, 1);
+                 i18n_localize(a.name, name_disp, sizeof(name_disp)),
+                 NULL, val, 1);
         set_last_arg2(b, idbuf);
     }
-    if (b->item_count == 0) set_empty(b, "没有 Hi-Res 艺术家");
+    if (b->item_count == 0) set_empty(b, TR(STR_BR_EMPTY_NO_HIRES_ARTISTS));
 }
 
 void build_lib_filter(BrowserUI *b, int by_album, int hires_only) {
@@ -386,10 +399,10 @@ void build_lib_filter(BrowserUI *b, int by_album, int hires_only) {
     int n = collect_order(b->sort_buf, UI_LIB_MAX_TRACKS, mode,
                           filter, album_artist, hires_only);
     char sub[64];
-    snprintf(sub, sizeof(sub), "%d 首", n);
+    snprintf(sub, sizeof(sub), TR(STR_BR_COUNT_TRACKS), n);
     set_section(b, sub);
     if (n == 0) {
-        set_empty(b, "没有曲目");
+        set_empty(b, TR(STR_BR_EMPTY_NO_TRACKS));
         return;
     }
     int limit = n < B_MAX_ITEMS ? n : B_MAX_ITEMS;
@@ -400,5 +413,5 @@ void build_lib_filter(BrowserUI *b, int by_album, int hires_only) {
          * "Rihanna" must not hide that the row is "Eminem feat. Rihanna". */
         add_track_item(b, idx, t ? artist_name(t) : NULL);
     }
-    if (limit < n) set_empty(b, "仅显示前 1200 首");
+    if (limit < n) set_empty(b, TR(STR_BR_EMPTY_CAP_1200));
 }

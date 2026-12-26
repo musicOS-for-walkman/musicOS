@@ -11,10 +11,11 @@
 #define LIBRARY_MAX_TRACKS 4096
 #define LIBRARY_DB_PATH "/opt3/musicOS/data/library.db"
 
-/* Display fallbacks for missing tags.  The ordering code and the browser use
- * the same strings so grouping and sorting cannot disagree. */
-#define LIBRARY_UNKNOWN_ALBUM "未知专辑"
-#define LIBRARY_UNKNOWN_ARTIST "未知艺术家"
+/* Language-neutral fallback keys for missing tags.  Sorting places missing
+ * tags stably at the end regardless of active locale; frontends localize them
+ * via i18n_localize() only at display time. */
+#define LIBRARY_UNKNOWN_ALBUM "@i18n:UNKNOWN_ALBUM"
+#define LIBRARY_UNKNOWN_ARTIST "@i18n:UNKNOWN_ARTIST"
 
 typedef struct {
     int id;

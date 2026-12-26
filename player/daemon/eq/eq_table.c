@@ -134,11 +134,11 @@ int eq_table_build(const EqState *st, EqFamily family,
                    uint8_t body[EQ_TABLE_BODY], EqTableInfo *info,
                    char *err, size_t errn) {
     if (!st || !body) {
-        set_error(err, errn, "参数无效");
+        set_error(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     if (family != EQ_FAMILY_44K1 && family != EQ_FAMILY_48K) {
-        set_error(err, errn, "未知采样率族");
+        set_error(err, errn, "@i18n:EQ_FAM_UNKNOWN");
         return -1;
     }
 
@@ -173,7 +173,7 @@ int eq_table_build(const EqState *st, EqFamily family,
     }
     double gain = pow(10.0, chain.preamp / 20.0);
     if (!isfinite(gain) || gain <= 0.0) {
-        set_error(err, errn, "preamp 无效");
+        set_error(err, errn, "@i18n:EQ_PREAMP_INVALID");
         return -1;
     }
     c[carrier].b0 *= gain;
@@ -192,7 +192,7 @@ int eq_table_build(const EqState *st, EqFamily family,
             c[i].b2 *= k;
         }
         if (!coefs_encodable(c)) {
-            set_error(err, errn, "preamp 分配后 Q37 溢出");
+            set_error(err, errn, "@i18n:EQ_PREAMP_Q37");
             return -1;
         }
     }
@@ -215,7 +215,7 @@ int eq_table_build(const EqState *st, EqFamily family,
 int eq_table_build_current(const EqState *st, uint8_t body[EQ_TABLE_BODY],
                            EqTableInfo *info, char *err, size_t errn) {
     if (!st) {
-        set_error(err, errn, "参数无效");
+        set_error(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     return eq_table_build(st, st->family, body, info, err, errn);

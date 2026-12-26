@@ -29,7 +29,9 @@ typedef struct CfGlyph {
 struct ClassicFont {
     FT_Library lib;
     FT_Face    face;
+    FT_Face    fallback;
     int        cur_px;
+    int        fb_px;
     bool       bold;
     uint32_t   clock;
     CfGlyph    slots[CF_CACHE_SLOTS];
@@ -38,13 +40,54 @@ struct ClassicFont {
 static const char *const k_font_candidates[] = {
     "/opt3/musicOS/data/font.otf",
     "/contents/musicOS/player/font.otf",
+    "/tmp/musicos-player-font.otf",
+    "/contents/pal/fonts/launcher-font.otf",
     "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/adobe-source-han-sans/SourceHanSansCN-Regular.otf",
+    "/usr/share/fonts/truetype/noto/NotoSansCJK-Regular.ttc",
+    "/usr/share/fonts/wenquanyi/wqy-zenhei/wqy-zenhei.ttc",
+    "/System/Library/Fonts/PingFang.ttc",
+    "/System/Library/Fonts/STHeiti Medium.ttc",
     "/usr/share/fonts/noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/TTF/DejaVuSans.ttf",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
     NULL
 };
+
+static bool try_open_face(FT_Library lib, const char *p, FT_Face *out,
+                          bool require_cjk) {
+    if (!p || !p[0] || access(p, R_OK) != 0) return false;
+    FT_Face face = NULL;
+    if (FT_New_Face(lib, p, 0, &face) != 0) return false;
+    if (require_cjk && FT_Get_Char_Index(face, 0x4E2Du) == 0) {
+        FT_Done_Face(face);
+        return false;
+    }
+    *out = face;
+    return true;
+}
+
+static void open_from_chain(FT_Library lib, const char *chain,
+                            FT_Face *primary, FT_Face *fallback) {
+    if (!chain || !chain[0]) return;
+    const char *p = chain;
+    while (*p) {
+        const char *sep = strchr(p, ':');
+        size_t len = sep ? (size_t)(sep - p) : strlen(p);
+        if (len > 0 && len < 512) {
+            char seg[512];
+            memcpy(seg, p, len);
+            seg[len] = '\0';
+            if (!*primary)
+                (void)try_open_face(lib, seg, primary, false);
+            else if (!*fallback && FT_Get_Char_Index(*primary, 0x4E2Du) == 0)
+                (void)try_open_face(lib, seg, fallback, true);
+        }
+        if (!sep) break;
+        p = sep + 1;
+    }
+}
 
 ClassicFont *classic_font_open(const char *path) {
     ClassicFont *f = (ClassicFont *)calloc(1, sizeof(*f));
@@ -54,20 +97,24 @@ ClassicFont *classic_font_open(const char *path) {
         return NULL;
     }
 
-    const char *chosen = NULL;
-    if (path && path[0] && access(path, R_OK) == 0) {
-        if (FT_New_Face(f->lib, path, 0, &f->face) == 0) chosen = path;
+    if (path && path[0]) {
+        open_from_chain(f->lib, path, &f->face, &f->fallback);
+    } else {
+        const char *env = getenv("MUSICOS_FONT");
+        if (!env || !env[0]) env = getenv("SPIKE_FONT");
+        if (env && env[0]) open_from_chain(f->lib, env, &f->face, &f->fallback);
     }
-    for (int i = 0; !chosen && k_font_candidates[i]; i++) {
-        if (access(k_font_candidates[i], R_OK) != 0) continue;
-        if (FT_New_Face(f->lib, k_font_candidates[i], 0, &f->face) == 0)
-            chosen = k_font_candidates[i];
-    }
-    if (!chosen) {
+    for (int i = 0; !f->face && k_font_candidates[i]; i++)
+        (void)try_open_face(f->lib, k_font_candidates[i], &f->face, false);
+    if (!f->face) {
         fprintf(stderr, "[classic-font] no readable font found\n");
         FT_Done_FreeType(f->lib);
         free(f);
         return NULL;
+    }
+    if (!f->fallback && FT_Get_Char_Index(f->face, 0x4E2Du) == 0) {
+        for (int i = 0; !f->fallback && k_font_candidates[i]; i++)
+            (void)try_open_face(f->lib, k_font_candidates[i], &f->fallback, true);
     }
     return f;
 }
@@ -75,6 +122,7 @@ ClassicFont *classic_font_open(const char *path) {
 void classic_font_close(ClassicFont *f) {
     if (!f) return;
     for (int i = 0; i < CF_CACHE_SLOTS; i++) free(f->slots[i].alpha);
+    if (f->fallback) FT_Done_Face(f->fallback);
     if (f->face) FT_Done_Face(f->face);
     if (f->lib) FT_Done_FreeType(f->lib);
     free(f);
@@ -131,14 +179,24 @@ static const CfGlyph *get_glyph(ClassicFont *f, int px, uint32_t cp) {
         }
     }
 
-    if (f->cur_px != px) {
-        if (FT_Set_Pixel_Sizes(f->face, 0, (FT_UInt)px) != 0) return NULL;
-        f->cur_px = px;
+    FT_Face use = f->face;
+    int *use_px = &f->cur_px;
+    FT_UInt gi = FT_Get_Char_Index(use, cp);
+    if (gi == 0 && f->fallback) {
+        FT_UInt fgi = FT_Get_Char_Index(f->fallback, cp);
+        if (fgi != 0) {
+            use = f->fallback;
+            use_px = &f->fb_px;
+            gi = fgi;
+        }
     }
-    FT_UInt gi = FT_Get_Char_Index(f->face, cp);
-    if (FT_Load_Glyph(f->face, gi, FT_LOAD_DEFAULT) != 0) return NULL;
+    if (*use_px != px) {
+        if (FT_Set_Pixel_Sizes(use, 0, (FT_UInt)px) != 0) return NULL;
+        *use_px = px;
+    }
+    if (FT_Load_Glyph(use, gi, FT_LOAD_DEFAULT) != 0) return NULL;
 
-    FT_GlyphSlot g = f->face->glyph;
+    FT_GlyphSlot g = use->glyph;
     if (bold && g->format == FT_GLYPH_FORMAT_OUTLINE) {
         FT_Pos str = (FT_Pos)((px * 64) / 22);
         if (str < 32) str = 32;

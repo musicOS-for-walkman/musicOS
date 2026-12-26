@@ -9,6 +9,7 @@
 #include "frontends/lvgl/app/app_peripherals.h"
 #include "frontends/lvgl/usbdac/usbdac.h"
 #include "frontends/lvgl/ui/ui.h"
+#include "shared/i18n.h"
 
 static void usbdac_get_status_cb(void *ctx, UsbDacStatus *out) {
     periph_usbdac_status((PlayerUI *)ctx, out);
@@ -77,7 +78,7 @@ void player_ui_open_usbdac(PlayerUI *ui) {
     const MfView *uv = ui_view(ui);
     int available = uv ? (uv->usbdac.present && uv->usbdac.available) : 0;
     if (!available)
-        usbdac_ui_set_unavailable(ui->usbdac, "当前设备不支持 USB DAC");
+        usbdac_ui_set_unavailable(ui->usbdac, TR(STR_HOME_USBDAC_UNSUPPORTED));
 
     app_close_btsink(ui);
     app_close_eq(ui);

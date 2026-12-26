@@ -1,5 +1,6 @@
 /* page_quick.c - see page_quick.h. */
 #include "frontends/lvgl/page/quick.h"
+#include "shared/i18n.h"
 #include "frontends/lvgl/ui/assets/airplay_icon.h"
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
@@ -31,13 +32,16 @@ struct QuickMenu {
     QuickMenuHooks hooks;
 };
 
-static const char *const TILE_NAMES[TILE_COUNT] = {
-    "播放列表", "音乐库", "文件", "蓝牙", "可视化", "设置",
-    "USB DAC", "蓝牙接收", "电源", "均衡器", "AirPlay"
+static const UiStrId TILE_NAME_IDS[TILE_COUNT] = {
+    STR_HOME_TILE_PLAYLIST, STR_PAGE_LIBRARY, STR_HOME_TILE_FILES,
+    STR_HOME_TILE_BT, STR_HOME_TILE_VIS, STR_HOME_TILE_SETTINGS,
+    STR_HOME_TILE_USBDAC, STR_HOME_TILE_BTSINK, STR_POWER_TITLE,
+    STR_HOME_TILE_EQ, STR_HOME_TILE_AIRPLAY
 };
-static const char *const TILE_SUBS[TILE_COUNT] = {
-    "", "0 首", "", "未连接", "",
-    "", "未启用", "关闭", "", "", "关闭"
+static const UiStrId TILE_SUB_IDS[TILE_COUNT] = {
+    STR_EMPTY, STR_HOME_ZERO_TRACKS, STR_EMPTY, STR_DISCONNECTED, STR_EMPTY,
+    STR_EMPTY, STR_HOME_NOT_ENABLED, STR_HOME_STATUS_OFF, STR_EMPTY,
+    STR_EMPTY, STR_HOME_STATUS_OFF
 };
 static const char *const TILE_SYMBOLS[TILE_COUNT] = {
     LV_SYMBOL_LIST, LV_SYMBOL_AUDIO, LV_SYMBOL_DIRECTORY,
@@ -90,9 +94,9 @@ static void make_tile(QuickMenu *m, int idx, int x, int y) {
     }
     lv_obj_align(m->tile_icon[idx], LV_ALIGN_LEFT_MID, 16, 0);
 
-    const char *sub = TILE_SUBS[idx];
+    const char *sub = TR(TILE_SUB_IDS[idx]);
     int has_sub = (sub && sub[0]);
-    m->tile_label[idx] = ui_label_new_overflow(tile, TILE_NAMES[idx],
+    m->tile_label[idx] = ui_label_new_overflow(tile, TR(TILE_NAME_IDS[idx]),
                                                m->fonts->text_md, C_TEXT_STRONG,
                                                56, has_sub ? 22 : 36);
     ui_label_dot_overflow(m->tile_label[idx], 135, 32, LV_TEXT_ALIGN_LEFT);
@@ -128,7 +132,7 @@ QuickMenu *quick_menu_create(lv_obj_t *parent, const UiFonts *fonts,
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(head, 12, 0);
     make_grip(head);
-    m->label = ui_label_new_overflow(head, "主菜单", fonts->text_xs, C_DIM, 0, 0);
+    m->label = ui_label_new_overflow(head, TR(STR_HOME_MAIN_MENU), fonts->text_xs, C_DIM, 0, 0);
     make_grip(head);
 
     m->tiles = ui_obj_new(layer, 0, 36, 432, UI_QUICK_H_COMPACT - 36);
@@ -204,7 +208,7 @@ lv_obj_t *quick_menu_tiles(QuickMenu *m) {
 
 void quick_menu_set_track_count(QuickMenu *m, int count) {
     if (!m || !m->tile_sub[1]) return;
-    lv_label_set_text_fmt(m->tile_sub[1], "%d 首", count);
+    lv_label_set_text_fmt(m->tile_sub[1], TR(STR_HOME_TRACK_COUNT_FMT), count);
     lv_obj_set_y(m->tile_label[1], 22);
     ui_set_hidden(m->tile_sub[1], 0);
 }
@@ -224,7 +228,7 @@ void quick_menu_set_tile_sub(QuickMenu *m, int index, const char *text) {
 const char *quick_menu_tile_name(const QuickMenu *m, int index) {
     (void)m;
     if (index < 0 || index >= TILE_COUNT) return "";
-    return TILE_NAMES[index];
+    return TR(TILE_NAME_IDS[index]);
 }
 
 lv_obj_t *quick_menu_header(QuickMenu *m) { return m ? m->header : NULL; }

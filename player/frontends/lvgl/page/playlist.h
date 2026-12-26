@@ -1,4 +1,4 @@
-/* page_playlist.h - the full-screen queue / "正在播放" list.
+/* page_playlist.h - the full-screen queue / Now Playing list.
  *
  * Second per-page slice of the PlayerUI split.  The view owns its overlay, its
  * 12-row recycle pool and its scroll position; the queue itself (order[],

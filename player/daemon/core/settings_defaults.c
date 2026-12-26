@@ -91,7 +91,7 @@ static const int k_loudness_targets[] = {
     AUDIO_LOUDNESS_TARGET_OFF, -16, -14, -12,
 };
 static const char *const k_loudness_labels[] = {
-    "关闭", "-16 LUFS", "-14 LUFS", "-12 LUFS",
+    "@i18n:SET_LBL_OFF", "-16 LUFS", "-14 LUFS", "-12 LUFS",
 };
 
 /* Per-route context objects: a pointer to a static object is a valid static
@@ -163,31 +163,31 @@ typedef struct {
 void core_settings_register_defaults(PlayerCore *core) {
     /* Static storage: the registry keeps the descriptor pointers. */
     static SettingsRow rows[] = {
-        ROW_CORE("播放", "playback.persist", "重启后恢复上次的曲目与队列",
+        ROW_CORE("@i18n:SET_GRP_PLAYBACK", "playback.persist", "@i18n:SET_PERSIST",
                  SETTINGS_BOOL, 0, 1, get_persist, set_persist),
-        ROW_CORE("声音", "sound.volume_step", "音量步进", SETTINGS_INT, 1, 10,
+        ROW_CORE("@i18n:SET_GRP_SOUND", "sound.volume_step", "@i18n:SET_VOL_STEP", SETTINGS_INT, 1, 10,
                  get_volume_step, set_volume_step),
-        ROW_CORE("声音", "sound.high_gain", "高增益", SETTINGS_BOOL, 0, 1,
+        ROW_CORE("@i18n:SET_GRP_SOUND", "sound.high_gain", "@i18n:SET_HIGH_GAIN", SETTINGS_BOOL, 0, 1,
                  get_high_gain, set_high_gain),
-        ROW_CORE("声音", "sound.loudness", "响度均衡", SETTINGS_BOOL, 0, 1,
+        ROW_CORE("@i18n:SET_GRP_SOUND", "sound.loudness", "@i18n:SET_LOUDNESS", SETTINGS_BOOL, 0, 1,
                  get_loudness, set_loudness),
-        ROW_STATIC("声音", "sound.loudness_target.player", "本机播放目标响度",
+        ROW_STATIC("@i18n:SET_GRP_SOUND", "sound.loudness_target.player", "@i18n:SET_LOUD_PLAYER",
                    SETTINGS_ENUM_INT, -16, 0, k_loudness_targets,
                    k_loudness_labels, 4, get_loudness_target, set_loudness_target,
                    (void *)&k_route_playback),
-        ROW_STATIC("声音", "sound.loudness_target.usbdac", "USB DAC 目标响度",
+        ROW_STATIC("@i18n:SET_GRP_SOUND", "sound.loudness_target.usbdac", "@i18n:SET_LOUD_USBDAC",
                    SETTINGS_ENUM_INT, -16, 0, k_loudness_targets,
                    k_loudness_labels, 4, get_loudness_target, set_loudness_target,
                    (void *)&k_route_usbdac),
-        ROW_STATIC("声音", "sound.loudness_target.sink", "蓝牙接收目标响度",
+        ROW_STATIC("@i18n:SET_GRP_SOUND", "sound.loudness_target.sink", "@i18n:SET_LOUD_SINK",
                    SETTINGS_ENUM_INT, -16, 0, k_loudness_targets,
                    k_loudness_labels, 4, get_loudness_target, set_loudness_target,
                    (void *)&k_route_sink),
-        ROW_CORE("声音", "sound.balance", "左右声道平衡", SETTINGS_INT, -10, 10,
+        ROW_CORE("@i18n:SET_GRP_SOUND", "sound.balance", "@i18n:SET_BALANCE", SETTINGS_INT, -10, 10,
                  get_balance, set_balance),
-        ROW_CORE("声音", "sound.mono", "单声道模式", SETTINGS_BOOL, 0, 1,
+        ROW_CORE("@i18n:SET_GRP_SOUND", "sound.mono", "@i18n:SET_MONO", SETTINGS_BOOL, 0, 1,
                  get_mono, set_mono),
-        ROW_CORE("存储", "storage.auto_mount", "插入 SD 卡后自动挂载",
+        ROW_CORE("@i18n:SET_GRP_STORAGE", "storage.auto_mount", "@i18n:SET_AUTO_MOUNT",
                  SETTINGS_BOOL, 0, 1, get_auto_mount, set_auto_mount),
     };
 

@@ -219,7 +219,7 @@ static void do_power_on(void) {
         pthread_mutex_lock(&g_mu);
         g_snap.powered = 0;
         g_snap.state = WIFI_STATE_ERROR;
-        snprintf(g_snap.error, sizeof(g_snap.error), "无法开启 Wi-Fi 模块");
+        snprintf(g_snap.error, sizeof(g_snap.error), "@i18n:WIFI_POWER_ERR");
         pthread_mutex_unlock(&g_mu);
         return;
     }
@@ -230,7 +230,7 @@ static void do_power_on(void) {
         do_power_off();
         pthread_mutex_lock(&g_mu);
         g_snap.state = WIFI_STATE_ERROR;
-        snprintf(g_snap.error, sizeof(g_snap.error), "无法连接 wpa_supplicant");
+        snprintf(g_snap.error, sizeof(g_snap.error), "@i18n:WIFI_WPA_ERR");
         pthread_mutex_unlock(&g_mu);
         return;
     }
@@ -282,7 +282,7 @@ static void handle_wpa_event(const char *ev) {
     } else if (strstr(ev, "CTRL-EVENT-SSID-TEMP-DISABLED")) {
         pthread_mutex_lock(&g_mu);
         snprintf(g_snap.error, sizeof(g_snap.error), "%s",
-                 strstr(ev, "WRONG_KEY") ? "密码错误" : "认证失败");
+                 strstr(ev, "WRONG_KEY") ? "@i18n:WIFI_WRONG_KEY" : "@i18n:WIFI_AUTH_FAIL");
         g_snap.state = WIFI_STATE_ERROR;
         pthread_mutex_unlock(&g_mu);
     }

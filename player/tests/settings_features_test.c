@@ -22,6 +22,7 @@
 #include "daemon/library/library.h"
 #include "daemon/rpc/rpc_internal.h"
 #include "shared/pathcfg.h"
+#include "shared/i18n.h"
 #include "shared/region_config.h"
 
 #include <limits.h>
@@ -133,7 +134,9 @@ static void test_region_config(const char *dir) {
     snprintf(path, sizeof(path), "%s/test-region.conf", dir);
     RegionConfig w;
     region_config_defaults(&w);
+    CHECK(strcmp(w.locale, "zh_CN") == 0);
     snprintf(w.timezone, sizeof(w.timezone), "%s", "Asia/Tokyo");
+    snprintf(w.locale, sizeof(w.locale), "%s", "en_US");
     w.clock_24h = 0;
     w.ntp_auto = 0;
     CHECK(region_config_save(path, &w) == 0);
@@ -142,8 +145,36 @@ static void test_region_config(const char *dir) {
     region_config_defaults(&r);
     CHECK(region_config_load(path, &r) == 0);
     CHECK(strcmp(r.timezone, "Asia/Tokyo") == 0);
+    CHECK(strcmp(r.locale, "en_US") == 0);
     CHECK(r.clock_24h == 0);
     CHECK(r.ntp_auto == 0);
+
+    /* i18n runtime + @i18n: token expansion */
+    I18nLang parsed = I18N_LANG_ZH_CN;
+    CHECK(i18n_parse_lang("zh-CN", &parsed) == 0 && parsed == I18N_LANG_ZH_CN);
+    CHECK(i18n_parse_lang("en_US", &parsed) == 0 && parsed == I18N_LANG_EN_US);
+    CHECK(i18n_parse_lang("fr_FR", &parsed) != 0);
+    char loc[128];
+    i18n_set_lang(I18N_LANG_ZH_CN);
+    CHECK(strcmp(TR(STR_OK), "确定") == 0);
+    CHECK(strcmp(i18n_localize("@i18n:NTP_TIMEOUT", loc, sizeof(loc)),
+                 "NTP 对时超时，请检查网络") == 0);
+    CHECK(strcmp(i18n_localize("@i18n:EQ_NOT_SAVED|@i18n:EQ_WRITE_ERR",
+                               loc, sizeof(loc)),
+                 "写入 tct_sg 失败；配置未保存") == 0);
+    i18n_set_lang(I18N_LANG_EN_US);
+    CHECK(strcmp(TR(STR_OK), "OK") == 0);
+    CHECK(strcmp(i18n_localize("@i18n:NTP_TIMEOUT", loc, sizeof(loc)),
+                 "NTP sync timed out; check network") == 0);
+    CHECK(strcmp(i18n_localize("@i18n:UAC_OUT_OPEN|hw:0,0|busy",
+                               loc, sizeof(loc)),
+                 "Output hw:0,0 open failed: busy") == 0);
+    CHECK(strcmp(i18n_localize("@i18n:EQ_NOT_SAVED|@i18n:EQ_WRITE_ERR",
+                               loc, sizeof(loc)),
+                 "Failed to write tct_sg; config not saved") == 0);
+    CHECK(strcmp(i18n_localize("plain text", loc, sizeof(loc)),
+                 "plain text") == 0);
+    i18n_set_lang(I18N_LANG_ZH_CN);
 
     region_config_set_active(&r);
     CHECK(region_config_clock_24h() == 0);
@@ -254,6 +285,17 @@ static void test_rpc_and_sdk(void) {
     CHECK(strcmp(mf_view(mf)->region.timezone, "Europe/London") == 0);
     CHECK(!mf_view(mf)->region.clock_24h);
     CHECK(!mf_view(mf)->region.ntp_auto);
+
+    /* Locale switch via region.set */
+    op = 0;
+    CHECK(mf_cmd_region_set_locale(mf, "en_US", &op) == MF_OK);
+    CHECK(wait_op(mf, op, 1000) == MF_OP_APPLIED);
+    CHECK(strcmp(mf_view(mf)->region.locale, "en_US") == 0);
+
+    /* Invalid locale rejected */
+    op = 0;
+    CHECK(mf_cmd_region_set_locale(mf, "xx_YY", &op) == MF_OK);
+    CHECK(wait_op(mf, op, 1000) == MF_OP_REJECTED);
 
     /* Invalid timezone rejected */
     op = 0;

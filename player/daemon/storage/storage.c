@@ -54,11 +54,11 @@ int storage_ums_active(void) {
     return v && v[0] && strcmp(v, "0") != 0;
 }
 int storage_ums_start(char *err, size_t errn) {
-    if (err && errn) snprintf(err, errn, "桌面构建不可用");
+    if (err && errn) snprintf(err, errn, "@i18n:STOR_HOST_NA");
     return -1;
 }
 int storage_ums_stop(char *err, size_t errn) {
-    if (err && errn) snprintf(err, errn, "桌面构建不可用");
+    if (err && errn) snprintf(err, errn, "@i18n:STOR_HOST_NA");
     return -1;
 }
 void storage_ums_recover(void) {}
@@ -320,7 +320,7 @@ static int ums_free_contents(char *err, size_t errn) {
      * writable LUN at all, so bail out before touching /contents. */
     if (ums_umount_retry("/data", NULL) != 0) {
         ums_log("/data busy; internal LUN stays read-only");
-        ums_set_err(err, errn, "内部存储仍在使用，U 盘模式以只读导出");
+        ums_set_err(err, errn, "@i18n:STOR_RO_INTERNAL");
         return -1;
     }
     run_cmd("/sbin/losetup -d /dev/loop1 2>/dev/null");
@@ -328,13 +328,13 @@ static int ums_free_contents(char *err, size_t errn) {
      * modify through the FAT, so it must go before the writable export. */
     if (access("/sys/block/loop1/loop/backing_file", F_OK) == 0) {
         ums_log("loop1 still attached; internal LUN stays read-only");
-        ums_set_err(err, errn, "内部存储仍在使用，U 盘模式以只读导出");
+        ums_set_err(err, errn, "@i18n:STOR_RO_INTERNAL");
         ums_remount_state_volumes();
         return -1;
     }
     if (ums_umount_retry("/contents", UMS_INTERNAL_DEV) != 0) {
         ums_log("/contents busy; internal LUN stays read-only");
-        ums_set_err(err, errn, "内部存储仍在使用，U 盘模式以只读导出");
+        ums_set_err(err, errn, "@i18n:STOR_RO_INTERNAL");
         ums_remount_state_volumes();   /* give /data back, it was dropped for nothing */
         return -1;
     }
@@ -436,41 +436,41 @@ int storage_ums_start(char *err, size_t errn) {
     if (storage_ums_active()) return 0;
     if (!storage_ums_supported()) {
         ums_log("start refused: f_mass_storage sysfs missing");
-        ums_set_err(err, errn, "当前内核不支持大容量存储");
+        ums_set_err(err, errn, "@i18n:STOR_NO_KERNEL_UMS");
         return -1;
     }
     if (!storage_usb_present()) {
         ums_log("start refused: usb not present");
-        ums_set_err(err, errn, "请先连接 USB 到电脑");
+        ums_set_err(err, errn, "@i18n:STOR_NEED_USB");
         return -1;
     }
     if (storage_sd_mounted()) {
         ums_log("start refused: SD still mounted");
-        ums_set_err(err, errn, "请先卸载 SD 卡");
+        ums_set_err(err, errn, "@i18n:STOR_UNMOUNT_SD");
         return -1;
     }
     char dev[160];
     if (sd_device(dev, sizeof(dev)) != 0) {
         ums_log("start refused: no SD block device");
-        ums_set_err(err, errn, "未检测到 SD 卡");
+        ums_set_err(err, errn, "@i18n:STOR_NO_SD");
         return -1;
     }
     char internal[160] = "";
     int has_internal = ums_internal_device(internal, sizeof(internal)) == 0;
     if (mkdir("/run/musicos", 0755) != 0 && errno != EEXIST) {
         ums_log("start refused: mkdir /run/musicos: %s", strerror(errno));
-        ums_set_err(err, errn, "无法创建运行目录");
+        ums_set_err(err, errn, "@i18n:STOR_RUN_DIR_ERR");
         return -1;
     }
     if (ums_faulted()) {
-        ums_set_err(err, errn, "U 盘模式恢复未完成，请重启后重试");
+        ums_set_err(err, errn, "@i18n:STOR_RECOVER_REBOOT");
         usb_mode_lock_release(g_ums_lock);
         g_ums_lock = -1;
         return -1;
     }
     if (ums_write_file(UMS_MARKER, dev) != 0) {
         ums_log("start refused: write %s: %s", UMS_MARKER, strerror(errno));
-        ums_set_err(err, errn, "无法写入运行状态");
+        ums_set_err(err, errn, "@i18n:STOR_STATE_ERR");
         return -1;
     }
     g_ums_lock = usb_mode_lock_acquire("ums");
@@ -478,7 +478,7 @@ int storage_ums_start(char *err, size_t errn) {
         /* A stale flock here means a long-lived child (historically adbd)
          * inherited the lock fd from usb-recover; see the 2026-11-06 fix. */
         ums_log("start refused: USB mode lock busy (%s)", strerror(errno));
-        ums_set_err(err, errn, "USB 模式正被占用（USB DAC？）");
+        ums_set_err(err, errn, "@i18n:STOR_USB_BUSY");
         unlink(UMS_MARKER);
         return -1;
     }
@@ -516,7 +516,7 @@ int storage_ums_start(char *err, size_t errn) {
             if (ums_write(UMS_NLUNS, "1") != 0) unsafe = 1;
             ums_remount_state_volumes();
             has_internal = 0;
-            ums_set_err(err, errn, "内部存储未能共享，已降级为仅 SD 卡");
+            ums_set_err(err, errn, "@i18n:STOR_SD_ONLY");
             advisory = 1;
             if (ums_write(UMS_NLUNS, "1") != 0) unsafe = 1;
         } else {
@@ -542,7 +542,7 @@ int storage_ums_start(char *err, size_t errn) {
             unlink(UMS_HEARTBEAT);
             ums_start_services();
         }
-        ums_set_err(err, errn, "无法安全配置 U 盘模式");
+        ums_set_err(err, errn, "@i18n:STOR_UMS_CFG_ERR");
         ums_log("start aborted: sysfs write failed");
         usb_mode_lock_release(g_ums_lock);
         g_ums_lock = -1;
@@ -555,7 +555,7 @@ int storage_ums_start(char *err, size_t errn) {
             unlink(UMS_HEARTBEAT);
             ums_start_services();
         }
-        ums_set_err(err, errn, "无法启用 U 盘模式");
+        ums_set_err(err, errn, "@i18n:STOR_UMS_EN_ERR");
         ums_log("start failed: enable write");
         usb_mode_lock_release(g_ums_lock);
         g_ums_lock = -1;
@@ -569,7 +569,7 @@ int storage_ums_start(char *err, size_t errn) {
             unlink(UMS_MARKER);
             ums_start_services();
         }
-        ums_set_err(err, errn, "切换到 U 盘模式失败");
+        ums_set_err(err, errn, "@i18n:STOR_UMS_SWITCH_ERR");
         ums_log("start failed functions=%s", funcs);
         usb_mode_lock_release(g_ums_lock);
         g_ums_lock = -1;
@@ -589,7 +589,7 @@ int storage_ums_stop(char *err, size_t errn) {
     if (g_ums_lock < 0) {
         g_ums_lock = usb_mode_lock_acquire("ums");
         if (g_ums_lock < 0) {
-            ums_set_err(err, errn, "U 盘模式正被其他进程占用");
+            ums_set_err(err, errn, "@i18n:STOR_UMS_LOCKED");
             return -1;
         }
     }
@@ -603,7 +603,7 @@ int storage_ums_stop(char *err, size_t errn) {
         ums_set_fault();
         usb_mode_lock_release(g_ums_lock);
         g_ums_lock = -1;
-        ums_set_err(err, errn, "恢复 USB 调试模式失败");
+        ums_set_err(err, errn, "@i18n:STOR_ADB_RESTORE_ERR");
         ums_log("stop restore failed");
         return -1;
     }

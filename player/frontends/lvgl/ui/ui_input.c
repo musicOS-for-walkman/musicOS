@@ -2,6 +2,7 @@
 #include "frontends/lvgl/ui/ui_input.h"
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
+#include "shared/i18n.h"
 
 #include <ctype.h>
 #include <math.h>
@@ -139,10 +140,10 @@ static const char *const num_map[] = {
 static void num_hint_reset(UiNumPad *p) {
     char hint[96];
     if (p->unit_text[0])
-        snprintf(hint, sizeof(hint), "范围 %.*f ~ %.*f %s", p->decimals, p->min,
+        snprintf(hint, sizeof(hint), TR(STR_UI_INPUT_RANGE_UNIT_FMT), p->decimals, p->min,
                  p->decimals, p->max, p->unit_text);
     else
-        snprintf(hint, sizeof(hint), "范围 %.*f ~ %.*f", p->decimals, p->min,
+        snprintf(hint, sizeof(hint), TR(STR_UI_INPUT_RANGE_FMT), p->decimals, p->min,
                  p->decimals, p->max);
     lv_label_set_text(p->hint, hint);
     lv_obj_set_style_text_color(p->hint, C_CHEVRON, 0);
@@ -257,13 +258,13 @@ static void num_ok_cb(lv_event_t *e) {
     UiNumPad *p = (UiNumPad *)lv_event_get_user_data(e);
     if (!p) return;
     if (!p->len) {
-        num_error(p, "请输入数值");
+        num_error(p, TR(STR_UI_INPUT_ENTER_NUM));
         return;
     }
     char *end = NULL;
     double v = strtod(p->buf, &end);
     if (!end || *end || !isfinite(v)) {
-        num_error(p, "数值格式不正确");
+        num_error(p, TR(STR_UI_INPUT_BAD_NUM));
         return;
     }
     if (p->sign) v = -v;
@@ -272,10 +273,10 @@ static void num_ok_cb(lv_event_t *e) {
     if (v < p->min - 1e-9 || v > p->max + 1e-9) {
         char err[96];
         if (p->unit_text[0])
-            snprintf(err, sizeof(err), "范围 %.*f ~ %.*f %s", p->decimals,
+            snprintf(err, sizeof(err), TR(STR_UI_INPUT_RANGE_UNIT_FMT), p->decimals,
                      p->min, p->decimals, p->max, p->unit_text);
         else
-            snprintf(err, sizeof(err), "范围 %.*f ~ %.*f", p->decimals,
+            snprintf(err, sizeof(err), TR(STR_UI_INPUT_RANGE_FMT), p->decimals,
                      p->min, p->decimals, p->max);
         num_error(p, err);
         return;
@@ -336,16 +337,16 @@ UiNumPad *ui_numpad_create(lv_obj_t *parent, const UiFonts *fonts) {
     lv_obj_add_flag(p->matrix, LV_OBJ_FLAG_CLICKABLE);
     ui_mark_interactive(p->matrix);
 
-    input_flat_button(ui_button(p->card, 20, 392, 204, 44, "退格",
+    input_flat_button(ui_button(p->card, 20, 392, 204, 44, TR(STR_UI_INPUT_NUM_BACK),
                                 fonts->text_sm, UI_BTN_OUTLINE, num_back_cb,
                                 p), 0);
-    input_flat_button(ui_button(p->card, 232, 392, 204, 44, "清空",
+    input_flat_button(ui_button(p->card, 232, 392, 204, 44, TR(STR_UI_INPUT_CLEAR),
                                 fonts->text_sm, UI_BTN_OUTLINE,
                                 num_clear_btn_cb, p), 0);
-    input_flat_button(ui_button(p->card, 20, 444, 204, 48, "取消",
+    input_flat_button(ui_button(p->card, 20, 444, 204, 48, TR(STR_CANCEL),
                                 fonts->text_base, UI_BTN_OUTLINE,
                                 num_cancel_cb, p), 0);
-    input_flat_button(ui_button(p->card, 232, 444, 204, 48, "确定",
+    input_flat_button(ui_button(p->card, 232, 444, 204, 48, TR(STR_OK),
                                 fonts->text_base, UI_BTN_ACCENT, num_ok_cb,
                                 p), 1);
     return p;
@@ -366,7 +367,7 @@ void ui_numpad_open(UiNumPad *p, const UiNumPadConfig *cfg) {
     p->on_confirm = cfg->on_confirm;
     p->ctx = cfg->ctx;
     snprintf(p->title_text, sizeof(p->title_text), "%s",
-             cfg->title ? cfg->title : "输入数值");
+             cfg->title ? cfg->title : TR(STR_UI_INPUT_NUM_TITLE));
     snprintf(p->unit_text, sizeof(p->unit_text), "%s", cfg->unit ? cfg->unit : "");
     lv_label_set_text(p->title, p->title_text);
     p->sign = cfg->value < 0.0 ? 1 : 0;
@@ -435,13 +436,14 @@ struct UiTextPad {
     int (*validate)(void *ctx, const char *text, char *err, size_t errn);
     int (*on_confirm)(void *ctx, const char *text, char *err, size_t errn);
     void *ctx;
+    const char *key_map[64];
 };
 
-#define TXT_SPACE "\xE7\xA9\xBA\xE6\xA0\xBC"
-#define TXT_BACK "\xE9\x80\x80\xE6\xA0\xBC"
-#define TXT_CLEAR "\xE6\xB8\x85\xE7\xA9\xBA"
-#define TXT_UPPER "\xE5\xA4\xA7\xE5\x86\x99"
-#define TXT_LOWER "\xE5\xB0\x8F\xE5\x86\x99"
+#define TXT_SPACE "\x01"
+#define TXT_BACK  "\x02"
+#define TXT_CLEAR "\x03"
+#define TXT_UPPER "\x04"
+#define TXT_LOWER "\x05"
 
 static const char *const txt_lower[] = {
     "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "\n",
@@ -470,8 +472,7 @@ static const char *const txt_sym[] = {
 static void txt_hint_default(UiTextPad *p) {
     p->dirty_hint = 0;
     lv_label_set_text(p->hint, p->hint_text[0] ? p->hint_text
-                      : "\xE6\x94\xAF\xE6\x8C\x81\xE5\xAD\x97\xE6\xAF\x8D\xE3\x80\x81"
-                        "\xE6\x95\xB0\xE5\xAD\x97\xE5\x8F\x8A - _ . ( ) + / & '");
+                      : TR(STR_UI_INPUT_TXT_HINT));
     lv_obj_set_style_text_color(p->hint, C_CHEVRON, 0);
 }
 
@@ -480,7 +481,7 @@ static void txt_eye_cb(lv_event_t *e) {
     if (!p || !p->password_mode) return;
     p->masked = !p->masked;
     lv_textarea_set_password_mode(p->text, p->masked != 0);
-    lv_label_set_text(p->eye_lbl, p->masked ? "显示" : "隐藏");
+    lv_label_set_text(p->eye_lbl, TR(p->masked ? STR_UI_INPUT_SHOW : STR_UI_INPUT_HIDE));
 }
 
 static void txt_hint_error(UiTextPad *p, const char *err) {
@@ -496,13 +497,26 @@ static void txt_counter(UiTextPad *p) {
     lv_label_set_text(p->counter, buf);
 }
 
+static const char *txt_key_label(const char *k) {
+    if (k[0] == '\x01') return TR(STR_UI_INPUT_KEY_SPACE);
+    if (k[0] == '\x02') return TR(STR_UI_INPUT_KEY_BACK);
+    if (k[0] == '\x03') return TR(STR_UI_INPUT_KEY_CLEAR);
+    if (k[0] == '\x04') return TR(STR_UI_INPUT_KEY_UPPER);
+    if (k[0] == '\x05') return TR(STR_UI_INPUT_KEY_LOWER);
+    return k;
+}
+
 static void txt_apply_map(UiTextPad *p) {
-    const char *const *map = p->symbols ? txt_sym
+    const char *const *src = p->symbols ? txt_sym
                                         : (p->upper ? txt_upper : txt_lower);
-    lv_buttonmatrix_set_map(p->matrix, map);
+    int k = 0;
+    for (; src[k] && src[k][0] && k < 63; k++)
+        p->key_map[k] = txt_key_label(src[k]);
+    p->key_map[k] = "";
+    lv_buttonmatrix_set_map(p->matrix, (const char *const *)p->key_map);
     int n = 0;
-    for (int i = 0; map[i] && map[i][0]; i++)
-        if (strcmp(map[i], "\n")) n++;
+    for (int i = 0; p->key_map[i] && p->key_map[i][0]; i++)
+        if (strcmp(p->key_map[i], "\n")) n++;
     lv_buttonmatrix_ctrl_t ctrl[64];
     if (n > 64) n = 64;
     for (int i = 0; i < n; i++) ctrl[i] = LV_BUTTONMATRIX_CTRL_CLICK_TRIG | 1;
@@ -553,21 +567,21 @@ static void txt_confirm_cb(lv_event_t *e) {
         while (n > 0 && isspace((unsigned char)s[n - 1])) s[--n] = 0;
     }
     if (!n) {
-        txt_hint_error(p, p->password_mode ? "密码不能为空" : "名称不能为空");
+        txt_hint_error(p, TR(p->password_mode ? STR_UI_INPUT_EMPTY_PASS : STR_UI_INPUT_EMPTY_NAME));
         return;
     }
     if ((int)n > p->max_len) {
-        txt_hint_error(p, "\xE5\x90\x8D\xE7\xA7\xB0\xE5\xA4\xAA\xE9\x95\xBF");
+        txt_hint_error(p, TR(STR_UI_INPUT_TOO_LONG));
         return;
     }
     char err[160] = "";
     if (p->validate && p->validate(p->ctx, s, err, sizeof(err)) != 0) {
-        txt_hint_error(p, err[0] ? err : "\xE5\x90\x8D\xE7\xA7\xB0\xE6\x97\xA0\xE6\x95\x88");
+        txt_hint_error(p, err[0] ? err : TR(STR_UI_INPUT_INVALID));
         return;
     }
     if (p->on_confirm &&
         p->on_confirm(p->ctx, s, err, sizeof(err)) != 0) {
-        txt_hint_error(p, err[0] ? err : "\xE4\xBF\x9D\xE5\xAD\x98\xE5\xA4\xB1\xE8\xB4\xA5");
+        txt_hint_error(p, err[0] ? err : TR(STR_UI_INPUT_SAVE_FAIL));
         return;
     }
     ui_textpad_close(p);
@@ -581,22 +595,23 @@ static void txt_matrix_cb(lv_event_t *e) {
     const char *txt = lv_buttonmatrix_get_button_text(p->matrix, id);
     if (!txt || !txt[0]) return;
 
+    const char *k_back = TR(STR_UI_INPUT_KEY_BACK);
     /* Only backspace repeats; holding a letter must not spam the field. */
     if (lv_event_get_code(e) == LV_EVENT_LONG_PRESSED_REPEAT &&
-        strcmp(txt, TXT_BACK))
+        strcmp(txt, k_back))
         return;
 
-    if (!strcmp(txt, TXT_BACK)) { lv_textarea_delete_char(p->text); return; }
-    if (!strcmp(txt, TXT_CLEAR)) {
+    if (!strcmp(txt, k_back)) { lv_textarea_delete_char(p->text); return; }
+    if (!strcmp(txt, TR(STR_UI_INPUT_KEY_CLEAR))) {
         lv_textarea_set_text(p->text, "");
         lv_textarea_set_cursor_pos(p->text, LV_TEXTAREA_CURSOR_LAST);
         return;
     }
-    if (!strcmp(txt, TXT_UPPER)) { p->upper = 1; txt_apply_map(p); return; }
-    if (!strcmp(txt, TXT_LOWER)) { p->upper = 0; txt_apply_map(p); return; }
+    if (!strcmp(txt, TR(STR_UI_INPUT_KEY_UPPER))) { p->upper = 1; txt_apply_map(p); return; }
+    if (!strcmp(txt, TR(STR_UI_INPUT_KEY_LOWER))) { p->upper = 0; txt_apply_map(p); return; }
     if (!strcmp(txt, "?123")) { p->symbols = 1; txt_apply_map(p); return; }
     if (!strcmp(txt, "ABC")) { p->symbols = 0; txt_apply_map(p); return; }
-    if (!strcmp(txt, TXT_SPACE)) { lv_textarea_add_char(p->text, ' '); return; }
+    if (!strcmp(txt, TR(STR_UI_INPUT_KEY_SPACE))) { lv_textarea_add_char(p->text, ' '); return; }
     /* Single-character keys: letters, digits and symbols. */
     lv_textarea_add_text(p->text, txt);
 }
@@ -642,7 +657,7 @@ UiTextPad *ui_textpad_create(lv_obj_t *parent, const UiFonts *fonts) {
     lv_obj_add_event_cb(p->text, txt_text_cb, LV_EVENT_VALUE_CHANGED, p);
     ui_mark_interactive(p->text);
 
-    p->eye_btn = ui_button(p->card, 376, 56, 64, 50, "显示",
+    p->eye_btn = ui_button(p->card, 376, 56, 64, 50, TR(STR_UI_INPUT_SHOW),
                            fonts->text_xs, UI_BTN_OUTLINE, txt_eye_cb, p);
     input_flat_button(p->eye_btn, 0);
     p->eye_lbl = lv_obj_get_child(p->eye_btn, 0);
@@ -663,10 +678,10 @@ UiTextPad *ui_textpad_create(lv_obj_t *parent, const UiFonts *fonts) {
     lv_obj_add_flag(p->matrix, LV_OBJ_FLAG_CLICKABLE);
     ui_mark_interactive(p->matrix);
 
-    input_flat_button(ui_button(p->card, 16, 396, 208, 48, "取消",
+    input_flat_button(ui_button(p->card, 16, 396, 208, 48, TR(STR_CANCEL),
                                 fonts->text_base, UI_BTN_OUTLINE,
                                 txt_cancel_cb, p), 0);
-    lv_obj_t *ok = ui_button(p->card, 232, 396, 208, 48, "保存",
+    lv_obj_t *ok = ui_button(p->card, 232, 396, 208, 48, TR(STR_SAVE),
                              fonts->text_base, UI_BTN_ACCENT,
                              txt_confirm_cb, p);
     input_flat_button(ok, 1);
@@ -696,13 +711,13 @@ void ui_textpad_open(UiTextPad *p, const UiTextPadConfig *cfg) {
     p->masked = p->password_mode;
     p->no_trim = cfg->no_trim ? 1 : 0;
     snprintf(p->hint_text, sizeof(p->hint_text), "%s", cfg->hint ? cfg->hint : "");
-    lv_label_set_text(p->ok_lbl, cfg->confirm_label ? cfg->confirm_label : "保存");
+    lv_label_set_text(p->ok_lbl, cfg->confirm_label ? cfg->confirm_label : TR(STR_SAVE));
     lv_obj_set_size(p->text, p->password_mode ? 352 : 424, 50);
     ui_set_hidden(p->eye_btn, !p->password_mode);
     lv_textarea_set_password_mode(p->text, p->masked != 0);
-    if (p->password_mode) lv_label_set_text(p->eye_lbl, "显示");
+    if (p->password_mode) lv_label_set_text(p->eye_lbl, TR(STR_UI_INPUT_SHOW));
     snprintf(p->title_text, sizeof(p->title_text), "%s",
-             cfg->title ? cfg->title : "输入名称");
+             cfg->title ? cfg->title : TR(STR_UI_INPUT_NAME_TITLE));
     snprintf(p->placeholder, sizeof(p->placeholder), "%s",
              cfg->placeholder ? cfg->placeholder : "");
     lv_label_set_text(p->title, p->title_text);

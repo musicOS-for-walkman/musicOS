@@ -264,6 +264,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             "/api/v1/settings/display",
             patch(api_config::patch_display_settings),
         )
+        .route(
+            "/api/v1/settings/region",
+            patch(api_config::patch_region_settings),
+        )
         // P3 stateless Streamable HTTP MCP endpoint + protected default API gate.
         .route(
             "/mcp",
@@ -971,9 +975,21 @@ async fn spa_fallback(
     (StatusCode::NOT_FOUND, "not found").into_response()
 }
 
+fn prefers_english(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::ACCEPT_LANGUAGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.split(',').next())
+        .map(|first| first.trim().to_ascii_lowercase().starts_with("en"))
+        .unwrap_or(false)
+}
+
 async fn page_index(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     if let Some(resp) = webui::try_serve_spa_or_asset(&state.web_root, "/", &headers) {
         return resp;
+    }
+    if prefers_english(&headers) {
+        return Html(r#"<!doctype html><html lang="en-US"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>musicOS Web</title><style>body{font-family:system-ui,sans-serif;max-width:480px;margin:2rem auto;padding:0 1rem;background:#111;color:#eee}a,button{color:#6cf}button{background:#222;border:1px solid #444;padding:.6rem 1rem;border-radius:6px;cursor:pointer}input{width:100%;padding:.6rem;box-sizing:border-box;background:#1c1c1c;color:#fff;border:1px solid #444;border-radius:6px;margin:.4rem 0}pre{background:#1a1a1a;padding:.8rem;border-radius:6px;overflow:auto}</style></head><body><h1>musicOS Web (P1)</h1><p id="status">Checking session…</p><p><a href="/pair">Pair Browser</a> · <a href="/pair-agent">Approve Agent</a></p><div id="sessions"></div><script src="/pair.js"></script></body></html>"#).into_response();
     }
     Html(r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>musicOS Web</title><style>body{font-family:system-ui,sans-serif;max-width:480px;margin:2rem auto;padding:0 1rem;background:#111;color:#eee}a,button{color:#6cf}button{background:#222;border:1px solid #444;padding:.6rem 1rem;border-radius:6px;cursor:pointer}input{width:100%;padding:.6rem;box-sizing:border-box;background:#1c1c1c;color:#fff;border:1px solid #444;border-radius:6px;margin:.4rem 0}pre{background:#1a1a1a;padding:.8rem;border-radius:6px;overflow:auto}</style></head><body><h1>musicOS Web (P1)</h1><p id="status">检查会话中…</p><p><a href="/pair">配对浏览器</a> · <a href="/pair-agent">审批 Agent</a></p><div id="sessions"></div><script src="/pair.js"></script></body></html>"#).into_response()
 }
@@ -982,12 +998,18 @@ async fn page_pair(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Re
     if let Some(resp) = webui::try_serve_spa_or_asset(&state.web_root, "/pair", &headers) {
         return resp;
     }
+    if prefers_english(&headers) {
+        return Html(r#"<!doctype html><html lang="en-US"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pair Browser - musicOS</title><style>body{font-family:system-ui,sans-serif;max-width:440px;margin:2rem auto;padding:0 1rem;background:#111;color:#eee}input[type=text]{width:100%;font-size:1.5rem;letter-spacing:.2em;padding:.6rem;box-sizing:border-box;background:#1c1c1c;color:#fff;border:1px solid #444;border-radius:6px;margin:.5rem 0}button{width:100%;padding:.75rem;background:#2a6df4;color:#fff;border:0;border-radius:6px;font-size:1rem;cursor:pointer;margin-top:.8rem}label{display:block;margin:.6rem 0;color:#bbb}</style></head><body><h1>Pair Browser</h1><p>Enter the 8-digit pairing code shown on your Walkman:</p><form id="pair-form"><input id="code" type="text" maxlength="8" autocomplete="one-time-code" placeholder="12345678"><input id="label" type="text" placeholder="Device name (optional)"><label><input id="remember" type="checkbox"> Remember this device (30 days)</label><button type="submit">Pair</button></form><p id="msg"></p><script src="/pair.js"></script></body></html>"#).into_response();
+    }
     Html(r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>配对浏览器 - musicOS</title><style>body{font-family:system-ui,sans-serif;max-width:440px;margin:2rem auto;padding:0 1rem;background:#111;color:#eee}input[type=text]{width:100%;font-size:1.5rem;letter-spacing:.2em;padding:.6rem;box-sizing:border-box;background:#1c1c1c;color:#fff;border:1px solid #444;border-radius:6px;margin:.5rem 0}button{width:100%;padding:.75rem;background:#2a6df4;color:#fff;border:0;border-radius:6px;font-size:1rem;cursor:pointer;margin-top:.8rem}label{display:block;margin:.6rem 0;color:#bbb}</style></head><body><h1>配对浏览器</h1><p>请输入 Walkman 屏幕上显示的 8 位配对码：</p><form id="pair-form"><input id="code" type="text" maxlength="8" autocomplete="one-time-code" placeholder="12345678"><input id="label" type="text" placeholder="设备名称（可选）"><label><input id="remember" type="checkbox"> 记住此设备（30 天）</label><button type="submit">确认配对</button></form><p id="msg"></p><script src="/pair.js"></script></body></html>"#).into_response()
 }
 
 async fn page_pair_agent(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
     if let Some(resp) = webui::try_serve_spa_or_asset(&state.web_root, "/pair-agent", &headers) {
         return resp;
+    }
+    if prefers_english(&headers) {
+        return Html(r#"<!doctype html><html lang="en-US"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Approve Agent - musicOS</title><style>body{font-family:system-ui,sans-serif;max-width:440px;margin:2rem auto;padding:0 1rem;background:#111;color:#eee}input[type=text]{width:100%;padding:.6rem;box-sizing:border-box;background:#1c1c1c;color:#fff;border:1px solid #444;border-radius:6px;margin:.4rem 0}button{width:100%;padding:.75rem;background:#2a6df4;color:#fff;border:0;border-radius:6px;font-size:1rem;cursor:pointer;margin-top:.8rem}label{display:block;margin:.4rem 0}</style></head><body><h1>Approve Agent</h1><form id="agent-form"><input id="agent-code" type="text" maxlength="8" placeholder="8-digit agent pairing code"><label><input type="checkbox" name="scope" value="read" checked> read (read-only)</label><label><input type="checkbox" name="scope" value="write" checked> write (upload / write)</label><label><input type="checkbox" name="scope" value="delete"> delete</label><label><input type="checkbox" name="scope" value="control"> control</label><button type="submit">Approve</button></form><p id="msg"></p><script src="/pair.js"></script></body></html>"#).into_response();
     }
     Html(r#"<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>审批 Agent - musicOS</title><style>body{font-family:system-ui,sans-serif;max-width:440px;margin:2rem auto;padding:0 1rem;background:#111;color:#eee}input[type=text]{width:100%;padding:.6rem;box-sizing:border-box;background:#1c1c1c;color:#fff;border:1px solid #444;border-radius:6px;margin:.4rem 0}button{width:100%;padding:.75rem;background:#2a6df4;color:#fff;border:0;border-radius:6px;font-size:1rem;cursor:pointer;margin-top:.8rem}label{display:block;margin:.4rem 0}</style></head><body><h1>审批 Agent</h1><form id="agent-form"><input id="agent-code" type="text" maxlength="8" placeholder="8 位 Agent 配对码"><label><input type="checkbox" name="scope" value="read" checked> read（只读）</label><label><input type="checkbox" name="scope" value="write" checked> write（上传/写入）</label><label><input type="checkbox" name="scope" value="delete"> delete（删除）</label><label><input type="checkbox" name="scope" value="control"> control（播控 V2）</label><button type="submit">请求批准</button></form><p id="msg"></p><script src="/pair.js"></script></body></html>"#).into_response()
 }
@@ -1000,6 +1022,7 @@ async fn asset_pair_js() -> impl IntoResponse {
             HeaderValue::from_static("application/javascript; charset=utf-8"),
         )],
         r#"(() => {
+  const isEn = (document.documentElement.lang || navigator.language || '').toLowerCase().startsWith('en');
   const qs = new URLSearchParams(location.search);
   const codeIn = document.getElementById('code');
   if (codeIn && qs.get('code')) codeIn.value = qs.get('code');
@@ -1011,7 +1034,7 @@ async fn asset_pair_js() -> impl IntoResponse {
     pairForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       const msg = document.getElementById('msg');
-      msg.textContent = '提交中…';
+      msg.textContent = isEn ? 'Submitting…' : '提交中…';
       const r = await fetch('/api/v1/auth/browser/claim', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1022,8 +1045,8 @@ async fn asset_pair_js() -> impl IntoResponse {
         })
       });
       const j = await r.json();
-      if (r.ok) { msg.textContent = '配对成功，正在跳转…'; location.href = '/'; }
-      else { msg.textContent = '失败：' + (j.error && j.error.message || r.status); }
+      if (r.ok) { msg.textContent = isEn ? 'Paired, redirecting…' : '配对成功，正在跳转…'; location.href = '/'; }
+      else { msg.textContent = (isEn ? 'Failed: ' : '失败：') + (j.error && j.error.message || r.status); }
     });
   }
 
@@ -1033,7 +1056,7 @@ async fn asset_pair_js() -> impl IntoResponse {
       e.preventDefault();
       const msg = document.getElementById('msg');
       const me = await fetch('/api/v1/auth/me');
-      if (!me.ok) { msg.textContent = '请先配对浏览器'; return; }
+      if (!me.ok) { msg.textContent = isEn ? 'Please pair browser first' : '请先配对浏览器'; return; }
       const meJson = await me.json();
       const scopes = [...document.querySelectorAll('input[name=scope]:checked')].map(el => el.value);
       const r = await fetch('/api/v1/auth/agent/approve', {
@@ -1042,16 +1065,20 @@ async fn asset_pair_js() -> impl IntoResponse {
         body: JSON.stringify({ code: aCode.value.trim(), scopes })
       });
       const j = await r.json();
-      msg.textContent = r.ok ? ('状态：' + j.status + '（请在 Walkman 屏幕确认）') : ('失败：' + (j.error && j.error.message || r.status));
+      msg.textContent = r.ok
+        ? (isEn ? ('Status: ' + j.status + ' (confirm on Walkman)') : ('状态：' + j.status + '（请在 Walkman 屏幕确认）'))
+        : ((isEn ? 'Failed: ' : '失败：') + (j.error && j.error.message || r.status));
     });
   }
 
   const statusEl = document.getElementById('status');
   if (statusEl) {
     fetch('/api/v1/auth/me').then(async (r) => {
-      if (!r.ok) { statusEl.textContent = '未配对（请先前往配对浏览器）'; return; }
+      if (!r.ok) { statusEl.textContent = isEn ? 'Not paired (pair browser first)' : '未配对（请先前往配对浏览器）'; return; }
       const me = await r.json();
-      statusEl.textContent = '已登录：' + me.label + '（高安全模式：' + (me.high_security ? '开' : '关') + '）';
+      statusEl.textContent = isEn
+        ? ('Signed in: ' + me.label + ' (High security: ' + (me.high_security ? 'On' : 'Off') + ')')
+        : ('已登录：' + me.label + '（高安全模式：' + (me.high_security ? '开' : '关') + '）');
     });
   }
 })();"#,

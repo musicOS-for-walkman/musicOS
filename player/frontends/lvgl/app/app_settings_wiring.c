@@ -391,6 +391,11 @@ static int settings_web_pair_stop_cb(void *ctx) { return periph_web_cmd((PlayerU
 static int settings_web_revoke_all_cb(void *ctx) { return periph_web_cmd((PlayerUI *)ctx, 4, NULL, 0); }
 static void settings_get_region_cb(void *ctx, SettingsRegionStatus *st) { periph_region_status((PlayerUI *)ctx, st); }
 static int settings_region_set_cb(void *ctx, const char *tz, int c24, int ntp) { return periph_region_set((PlayerUI *)ctx, tz, c24, ntp); }
+static int settings_region_set_locale_cb(void *ctx, const char *locale) {
+    int rc = periph_region_set_locale((PlayerUI *)ctx, locale);
+    if (rc > 0) ui_app_request_restart();
+    return rc;
+}
 static int settings_region_set_time_cb(void *ctx, long long epoch_s) { return periph_region_set_time((PlayerUI *)ctx, epoch_s); }
 static int settings_region_ntp_sync_cb(void *ctx) { return periph_region_ntp_sync((PlayerUI *)ctx); }
 
@@ -479,6 +484,7 @@ void player_ui_open_settings(PlayerUI *ui, const char *page) {
             .web_pair_stop = settings_web_pair_stop_cb,
             .web_revoke_all = settings_web_revoke_all_cb,
             .region_set = settings_region_set_cb,
+            .region_set_locale = settings_region_set_locale_cb,
             .region_set_time = settings_region_set_time_cb,
             .region_ntp_sync = settings_region_ntp_sync_cb,
             .get_power = settings_get_power_cb,

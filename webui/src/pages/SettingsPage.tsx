@@ -7,29 +7,36 @@ import {
   type DeviceSettingsResponse,
   type DisplayConfigDto,
   type PowerConfigDto,
+  type RegionConfigDto,
 } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import {
+  normalizeLang,
+  useI18n,
+  type Lang,
+  type TranslationKey,
+} from "../i18n";
 
 const DEMO_SETTINGS: DeviceSettingsResponse = {
   settings: [
-    { group: "播放", key: "playback.persist", title: "重启后恢复上次的曲目与队列", type: "bool", min: 0, max: 1, value: 1 },
-    { group: "声音", key: "sound.volume_step", title: "音量步进", type: "int", min: 1, max: 10, value: 2 },
-    { group: "声音", key: "sound.high_gain", title: "高增益", type: "bool", min: 0, max: 1, value: 0 },
-    { group: "声音", key: "sound.loudness", title: "响度均衡", type: "bool", min: 0, max: 1, value: 1 },
+    { group: "@i18n:SET_GRP_PLAYBACK", key: "playback.persist", title: "@i18n:SET_PERSIST", type: "bool", min: 0, max: 1, value: 1 },
+    { group: "@i18n:SET_GRP_SOUND", key: "sound.volume_step", title: "@i18n:SET_VOL_STEP", type: "int", min: 1, max: 10, value: 2 },
+    { group: "@i18n:SET_GRP_SOUND", key: "sound.high_gain", title: "@i18n:SET_HIGH_GAIN", type: "bool", min: 0, max: 1, value: 0 },
+    { group: "@i18n:SET_GRP_SOUND", key: "sound.loudness", title: "@i18n:SET_LOUDNESS", type: "bool", min: 0, max: 1, value: 1 },
     {
-      group: "声音",
+      group: "@i18n:SET_GRP_SOUND",
       key: "sound.loudness_target.player",
-      title: "本机播放目标响度",
+      title: "@i18n:SET_LOUD_PLAYER",
       type: "enum",
       min: -16,
       max: 0,
       values: [0, -16, -14, -12],
-      labels: ["关闭", "-16 LUFS", "-14 LUFS", "-12 LUFS"],
+      labels: ["@i18n:SET_LBL_OFF", "-16 LUFS", "-14 LUFS", "-12 LUFS"],
       value: -14,
     },
-    { group: "声音", key: "sound.balance", title: "左右声道平衡", type: "int", min: -10, max: 10, value: 0 },
-    { group: "声音", key: "sound.mono", title: "单声道模式", type: "bool", min: 0, max: 1, value: 0 },
-    { group: "存储", key: "storage.auto_mount", title: "插入 SD 卡后自动挂载", type: "bool", min: 0, max: 1, value: 1 },
+    { group: "@i18n:SET_GRP_SOUND", key: "sound.balance", title: "@i18n:SET_BALANCE", type: "int", min: -10, max: 10, value: 0 },
+    { group: "@i18n:SET_GRP_SOUND", key: "sound.mono", title: "@i18n:SET_MONO", type: "bool", min: 0, max: 1, value: 0 },
+    { group: "@i18n:SET_GRP_STORAGE", key: "storage.auto_mount", title: "@i18n:SET_AUTO_MOUNT", type: "bool", min: 0, max: 1, value: 1 },
   ],
   power: {
     dim_after_s: 30,
@@ -56,52 +63,83 @@ const DEMO_SETTINGS: DeviceSettingsResponse = {
     settings: 1,
     visualizer: 1,
   },
+  region: {
+    timezone: "Asia/Shanghai",
+    locale: "zh-CN",
+    clock_24h: 1,
+    ntp_auto: 1,
+  },
 };
 
-const DIM_OPTIONS = [
-  { value: 0, label: "关闭" },
-  { value: 10, label: "10s" },
-  { value: 30, label: "30s" },
-  { value: 60, label: "1m" },
-  { value: 300, label: "5m" },
+const DISPLAY_FIELDS: Array<{
+  key: keyof DisplayConfigDto;
+  labelKey: TranslationKey;
+}> = [
+  { key: "hw_accel", labelKey: "settings.displayHwAccel" },
+  { key: "home", labelKey: "settings.displayHome" },
+  { key: "browser", labelKey: "settings.displayBrowser" },
+  { key: "playlist", labelKey: "settings.displayPlaylist" },
+  { key: "settings", labelKey: "settings.displaySettings" },
+  { key: "visualizer", labelKey: "settings.displayVisualizer" },
 ];
 
-const SCREEN_OFF_OPTIONS = [
-  { value: 0, label: "常亮" },
-  { value: 30, label: "30s" },
-  { value: 60, label: "1m" },
-  { value: 180, label: "3m" },
-  { value: 600, label: "10m" },
-];
-
-const SHUTDOWN_OPTIONS = [
-  { value: 0, label: "关闭" },
-  { value: 1800, label: "30m" },
-  { value: 3600, label: "1h" },
-  { value: 14400, label: "4h" },
-  { value: 43200, label: "12h" },
-];
-
-const DISPLAY_FIELDS: Array<{ key: keyof DisplayConfigDto; label: string }> = [
-  { key: "hw_accel", label: "硬件加速总开关" },
-  { key: "home", label: "首页" },
-  { key: "browser", label: "曲库浏览" },
-  { key: "playlist", label: "播放列表" },
-  { key: "settings", label: "设置页" },
-  { key: "visualizer", label: "频谱 / 磁带动画" },
+const POWER_TOGGLES: Array<{
+  key: keyof Pick<
+    PowerConfigDto,
+    | "auto_suspend"
+    | "perf_mode"
+    | "playback_counts_as_activity"
+    | "vis_high_fps"
+    | "vis_keep_awake"
+  >;
+  labelKey: TranslationKey;
+}> = [
+  { key: "auto_suspend", labelKey: "settings.autoSuspend" },
+  { key: "perf_mode", labelKey: "settings.perfMode" },
+  { key: "playback_counts_as_activity", labelKey: "settings.keepAwakeOnPlay" },
+  { key: "vis_high_fps", labelKey: "settings.visHighFps" },
+  { key: "vis_keep_awake", labelKey: "settings.visKeepAwake" },
 ];
 
 export function SettingsPage() {
   const { demoMode } = useAuth();
+  const { lang, setLang, t, localizeToken } = useI18n();
   const [data, setData] = useState<DeviceSettingsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const flashSaved = (label = "已保存") => {
-    setSavedToast(label);
-    window.setTimeout(() => setSavedToast(null), 1600);
-  };
+  const dimOptions = [
+    { value: 0, label: t("common.off") },
+    { value: 10, label: "10s" },
+    { value: 30, label: "30s" },
+    { value: 60, label: "1m" },
+    { value: 300, label: "5m" },
+  ];
+
+  const screenOffOptions = [
+    { value: 0, label: t("common.alwaysOn") },
+    { value: 30, label: "30s" },
+    { value: 60, label: "1m" },
+    { value: 180, label: "3m" },
+    { value: 600, label: "10m" },
+  ];
+
+  const shutdownOptions = [
+    { value: 0, label: t("common.off") },
+    { value: 1800, label: "30m" },
+    { value: 3600, label: "1h" },
+    { value: 14400, label: "4h" },
+    { value: 43200, label: "12h" },
+  ];
+
+  const flashSaved = useCallback(
+    (label?: string) => {
+      setSavedToast(label ?? t("common.saved"));
+      window.setTimeout(() => setSavedToast(null), 1600);
+    },
+    [t]
+  );
 
   const loadSettings = useCallback(async () => {
     if (demoMode) {
@@ -114,11 +152,15 @@ export function SettingsPage() {
       const res = await api.getSettings();
       setData(res);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "加载设置失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("settings.loadFailed")
+      );
     } finally {
       setLoading(false);
     }
-  }, [demoMode]);
+  }, [demoMode, localizeToken, t]);
 
   useEffect(() => {
     void loadSettings();
@@ -144,7 +186,11 @@ export function SettingsPage() {
       await api.patchSetting(item.key, nextVal);
       flashSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "保存失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.saveFailed")
+      );
       void loadSettings();
     }
   };
@@ -163,7 +209,11 @@ export function SettingsPage() {
       setData((prev) => (prev ? { ...prev, power: next } : prev));
       flashSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "保存失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.saveFailed")
+      );
       void loadSettings();
     }
   };
@@ -184,23 +234,56 @@ export function SettingsPage() {
       setData((prev) => (prev ? { ...prev, display: next } : prev));
       flashSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "保存失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.saveFailed")
+      );
+      void loadSettings();
+    }
+  };
+
+  const updateRegion = async (
+    patch: Partial<Pick<RegionConfigDto, "locale" | "timezone" | "clock_24h" | "ntp_auto">>
+  ) => {
+    setData((prev) =>
+      prev && prev.region
+        ? { ...prev, region: { ...prev.region, ...patch } }
+        : prev
+    );
+    if (demoMode) {
+      flashSaved();
+      return;
+    }
+    setError(null);
+    try {
+      const next = await api.patchRegionSettings(patch);
+      setData((prev) => (prev ? { ...prev, region: next } : prev));
+      flashSaved();
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.saveFailed")
+      );
       void loadSettings();
     }
   };
 
   // Group CoreSettings by `group` preserving server order.
-  const groups: Array<{ name: string; items: CoreSettingDto[] }> = [];
+  const groups: Array<{ rawName: string; items: CoreSettingDto[] }> = [];
   if (data) {
     for (const s of data.settings) {
-      let g = groups.find((x) => x.name === s.group);
+      let g = groups.find((x) => x.rawName === s.group);
       if (!g) {
-        g = { name: s.group, items: [] };
+        g = { rawName: s.group, items: [] };
         groups.push(g);
       }
       g.items.push(s);
     }
   }
+
+  const deviceLocale: Lang = normalizeLang(data?.region?.locale) ?? "zh-CN";
 
   return (
     <div className="page-stack">
@@ -219,19 +302,97 @@ export function SettingsPage() {
           onClick={() => void loadSettings()}
         >
           <RefreshCw size={13} className={loading ? "spin" : undefined} />
-          刷新
+          {t("common.refresh")}
         </button>
       </div>
 
       {error && <div className="banner banner-warn">{error}</div>}
 
-      {/* Core Settings Groups */}
+      {/* Core Settings Groups & Language/Region */}
       <div className="home-grid">
         <div className="col-stack">
+          <section className="card">
+            <div className="card-header">
+              <h3 className="card-title">{t("settings.languageRegion")}</h3>
+            </div>
+
+            <div className="setting-list">
+              <div className="setting-row">
+                <span className="setting-label">{t("settings.webLang")}</span>
+                <select
+                  className="select input-sm"
+                  value={lang}
+                  onChange={(e) => {
+                    const next = e.target.value as Lang;
+                    setLang(next);
+                  }}
+                >
+                  <option value="zh-CN">{t("lang.zhName")}</option>
+                  <option value="en-US">{t("lang.enName")}</option>
+                </select>
+              </div>
+
+              {data?.region && (
+                <>
+                  <div className="setting-row">
+                    <span className="setting-label">
+                      {t("settings.deviceLang")}
+                    </span>
+                    <select
+                      className="select input-sm"
+                      value={deviceLocale}
+                      onChange={(e) => {
+                        const next = e.target.value as Lang;
+                        void updateRegion({ locale: next });
+                      }}
+                    >
+                      <option value="zh-CN">{t("lang.zhName")}</option>
+                      <option value="en-US">{t("lang.enName")}</option>
+                    </select>
+                  </div>
+
+                  <div className="setting-row">
+                    <span className="setting-label">{t("settings.clock24h")}</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(data.region.clock_24h)}
+                      className={`switch${data.region.clock_24h ? " on" : ""}`}
+                      onClick={() =>
+                        void updateRegion({
+                          clock_24h: data.region!.clock_24h ? 0 : 1,
+                        })
+                      }
+                    >
+                      <span className="switch-thumb" />
+                    </button>
+                  </div>
+
+                  <div className="setting-row">
+                    <span className="setting-label">{t("settings.ntpAuto")}</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={Boolean(data.region.ntp_auto)}
+                      className={`switch${data.region.ntp_auto ? " on" : ""}`}
+                      onClick={() =>
+                        void updateRegion({
+                          ntp_auto: data.region!.ntp_auto ? 0 : 1,
+                        })
+                      }
+                    >
+                      <span className="switch-thumb" />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
+
           {groups.map((grp) => (
-            <section className="card" key={grp.name}>
+            <section className="card" key={grp.rawName}>
               <div className="card-header">
-                <h3 className="card-title">{grp.name}</h3>
+                <h3 className="card-title">{localizeToken(grp.rawName)}</h3>
               </div>
 
               <div className="setting-list">
@@ -240,7 +401,7 @@ export function SettingsPage() {
                   return (
                     <div className="setting-row" key={item.key}>
                       <div className="setting-label">
-                        <span>{item.title || item.key}</span>
+                        <span>{localizeToken(item.title) || item.key}</span>
                       </div>
 
                       <div className="setting-ctrl">
@@ -266,7 +427,9 @@ export function SettingsPage() {
                           >
                             {item.values.map((v, idx) => (
                               <option key={v} value={v}>
-                                {item.labels?.[idx] ?? String(v)}
+                                {item.labels?.[idx] != null
+                                  ? localizeToken(item.labels[idx])
+                                  : String(v)}
                               </option>
                             ))}
                           </select>
@@ -309,12 +472,12 @@ export function SettingsPage() {
           {data?.power && (
             <section className="card">
               <div className="card-header">
-                <h3 className="card-title">电源与屏幕</h3>
+                <h3 className="card-title">{t("settings.powerAndScreen")}</h3>
               </div>
 
               <div className="setting-list">
                 <div className="setting-row">
-                  <span className="setting-label">屏幕亮度</span>
+                  <span className="setting-label">{t("settings.backlight")}</span>
                   <div className="toolbar-group" style={{ flexWrap: "nowrap" }}>
                     <input
                       type="range"
@@ -334,7 +497,7 @@ export function SettingsPage() {
                 </div>
 
                 <div className="setting-row">
-                  <span className="setting-label">自动变暗</span>
+                  <span className="setting-label">{t("settings.autoDim")}</span>
                   <select
                     className="select input-sm"
                     value={data.power.dim_after_s}
@@ -342,7 +505,7 @@ export function SettingsPage() {
                       void updatePower({ dim_after_s: Number(e.target.value) })
                     }
                   >
-                    {DIM_OPTIONS.map((o) => (
+                    {dimOptions.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
                       </option>
@@ -351,7 +514,7 @@ export function SettingsPage() {
                 </div>
 
                 <div className="setting-row">
-                  <span className="setting-label">自动息屏</span>
+                  <span className="setting-label">{t("settings.autoScreenOff")}</span>
                   <select
                     className="select input-sm"
                     value={data.power.screen_off_after_s}
@@ -361,7 +524,7 @@ export function SettingsPage() {
                       })
                     }
                   >
-                    {SCREEN_OFF_OPTIONS.map((o) => (
+                    {screenOffOptions.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
                       </option>
@@ -370,7 +533,9 @@ export function SettingsPage() {
                 </div>
 
                 <div className="setting-row">
-                  <span className="setting-label">充电时息屏</span>
+                  <span className="setting-label">
+                    {t("settings.screenOffOnPower")}
+                  </span>
                   <select
                     className="select input-sm"
                     value={data.power.screen_off_on_power_s}
@@ -380,7 +545,7 @@ export function SettingsPage() {
                       })
                     }
                   >
-                    {SCREEN_OFF_OPTIONS.map((o) => (
+                    {screenOffOptions.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
                       </option>
@@ -389,7 +554,7 @@ export function SettingsPage() {
                 </div>
 
                 <div className="setting-row">
-                  <span className="setting-label">空闲自动关机</span>
+                  <span className="setting-label">{t("settings.autoShutdown")}</span>
                   <select
                     className="select input-sm"
                     value={data.power.auto_shutdown_s}
@@ -399,7 +564,7 @@ export function SettingsPage() {
                       })
                     }
                   >
-                    {SHUTDOWN_OPTIONS.map((o) => (
+                    {shutdownOptions.map((o) => (
                       <option key={o.value} value={o.value}>
                         {o.label}
                       </option>
@@ -407,19 +572,11 @@ export function SettingsPage() {
                   </select>
                 </div>
 
-                {(
-                  [
-                    ["auto_suspend", "息屏后自动休眠"],
-                    ["perf_mode", "性能模式"],
-                    ["playback_counts_as_activity", "播放时保持常亮"],
-                    ["vis_high_fps", "频谱高帧率"],
-                    ["vis_keep_awake", "频谱界面不息屏"],
-                  ] as const
-                ).map(([k, label]) => {
+                {POWER_TOGGLES.map(({ key: k, labelKey }) => {
                   const on = Boolean(data.power![k]);
                   return (
                     <div className="setting-row" key={k}>
-                      <span className="setting-label">{label}</span>
+                      <span className="setting-label">{t(labelKey)}</span>
                       <button
                         type="button"
                         role="switch"
@@ -439,7 +596,7 @@ export function SettingsPage() {
           {data?.display && (
             <section className="card">
               <div className="card-header">
-                <h3 className="card-title">显示加速</h3>
+                <h3 className="card-title">{t("settings.displayAccel")}</h3>
               </div>
 
               <div className="setting-list">
@@ -453,7 +610,7 @@ export function SettingsPage() {
                         className="setting-label"
                         style={disabled ? { opacity: 0.45 } : undefined}
                       >
-                        {f.label}
+                        {t(f.labelKey)}
                       </span>
                       <button
                         type="button"

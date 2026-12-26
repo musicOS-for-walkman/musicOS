@@ -2,8 +2,9 @@ import { useState, type FormEvent } from "react";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { Disc3, Moon, Sun } from "lucide-react";
 import { api, ApiError } from "../api/client";
-import { useAuth } from "../context/AuthContext";
 import type { ThemeMode } from "../components/AppShell";
+import { useAuth } from "../context/AuthContext";
+import { useI18n } from "../i18n";
 
 interface PairPageProps {
   theme: ThemeMode;
@@ -19,6 +20,7 @@ function sanitizeNextPath(raw: string | null): string {
 
 export function PairPage({ theme, onToggleTheme }: PairPageProps) {
   const { status, authenticated, demoMode, refreshAuth } = useAuth();
+  const { lang, toggleLang, t, localizeToken } = useI18n();
   const [params] = useSearchParams();
   const navigate = useNavigate();
 
@@ -46,9 +48,9 @@ export function PairPage({ theme, onToggleTheme }: PairPageProps) {
       navigate(nextPath, { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
-        setError(err.message);
+        setError(localizeToken(err.message));
       } else {
-        setError("连接失败");
+        setError(t("pair.connectFailed"));
       }
     } finally {
       setSubmitting(false);
@@ -71,19 +73,39 @@ export function PairPage({ theme, onToggleTheme }: PairPageProps) {
             </div>
           </div>
 
-          <button
-            type="button"
-            className="icon-btn"
-            onClick={onToggleTheme}
-            aria-label="切换主题"
-          >
-            {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
-          </button>
+          <div className="toolbar-group">
+            <button
+              type="button"
+              className="lang-btn"
+              onClick={toggleLang}
+              title={t("shell.switchLang")}
+              aria-label={t("shell.switchLang")}
+            >
+              <span className={lang === "zh-CN" ? "lang-active" : undefined}>
+                {t("lang.zhLabel")}
+              </span>
+              <span className="lang-sep">/</span>
+              <span className={lang === "en-US" ? "lang-active" : undefined}>
+                {t("lang.enLabel")}
+              </span>
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onToggleTheme}
+              title={
+                theme === "dark" ? t("shell.themeLight") : t("shell.themeDark")
+              }
+              aria-label={t("shell.toggleTheme")}
+            >
+              {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+          </div>
         </div>
 
         <div className="field">
           <label className="field-label" htmlFor="pair-code">
-            8 位配对码
+            {t("pair.codeLabel")}
           </label>
           <input
             id="pair-code"
@@ -102,7 +124,7 @@ export function PairPage({ theme, onToggleTheme }: PairPageProps) {
 
         <div className="field">
           <label className="field-label" htmlFor="pair-label">
-            设备名称（可选）
+            {t("pair.deviceLabel")}
           </label>
           <input
             id="pair-label"
@@ -121,7 +143,7 @@ export function PairPage({ theme, onToggleTheme }: PairPageProps) {
             checked={remember}
             onChange={(e) => setRemember(e.target.checked)}
           />
-          <span>记住此浏览器（30 天）</span>
+          <span>{t("pair.rememberBrowser")}</span>
         </label>
 
         {error && <div className="banner banner-warn">{error}</div>}
@@ -132,7 +154,7 @@ export function PairPage({ theme, onToggleTheme }: PairPageProps) {
           disabled={submitting || !code.trim()}
           style={{ width: "100%", height: 38 }}
         >
-          {submitting ? "验证中…" : "确认配对"}
+          {submitting ? t("pair.verifying") : t("pair.confirmPair")}
         </button>
       </form>
     </div>

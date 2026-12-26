@@ -107,14 +107,20 @@ SettingsRow add_row(SettingsUI *s, int y, int h, const char *icon,
     int value_x = 250;
     int value_w = 206;
     int title_w = 210;
-    if (chevron) {
-        value_x = 312;
-        value_w = 112;
-        title_w = 220;
+    if (chevron && !value) {
+        title_w = 428 - tx;
+    } else if (chevron && !icon) {
+        value_x = 256;
+        value_w = 168;
+        title_w = 224;
+    } else if (chevron) {
+        value_x = 324;
+        value_w = 100;
+        title_w = 240;
     } else if (icon && value) {
-        value_x = 340;
-        value_w = 96;
-        title_w = 248;
+        value_x = 312;
+        value_w = 144;
+        title_w = 228;
     } else if (icon) {
         title_w = 364;
     } else if (!value) {
@@ -247,7 +253,7 @@ void back_cb(lv_event_t *e) {
 
 static void make_shell(SettingsUI *s, lv_obj_t *parent) {
     UiShellParams p = {
-        .title = "设置",
+        .title = TR(STR_SET_PAGE_ROOT),
         .title_font = s->fonts->text_lg,
         .sub_font = s->fonts->text_sm,
         .icon_font = s->fonts->icon_xl,
@@ -269,7 +275,7 @@ static void make_shell(SettingsUI *s, lv_obj_t *parent) {
 /* ------------------------------------------------------------------ */
 
 void empty_page(SettingsUI *s) {
-    lv_obj_t *l = ui_label_new(s->host, "暂无设置项", s->fonts->text_base, C_DIM, 0, 320);
+    lv_obj_t *l = ui_label_new(s->host, TR(STR_SET_EMPTY_PAGE), s->fonts->text_base, C_DIM, 0, 320);
     lv_obj_set_width(l, UI_SCREEN_W);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
 }
@@ -299,17 +305,21 @@ void settings_build_page(SettingsUI *s) {
     gpu_panel_reset();
 
     const SettingsPageDef *def = settings_page_def(s->page);
-    const char *title = def && def->title ? def->title : "设置";
-    const char *sub = def && def->subtitle ? def->subtitle : "";
+    const char *title = (def && def->title_id != STR_NONE)
+                            ? TR(def->title_id) : TR(STR_SET_PAGE_ROOT);
+    const char *sub = (def && def->subtitle_id != STR_NONE)
+                          ? TR(def->subtitle_id) : "";
     if (s->page == PAGE_OPTION) {
         int k = s->option_kind;
         if (k < 0 || k > OPT_MIX_BITS) k = OPT_DIM;
-        title = OPTION_TABLES[k].title;
-        sub = OPTION_TABLES[k].sub ? OPTION_TABLES[k].sub : "";
+        title = TR(OPTION_TABLES[k].title_id);
+        sub = OPTION_TABLES[k].sub_id != STR_NONE
+                  ? TR(OPTION_TABLES[k].sub_id) : "";
     } else if (s->page == PAGE_LOG_VIEW) {
         const char *name = strrchr(s->log_path, '/');
-        title = name ? name + 1 : (s->log_path[0] ? s->log_path : "日志");
-        sub = s->log_path[0] ? s->log_path : "未选择文件";
+        title = name ? name + 1
+                     : (s->log_path[0] ? s->log_path : TR(STR_SET_PAGE_LOGS));
+        sub = s->log_path[0] ? s->log_path : TR(STR_SET_LOG_NO_FILE);
     }
 
     int no_sub = (!sub || !sub[0]);
@@ -352,6 +362,9 @@ static SettingsPage page_from_name(const char *name, int *option_kind) {
     if (!strcmp(name, "ignored") || !strcmp(name, "settings-ignored"))
         return PAGE_IGNORED;
     if (!strcmp(name, "region") || !strcmp(name, "settings-region")) return PAGE_REGION;
+    if (!strcmp(name, "region-lang") || !strcmp(name, "language") ||
+        !strcmp(name, "settings-language"))
+        return PAGE_REGION_LANG;
     if (!strcmp(name, "region-tz") || !strcmp(name, "timezone")) return PAGE_REGION_TZ;
     if (!strcmp(name, "region-time")) return PAGE_REGION_TIME;
     if (!strcmp(name, "display") || !strcmp(name, "settings-display")) return PAGE_DISPLAY;

@@ -65,13 +65,13 @@ static int write_file(const EqState *st, const char *path, const char *name,
         used += (size_t)n;
     }
     if (fsutil_write_atomic(path, buf, used) != 0) {
-        set_err(err, errn, "保存 EQ 配置失败");
+        set_err(err, errn, "@i18n:EQ_PROF_SAVE_ERR");
         return -1;
     }
     return 0;
 
 too_long:
-    set_err(err, errn, "EQ 配置过大");
+    set_err(err, errn, "@i18n:EQ_PROF_TOO_LARGE");
     return -1;
 }
 
@@ -152,7 +152,7 @@ static int parse_file(const char *path, EqState *out, char *name_out,
     fclose(f);
     if (bad || version != 1 || seen_bands != EQ_BANDS || !seen_view ||
         !seen_family || !seen_auto || !seen_manual) {
-        set_err(err, errn, "EQ 配置无效，保留当前设置");
+        set_err(err, errn, "@i18n:EQ_PROF_INVALID");
         return -1;
     }
     tmp.dirty = 0;
@@ -164,11 +164,11 @@ static int parse_file(const char *path, EqState *out, char *name_out,
 int eq_profile_save(const EqState *st, const char *dir, char *err,
                     size_t errn) {
     if (!st || !dir || !dir[0]) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     if (fsutil_mkdir_p(dir) != 0) {
-        set_err(err, errn, "无法创建 EQ 配置目录");
+        set_err(err, errn, "@i18n:EQ_PROF_MKDIR");
         return -1;
     }
     char path[640];
@@ -178,7 +178,7 @@ int eq_profile_save(const EqState *st, const char *dir, char *err,
 
 int eq_profile_load(EqState *st, const char *dir, char *err, size_t errn) {
     if (!st || !dir || !dir[0]) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     char path[640];
@@ -217,17 +217,17 @@ static int copy_name(const char *name, char out[EQ_PROFILE_NAME_MAX + 1],
 
 int eq_profile_name_valid(const char *name, char *err, size_t errn) {
     if (!name || !name[0]) {
-        set_err(err, errn, "名称不能为空");
+        set_err(err, errn, "@i18n:EQ_PROF_EMPTY_NAME");
         return 0;
     }
     size_t n = strlen(name);
     if (n > EQ_PROFILE_NAME_MAX) {
-        set_err(err, errn, "名称最多 24 个字符");
+        set_err(err, errn, "@i18n:EQ_PROF_NAME_LONG");
         return 0;
     }
     for (const unsigned char *p = (const unsigned char *)name; *p; p++) {
         if (*p < 0x20 || *p == 0x7f) {
-            set_err(err, errn, "名称包含非法字符");
+            set_err(err, errn, "@i18n:EQ_PROF_NAME_BAD");
             return 0;
         }
     }
@@ -253,7 +253,7 @@ static int next_id(const char *dir, char *out, size_t n, char *err,
         closedir(d);
     }
     if (max >= 9999) {
-        set_err(err, errn, "配置数量已达上限");
+        set_err(err, errn, "@i18n:EQ_PROF_LIMIT");
         return -1;
     }
     snprintf(out, n, "p%04lu", max + 1);
@@ -286,7 +286,7 @@ static int profile_info_cmp(const void *a, const void *b) {
 int eq_profile_store_list(const char *dir, EqProfileInfo *out, int max,
                           int *count, char *err, size_t errn) {
     if (!dir || !out || max <= 0) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     *count = 0;
@@ -298,7 +298,7 @@ int eq_profile_store_list(const char *dir, EqProfileInfo *out, int max,
             set_err(err, errn, "");
             return 0;
         }
-        set_err(err, errn, "无法读取配置目录");
+        set_err(err, errn, "@i18n:EQ_PROF_READDIR");
         return -1;
     }
     struct dirent *de;
@@ -334,7 +334,7 @@ int eq_profile_store_list(const char *dir, EqProfileInfo *out, int max,
 int eq_profile_store_load(EqState *st, const char *dir, const char *id,
                           char *err, size_t errn) {
     if (!st || !dir || !id_valid(id)) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     char path[672];
@@ -346,7 +346,7 @@ int eq_profile_store_save_as(const EqState *st, const char *dir,
                              const char *name, char *id_out, size_t idn,
                              char *err, size_t errn) {
     if (!st || !dir || !dir[0]) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     char clean[EQ_PROFILE_NAME_MAX + 1];
@@ -357,19 +357,19 @@ int eq_profile_store_save_as(const EqState *st, const char *dir,
                               errn) != 0)
         return -1;
     if (used >= EQ_PROFILE_MAX) {
-        set_err(err, errn, "配置数量已达上限");
+        set_err(err, errn, "@i18n:EQ_PROF_LIMIT");
         return -1;
     }
     int taken = 0;
     if (name_taken(dir, clean, NULL, &taken, err, errn) != 0) return -1;
     if (taken) {
-        set_err(err, errn, "同名配置已存在");
+        set_err(err, errn, "@i18n:EQ_PROF_DUP");
         return -1;
     }
     char pdir[640];
     profiles_dir(dir, pdir, sizeof(pdir));
     if (fsutil_mkdir_p(pdir) != 0) {
-        set_err(err, errn, "无法创建配置目录");
+        set_err(err, errn, "@i18n:EQ_PROF_MKDIR");
         return -1;
     }
     char id[16];
@@ -388,7 +388,7 @@ int eq_profile_store_save_as(const EqState *st, const char *dir,
 int eq_profile_store_update(const EqState *st, const char *dir,
                             const char *id, char *err, size_t errn) {
     if (!st || !dir || !id_valid(id)) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     char path[672];
@@ -397,7 +397,7 @@ int eq_profile_store_update(const EqState *st, const char *dir,
     char name[EQ_PROFILE_NAME_MAX + 1];
     int rc = parse_file(path, &old, name, sizeof(name), err, errn);
     if (rc != 0) {
-        if (rc == 1) set_err(err, errn, "配置不存在");
+        if (rc == 1) set_err(err, errn, "@i18n:EQ_PROF_NOT_FOUND");
         return -1;
     }
     return write_file(st, path, name, err, errn);
@@ -406,7 +406,7 @@ int eq_profile_store_update(const EqState *st, const char *dir,
 int eq_profile_store_rename(const char *dir, const char *id,
                             const char *name, char *err, size_t errn) {
     if (!dir || !id_valid(id)) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     char clean[EQ_PROFILE_NAME_MAX + 1];
@@ -414,7 +414,7 @@ int eq_profile_store_rename(const char *dir, const char *id,
     int taken = 0;
     if (name_taken(dir, clean, id, &taken, err, errn) != 0) return -1;
     if (taken) {
-        set_err(err, errn, "同名配置已存在");
+        set_err(err, errn, "@i18n:EQ_PROF_DUP");
         return -1;
     }
     char path[672];
@@ -423,7 +423,7 @@ int eq_profile_store_rename(const char *dir, const char *id,
     char old_name[EQ_PROFILE_NAME_MAX + 1];
     int rc = parse_file(path, &st, old_name, sizeof(old_name), err, errn);
     if (rc != 0) {
-        if (rc == 1) set_err(err, errn, "配置不存在");
+        if (rc == 1) set_err(err, errn, "@i18n:EQ_PROF_NOT_FOUND");
         return -1;
     }
     if (write_file(&st, path, clean, err, errn) != 0) return -1;
@@ -441,13 +441,13 @@ int eq_profile_store_rename(const char *dir, const char *id,
 int eq_profile_store_delete(const char *dir, const char *id, char *err,
                             size_t errn) {
     if (!dir || !id_valid(id)) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     char path[672];
     profile_path(dir, id, path, sizeof(path));
     if (unlink(path) != 0) {
-        set_err(err, errn, errno == ENOENT ? "配置不存在" : "删除配置失败");
+        set_err(err, errn, errno == ENOENT ? "@i18n:EQ_PROF_NOT_FOUND" : "@i18n:EQ_PROF_DEL_ERR");
         return -1;
     }
     char aid[16], aname[EQ_PROFILE_NAME_MAX + 1];
@@ -506,7 +506,7 @@ int eq_profile_store_active_load(const char *dir, char *id_out, size_t idn,
 int eq_profile_store_active_set(const char *dir, const char *id,
                                 const char *name, char *err, size_t errn) {
     if (!dir || !id_valid(id)) {
-        set_err(err, errn, "参数无效");
+        set_err(err, errn, "@i18n:EQ_INVALID");
         return -1;
     }
     char path[640];
@@ -519,7 +519,7 @@ int eq_profile_store_active_set(const char *dir, const char *id,
         n = snprintf(buf, sizeof(buf), "id=%s\n", id);
     if (n < 0 || n >= (int)sizeof(buf) ||
         fsutil_write_atomic(path, buf, (size_t)n) != 0) {
-        set_err(err, errn, "无法保存当前配置");
+        set_err(err, errn, "@i18n:EQ_PROF_ACTIVE_ERR");
         return -1;
     }
     set_err(err, errn, "");

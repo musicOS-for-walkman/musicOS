@@ -49,6 +49,14 @@ static int text_cmp(const char *a, const char *b) {
     return r ? r : strcmp(a, b);
 }
 
+static int key_cmp(const char *a, const char *b, const char *unknown_tok) {
+    int ua = (!a || !a[0] || !strcmp(a, unknown_tok));
+    int ub = (!b || !b[0] || !strcmp(b, unknown_tok));
+    if (ua != ub) return ua ? 1 : -1;
+    if (ua) return 0;
+    return text_cmp(a, b);
+}
+
 static const char *album_artist_key(const MfTrackInfo *t) {
     if (t->album_artist[0]) return t->album_artist;
     if (t->artist[0]) return t->artist;
@@ -61,10 +69,12 @@ int ui_lib_index_cmp(int ia, int ib) {
     const MfTrackInfo *b = ui_lib_borrow(ib);
     if (!a) return -1;
     if (!b) return 1;
-    int r = text_cmp(album_artist_key(a), album_artist_key(b));
+    int r = key_cmp(album_artist_key(a), album_artist_key(b),
+                    UI_LIB_UNKNOWN_ARTIST);
     if (r) return r;
-    r = text_cmp(a->album[0] ? a->album : UI_LIB_UNKNOWN_ALBUM,
-                 b->album[0] ? b->album : UI_LIB_UNKNOWN_ALBUM);
+    r = key_cmp(a->album[0] ? a->album : UI_LIB_UNKNOWN_ALBUM,
+                b->album[0] ? b->album : UI_LIB_UNKNOWN_ALBUM,
+                UI_LIB_UNKNOWN_ALBUM);
     if (r) return r;
     int da = a->disc_no > 0 ? a->disc_no : 1;
     int db = b->disc_no > 0 ? b->disc_no : 1;

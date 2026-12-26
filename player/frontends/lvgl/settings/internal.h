@@ -16,6 +16,7 @@
 #define PLAYER_SETTINGS_INTERNAL_H
 
 #include "frontends/lvgl/settings/settings.h"
+#include "shared/i18n.h"
 #include "shared/pathcfg.h"
 #include "shared/platform.h"
 #include "shared/power.h"
@@ -41,6 +42,7 @@ typedef enum {
     PAGE_IGNORED,
     PAGE_STATS,
     PAGE_REGION,
+    PAGE_REGION_LANG,
     PAGE_REGION_TZ,
     PAGE_REGION_TIME,
     PAGE_DISPLAY,
@@ -115,8 +117,8 @@ typedef struct {
  * page is one entry plus its builder. */
 typedef struct {
     SettingsPage page;
-    const char *title;      /* NULL: computed by settings_build_page() */
-    const char *subtitle;   /* NULL: computed by settings_build_page() */
+    UiStrId title_id;       /* STR_NONE: computed by settings_build_page() */
+    UiStrId subtitle_id;    /* STR_NONE: computed by settings_build_page() */
     void (*build)(SettingsUI *s);
     void (*refresh)(SettingsUI *s);   /* NULL: no live update */
     unsigned flags;
@@ -339,7 +341,8 @@ typedef struct {              /* PAGE_WEB */
     int updating;
 } SettingsWebRefs;
 
-typedef struct {              /* PAGE_REGION / PAGE_REGION_TZ / PAGE_REGION_TIME */
+typedef struct {              /* PAGE_REGION / LANG / TZ / TIME */
+    SettingsRow lang_row;
     SettingsRow clock_row;
     SettingsRow tz_row;
     SettingsRow ntp_row;
@@ -480,10 +483,11 @@ typedef enum {
 } PowerOptionKind;
 
 typedef struct {
-    const char *title;
-    const char *sub;
-    const char *section;
+    UiStrId title_id;
+    UiStrId sub_id;
+    UiStrId section_id;
     const int *values;
+    const UiStrId *label_ids;
     const char *const *labels;
     int count;
 } PowerOptionTable;
@@ -526,6 +530,7 @@ void build_sound_balance(SettingsUI *s);
 void build_loudness_target(SettingsUI *s);
 void build_region(SettingsUI *s);
 void refresh_region(SettingsUI *s);
+void build_region_lang(SettingsUI *s);
 void build_region_tz(SettingsUI *s);
 void build_region_time(SettingsUI *s);
 void refresh_advanced(SettingsUI *s);

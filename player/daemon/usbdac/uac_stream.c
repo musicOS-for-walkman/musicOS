@@ -45,7 +45,7 @@ int pcm_setup(snd_pcm_t *pcm, unsigned rate, int buffer_ms,
     if ((rc = snd_pcm_hw_params_set_rate_near(pcm, hw, &actual, &dir)) < 0)
         goto fail;
     if (actual != rate) {
-        snprintf(err, errn, "采样率 %u Hz 不被音频设备支持", rate);
+        snprintf(err, errn, "@i18n:UAC_RATE_UNSUP|%u", rate);
         return -1;
     }
 
@@ -84,7 +84,7 @@ int open_capture(unsigned rate, int buffer_ms, char *err, size_t errn) {
     int rc = snd_pcm_open(&g.cap, UAC_CAPTURE_DEV, SND_PCM_STREAM_CAPTURE,
                           SND_PCM_NONBLOCK);
     if (rc < 0) {
-        snprintf(err, errn, "打开 UAC 采集失败：%s", snd_strerror(rc));
+        snprintf(err, errn, "@i18n:UAC_CAP_OPEN|%s", snd_strerror(rc));
         g.cap = NULL;
         return -1;
     }
@@ -96,7 +96,7 @@ int open_capture(unsigned rate, int buffer_ms, char *err, size_t errn) {
     }
     if ((rc = snd_pcm_prepare(g.cap)) < 0 ||
         (rc = snd_pcm_start(g.cap)) < 0) {
-        snprintf(err, errn, "启动 UAC 采集失败：%s", snd_strerror(rc));
+        snprintf(err, errn, "@i18n:UAC_CAP_START|%s", snd_strerror(rc));
         snd_pcm_close(g.cap);
         g.cap = NULL;
         return -1;
@@ -132,7 +132,7 @@ int open_playback(const char *dev, unsigned rate, int buffer_ms,
     int rc = snd_pcm_open(&g.play, dev, SND_PCM_STREAM_PLAYBACK,
                           SND_PCM_NONBLOCK);
     if (rc < 0) {
-        snprintf(err, errn, "打开输出 %s 失败：%s", dev, snd_strerror(rc));
+        snprintf(err, errn, "@i18n:UAC_OUT_OPEN|%s|%s", dev, snd_strerror(rc));
         g.play = NULL;
         return -1;
     }
@@ -248,7 +248,7 @@ void enter_stream(int rate, int bits) {
         g_mix_feed = 1;
         if (mix_source_config(MIX_SRC_EXTERNAL, rate, 2) != 0) {
             close_stream();
-            stream_error("混音源配置失败");
+            stream_error("@i18n:BTSINK_MIX_ERR");
             return;
         }
         mix_source_drift_enable(MIX_SRC_EXTERNAL, 100);
@@ -345,11 +345,11 @@ void route_check(void) {
             bt = 0;
             if (open_playback(dev, (unsigned)rate, buffer_ms, err,
                               sizeof(err)) != 0) {
-                stream_error("蓝牙与本机输出均无法打开");
+                stream_error("@i18n:UAC_NO_OUTPUT");
                 return;
             }
         } else {
-            stream_error("本机输出切换失败");
+            stream_error("@i18n:UAC_LOCAL_SWITCH");
             return;
         }
     }
@@ -405,7 +405,7 @@ int capture_append(void) {
         if (n == -EPIPE || n == -ESTRPIPE) {
             int startup = (!g.play_prepared && g.stream_frames == 0);
             if (snd_pcm_recover(g.cap, (int)n, 1) < 0) {
-                stream_error("UAC 采集缓冲溢出，无法恢复");
+                stream_error("@i18n:UAC_CAP_XRUN");
                 return -1;
             }
             if (!startup) g.xrun++;
@@ -413,7 +413,7 @@ int capture_append(void) {
                     snd_strerror((int)n));
             return 0;
         }
-        stream_error("UAC 采集读取出错");
+        stream_error("@i18n:UAC_CAP_READ");
         return -1;
     }
     if (n == 0) return 0;
@@ -502,7 +502,7 @@ static int bt_fallback_local(void) {
     g.bt_retry_until = now_s() + 5.0;
     if (open_playback(UAC_PLAYBACK_DEV, (unsigned)rate, buffer_ms,
                       err, sizeof(err)) != 0) {
-        stream_error("蓝牙与本机输出均无法打开");
+        stream_error("@i18n:UAC_NO_OUTPUT");
         return -1;
     }
     g.play_bt = 0;
@@ -528,7 +528,7 @@ int playback_write_pending(void) {
                     if (bt_fallback_local() == 0) return 0;
                     return -1;
                 }
-                stream_error("本机输出准备失败");
+                stream_error("@i18n:UAC_OUT_PREP");
                 return -1;
             }
             g.play_prepared = 1;
@@ -544,7 +544,7 @@ int playback_write_pending(void) {
                         if (bt_fallback_local() == 0) return 0;
                         return -1;
                     }
-                    stream_error("本机输出缓冲欠载，无法恢复");
+                    stream_error("@i18n:UAC_OUT_XRUN");
                     return -1;
                 }
                 g.play_prepared = 0;
@@ -558,7 +558,7 @@ int playback_write_pending(void) {
                 if (bt_fallback_local() == 0) return 0;
                 return -1;
             }
-            stream_error("本机输出写入失败");
+            stream_error("@i18n:BTSINK_WRITE_ERR");
             return -1;
         }
         if (w == 0) return 0;

@@ -10,6 +10,7 @@
 #include "frontends/lvgl/visualizer/internal.h"
 #include "frontends/lvgl/ui/ui_audio.h"
 #include "frontends/lvgl/ui/gpu_scene.h"
+#include "shared/i18n.h"
 
 #include "frontends/lvgl/app/display_lvgl.h"
 
@@ -21,8 +22,8 @@
 #define VIS_UI_W UI_SCREEN_W
 #define VIS_UI_H UI_SCREEN_H
 
-static const char *const MODE_NAMES[VIS_MODE_COUNT] = {
-    "示波器", "频谱", "磁带"
+static const UiStrId MODE_NAME_IDS[VIS_MODE_COUNT] = {
+    STR_VIS_MODE_SCOPE, STR_VIS_MODE_FFT, STR_VIS_MODE_TAPE
 };
 
 /* ------------------------------------------------------------------ */
@@ -129,7 +130,7 @@ static void chooser_build(Visualizer *v) {
     lv_obj_set_style_radius(card, 18, 0);
     lv_obj_set_clickable(card, true); /* absorb scrim taps */
 
-    lv_obj_t *title = ui_label_new(card, "可视化", v->fonts->text_lg, C_STRONG,
+    lv_obj_t *title = ui_label_new(card, TR(STR_VIS_TITLE), v->fonts->text_lg, C_STRONG,
                                    24, 20);
     (void)title;
     lv_obj_t *line = ui_obj_new(card, 24, 66, 384, 1);
@@ -137,13 +138,13 @@ static void chooser_build(Visualizer *v) {
     lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
 
     chooser_row(v, card, 78, VIS_MODE_SCOPE, LV_SYMBOL_AUDIO,
-                "示波器", "双通道波形 + VU");
+                TR(STR_VIS_MODE_SCOPE), TR(STR_VIS_SCOPE_SUB));
     chooser_row(v, card, 172, VIS_MODE_FFT, LV_SYMBOL_BARS,
-                "频谱", "对数频谱");
+                TR(STR_VIS_MODE_FFT), TR(STR_VIS_FFT_SUB));
     chooser_row(v, card, 266, VIS_MODE_TAPE, LV_SYMBOL_VIDEO,
-                "磁带", "横屏");
+                TR(STR_VIS_MODE_TAPE), TR(STR_VIS_TAPE_SUB));
 
-    ui_button(card, 24, 386, 384, 48, "取消", v->fonts->text_base,
+    ui_button(card, 24, 386, 384, 48, TR(STR_CANCEL), v->fonts->text_base,
               UI_BTN_OUTLINE, chooser_cancel_cb, v);
     lv_obj_move_foreground(v->chooser);
 }
@@ -186,7 +187,7 @@ static void full_double_tap_cb(lv_event_t *e) {
 }
 
 static void common_footer_create(Visualizer *v) {
-    v->lbl_mode = ui_label_new(v->full, MODE_NAMES[v->mode],
+    v->lbl_mode = ui_label_new(v->full, TR(MODE_NAME_IDS[v->mode]),
                                v->fonts->text_sm, C_DIM, 28, 20);
     v->lbl_stat = ui_label_new(v->full, "", v->fonts->text_xs, C_MUTED, 250, 24);
     ui_label_dot(v->lbl_stat, 202, 22, LV_TEXT_ALIGN_RIGHT);
@@ -211,7 +212,7 @@ static void common_footer_create(Visualizer *v) {
                                    28, VIS_FOOTER_TIME_Y);
     ui_label_dot(v->lbl_duration, 424, 22, LV_TEXT_ALIGN_RIGHT);
 
-    v->lbl_hint = ui_label_new(v->full, "双击屏幕退出", v->fonts->text_xs,
+    v->lbl_hint = ui_label_new(v->full, TR(STR_VIS_EXIT_HINT), v->fonts->text_xs,
                                C_DIM, 250, VIS_FOOTER_HINT_Y);
     ui_label_dot(v->lbl_hint, 202, 22, LV_TEXT_ALIGN_RIGHT);
 }
@@ -339,7 +340,7 @@ void vis_update_footer(Visualizer *v) {
     lv_obj_set_width(v->bar_fill, w);
 
     ui_label_set_if_changed(v->lbl_title,
-                            v->info.title[0] ? v->info.title : "未播放");
+                            v->info.title[0] ? v->info.title : TR(STR_VIS_NOT_PLAYING));
     ui_label_set_if_changed(v->lbl_artist,
                             v->info.artist[0] ? v->info.artist : "—");
     ui_label_set_if_changed(v->lbl_stat, v->stat);

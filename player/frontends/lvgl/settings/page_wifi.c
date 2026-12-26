@@ -12,26 +12,28 @@
 #include <string.h>
 
 static const char *sec_label(const char *sec) {
-    if (!sec || !strcmp(sec, "open")) return "开放";
+    if (!sec || !strcmp(sec, "open")) return TR(STR_WIFI_SEC_OPEN);
     if (!strcmp(sec, "wep")) return "WEP";
     if (!strcmp(sec, "wpa_psk")) return "WPA";
     if (!strcmp(sec, "wpa2_psk")) return "WPA2";
     if (!strcmp(sec, "wpa2_wpa3")) return "WPA2/WPA3";
-    if (!strcmp(sec, "wpa3_only")) return "仅 WPA3（不支持）";
-    if (!strcmp(sec, "eap")) return "企业网 802.1X（不支持）";
+    if (!strcmp(sec, "wpa3_only")) return TR(STR_WIFI_SEC_WPA3_ONLY);
+    if (!strcmp(sec, "eap")) return TR(STR_WIFI_SEC_EAP);
     return sec;
 }
 
-static const char *state_label(const SettingsWifiStatus *w) {
-    if (!w->available) return "硬件未就绪";
-    if (!w->powered || !strcmp(w->state, "off")) return "已关闭";
-    if (!strcmp(w->state, "starting")) return "正在开启…";
-    if (!strcmp(w->state, "connecting")) return "正在连接…";
-    if (!strcmp(w->state, "obtaining_ip")) return "正在获取 IP…";
-    if (w->connected && w->ssid[0]) return "已连接";
-    if (w->scanning || !strcmp(w->state, "scanning")) return "正在扫描…";
-    if (!strcmp(w->state, "error") && w->error[0]) return w->error;
-    return "未连接";
+static const char *state_label(const SettingsWifiStatus *w, char *buf,
+                               size_t cap) {
+    if (!w->available) return TR(STR_WIFI_HW_NOT_READY);
+    if (!w->powered || !strcmp(w->state, "off")) return TR(STR_DISABLED);
+    if (!strcmp(w->state, "starting")) return TR(STR_WIFI_STARTING);
+    if (!strcmp(w->state, "connecting")) return TR(STR_WIFI_CONNECTING);
+    if (!strcmp(w->state, "obtaining_ip")) return TR(STR_WIFI_OBTAINING_IP);
+    if (w->connected && w->ssid[0]) return TR(STR_CONNECTED);
+    if (w->scanning || !strcmp(w->state, "scanning")) return TR(STR_WIFI_SCANNING);
+    if (!strcmp(w->state, "error") && w->error[0])
+        return i18n_localize(w->error, buf, cap);
+    return TR(STR_DISCONNECTED);
 }
 
 static int wifi_status_equal(const SettingsWifiStatus *a,
@@ -106,7 +108,7 @@ static void wifi_disconnect_cb(lv_event_t *e) {
     wifi_close_modals(s);
     if (s->hooks.wifi_disconnect) {
         (void)s->hooks.wifi_disconnect(s->hooks.ctx);
-        show_toast(s, "正在断开 Wi-Fi…");
+        show_toast(s, TR(STR_WIFI_DISCONNECTING));
     }
 }
 
@@ -118,7 +120,7 @@ static void wifi_forget_cb(lv_event_t *e) {
     wifi_close_modals(s);
     if (s->hooks.wifi_forget) {
         (void)s->hooks.wifi_forget(s->hooks.ctx, target);
-        show_toast(s, "已忘记该网络");
+        show_toast(s, TR(STR_WIFI_FORGOTTEN));
     }
 }
 
@@ -130,7 +132,7 @@ static void wifi_connect_saved_cb(lv_event_t *e) {
     wifi_close_modals(s);
     if (s->hooks.wifi_connect) {
         (void)s->hooks.wifi_connect(s->hooks.ctx, target, NULL);
-        show_toast(s, "正在连接…");
+        show_toast(s, TR(STR_WIFI_CONNECTING));
     }
 }
 
@@ -165,8 +167,8 @@ static void wifi_show_sheet(SettingsUI *s, const char *ssid, int connected,
     if (connected) {
         char info[192];
         snprintf(info, sizeof(info),
-                 "IP：%s\nMAC：%s\n信号：%d dBm · 速率：%d Mbps",
-                 s->wifi.ip[0] ? s->wifi.ip : "获取中",
+                 TR(STR_WIFI_INFO_FMT),
+                 s->wifi.ip[0] ? s->wifi.ip : TR(STR_WIFI_OBTAINING),
                  s->wifi.mac[0] ? s->wifi.mac : "--",
                  s->wifi.rssi, s->wifi.link_speed_mbps);
         lv_obj_t *lbl = ui_label_new(card, info, s->fonts->text_sm, C_DIM, 24, y);
@@ -174,20 +176,20 @@ static void wifi_show_sheet(SettingsUI *s, const char *ssid, int connected,
         lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
         lv_obj_set_style_text_line_space(lbl, 6, 0);
         y += 96;
-        ui_button(card, 24, y, cw - 48, 56, "断开连接",
+        ui_button(card, 24, y, cw - 48, 56, TR(STR_WIFI_DISCONNECT_BTN),
                   s->fonts->text_base, UI_BTN_OUTLINE, wifi_disconnect_cb, s);
         y += 68;
     } else if (saved) {
-        ui_button(card, 24, y, cw - 48, 56, "连接此网络",
+        ui_button(card, 24, y, cw - 48, 56, TR(STR_WIFI_CONNECT_NET),
                   s->fonts->text_base, UI_BTN_ACCENT, wifi_connect_saved_cb, s);
         y += 68;
     }
     if (saved || connected) {
-        ui_button(card, 24, y, cw - 48, 56, "忘记网络",
+        ui_button(card, 24, y, cw - 48, 56, TR(STR_WIFI_FORGET_NET),
                   s->fonts->text_base, UI_BTN_DANGER, wifi_forget_cb, s);
         y += 68;
     }
-    ui_button(card, 24, y, cw - 48, 52, "取消",
+    ui_button(card, 24, y, cw - 48, 52, TR(STR_CANCEL),
               s->fonts->text_base, UI_BTN_OUTLINE, wifi_sheet_close_cb, s);
 }
 
@@ -196,7 +198,7 @@ static int wifi_pwd_validate(void *ctx, const char *text, char *err,
     (void)ctx;
     size_t n = text ? strlen(text) : 0;
     if (n < 8 || n > 63) {
-        snprintf(err, errn, "WPA2 密码需为 8-63 位字符");
+        snprintf(err, errn, "%s", TR(STR_WIFI_PWD_LEN_ERR));
         return -1;
     }
     return 0;
@@ -206,14 +208,14 @@ static int wifi_pwd_confirm(void *ctx, const char *text, char *err,
                             size_t errn) {
     SettingsUI *s = (SettingsUI *)ctx;
     if (!s || !s->hooks.wifi_connect || !s->wifi_target_ssid[0]) {
-        snprintf(err, errn, "Wi-Fi 后端未就绪");
+        snprintf(err, errn, "%s", TR(STR_WIFI_BACKEND_NA));
         return -1;
     }
     if (s->hooks.wifi_connect(s->hooks.ctx, s->wifi_target_ssid, text) < 0) {
-        snprintf(err, errn, "发起连接失败");
+        snprintf(err, errn, "%s", TR(STR_WIFI_CONNECT_ERR));
         return -1;
     }
-    show_toast(s, "正在连接…");
+    show_toast(s, TR(STR_WIFI_CONNECTING));
     return 0;
 }
 
@@ -230,9 +232,9 @@ static void wifi_open_pwd_pad(SettingsUI *s, const char *ssid) {
     UiTextPadConfig cfg;
     memset(&cfg, 0, sizeof(cfg));
     cfg.title = s->wifi_target_ssid;
-    cfg.placeholder = "输入 Wi-Fi 密码";
-    cfg.hint = "WPA/WPA2 密码（8-63 位 ASCII）";
-    cfg.confirm_label = "连接";
+    cfg.placeholder = TR(STR_WIFI_PWD_PLACEHOLDER);
+    cfg.hint = TR(STR_WIFI_PWD_HINT);
+    cfg.confirm_label = TR(STR_CONNECT);
     cfg.max_len = 63;
     cfg.password_mode = 1;
     cfg.no_trim = 1;
@@ -252,10 +254,10 @@ static void wifi_power_sw_cb(lv_event_t *e) {
         s->pg.wifi.updating = 1;
         lv_obj_set_state(s->pg.wifi.power_sw, LV_STATE_CHECKED, on ? 0 : 1);
         s->pg.wifi.updating = 0;
-        show_toast(s, "无法切换 Wi-Fi 开关");
+        show_toast(s, TR(STR_WIFI_TOGGLE_ERR));
         return;
     }
-    show_toast(s, on ? "正在开启 Wi-Fi…" : "正在关闭 Wi-Fi…");
+    show_toast(s, on ? TR(STR_WIFI_TURNING_ON) : TR(STR_WIFI_TURNING_OFF));
 }
 
 static void wifi_keep_awake_sw_cb(lv_event_t *e) {
@@ -268,7 +270,7 @@ static void wifi_keep_awake_sw_cb(lv_event_t *e) {
         s->pg.wifi.updating = 1;
         lv_obj_set_state(s->pg.wifi.keep_awake_sw, LV_STATE_CHECKED, on ? 0 : 1);
         s->pg.wifi.updating = 0;
-        show_toast(s, "保存失败");
+        show_toast(s, TR(STR_WIFI_SAVE_ERR));
         return;
     }
 }
@@ -277,10 +279,10 @@ static void wifi_scan_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s || !s->hooks.wifi_scan) return;
     if (s->hooks.wifi_scan(s->hooks.ctx) < 0) {
-        show_toast(s, "扫描请求失败");
+        show_toast(s, TR(STR_WIFI_SCAN_ERR));
         return;
     }
-    show_toast(s, "正在扫描 2.4 GHz 网络…");
+    show_toast(s, TR(STR_WIFI_SCANNING_24G));
 }
 
 static void wifi_cur_cb(lv_event_t *e) {
@@ -297,7 +299,7 @@ static void wifi_net_cb(lv_event_t *e) {
     if (idx < 0 || idx >= s->wifi.network_count) return;
     const SettingsWifiNetwork *n = &s->wifi.networks[idx];
     if (!n->supported) {
-        show_toast(s, "当前硬件仅支持 WPA/WPA2-PSK 与开放网络");
+        show_toast(s, TR(STR_WIFI_UNSUP_TOAST));
         return;
     }
     if (n->connected) {
@@ -311,7 +313,7 @@ static void wifi_net_cb(lv_event_t *e) {
     if (!strcmp(n->security, "open")) {
         if (s->hooks.wifi_connect) {
             (void)s->hooks.wifi_connect(s->hooks.ctx, n->ssid, NULL);
-            show_toast(s, "正在连接开放网络…");
+            show_toast(s, TR(STR_WIFI_CONN_OPEN));
         }
         return;
     }
@@ -323,14 +325,14 @@ void build_wifi(SettingsUI *s) {
     s->wifi_rendered = *w;
     int y = 12;
 
-    y = add_section(s, y, "无线网络（2.4 GHz）");
-    char sub[96];
+    y = add_section(s, y, TR(STR_WIFI_SEC_HEADER));
+    char sub[96], st_buf[128];
     if (!w->available)
-        snprintf(sub, sizeof(sub), "硬件不可用");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_WIFI_HW_UNAVAIL));
     else if (w->mac[0])
-        snprintf(sub, sizeof(sub), "%s · %s", state_label(w), w->mac);
+        snprintf(sub, sizeof(sub), "%s · %s", state_label(w, st_buf, sizeof(st_buf)), w->mac);
     else
-        snprintf(sub, sizeof(sub), "%s", state_label(w));
+        snprintf(sub, sizeof(sub), "%s", state_label(w, st_buf, sizeof(st_buf)));
 
     SettingsRow pwr = add_row(s, y, 96, LV_SYMBOL_WIFI, "Wi-Fi", sub, NULL, 0,
                               NULL, NULL);
@@ -341,8 +343,8 @@ void build_wifi(SettingsUI *s) {
     if (!w->available) lv_obj_add_state(s->pg.wifi.power_sw, LV_STATE_DISABLED);
     y += 96;
 
-    SettingsRow ka = add_row(s, y, 108, LV_SYMBOL_POWER, "休眠时保持 Wi-Fi",
-                             "息屏不进入深度休眠", NULL, 0,
+    SettingsRow ka = add_row(s, y, 108, LV_SYMBOL_POWER, TR(STR_WIFI_KEEP_AWAKE),
+                             TR(STR_WIFI_KEEP_AWAKE_SUB), NULL, 0,
                              NULL, NULL);
     ui_label_dot(ka.title, 260, 34, LV_TEXT_ALIGN_LEFT);
     ui_label_dot(ka.sub, 300, 26, LV_TEXT_ALIGN_LEFT);
@@ -351,30 +353,32 @@ void build_wifi(SettingsUI *s) {
     y += 116;
 
     if (w->error[0]) {
-        add_row(s, y, 88, LV_SYMBOL_WARNING, "连接提示", w->error, NULL, 0,
+        char err_buf[256];
+        add_row(s, y, 88, LV_SYMBOL_WARNING, TR(STR_WIFI_CONN_NOTICE),
+                i18n_localize(w->error, err_buf, sizeof(err_buf)), NULL, 0,
                 NULL, NULL);
         y += 96;
     }
 
     if (w->powered && w->connected && w->ssid[0]) {
-        y = add_section(s, y, "当前连接");
+        y = add_section(s, y, TR(STR_WIFI_CURRENT_SEC));
         char csub[128];
         snprintf(csub, sizeof(csub), "%s · %d dBm · %d Mbps",
-                 w->ip[0] ? w->ip : "获取 IP 中", w->rssi, w->link_speed_mbps);
-        add_row(s, y, 96, LV_SYMBOL_OK, w->ssid, csub, "详情", 1,
+                 w->ip[0] ? w->ip : TR(STR_WIFI_GETTING_IP), w->rssi, w->link_speed_mbps);
+        add_row(s, y, 96, LV_SYMBOL_OK, w->ssid, csub, TR(STR_WIFI_DETAILS), 1,
                 wifi_cur_cb, s);
         y += 104;
     }
 
     if (w->powered) {
-        y = add_section(s, y, "附近网络");
+        y = add_section(s, y, TR(STR_WIFI_NEARBY_SEC));
         add_row(s, y, 80, LV_SYMBOL_REFRESH,
-                w->scanning ? "正在扫描…" : "重新扫描",
+                w->scanning ? TR(STR_WIFI_SCANNING) : TR(STR_WIFI_RESCAN),
                 NULL, NULL, 0, wifi_scan_cb, s);
         y += 88;
 
         if (w->network_count == 0) {
-            add_row(s, y, 80, NULL, "暂无网络",
+            add_row(s, y, 80, NULL, TR(STR_WIFI_NO_NETWORKS),
                     NULL, NULL, 0,
                     NULL, NULL);
         } else {
@@ -383,9 +387,9 @@ void build_wifi(SettingsUI *s) {
                 char nsub[96];
                 snprintf(nsub, sizeof(nsub), "%s · %d dBm",
                          sec_label(n->security), n->rssi);
-                const char *val = n->connected ? "已连接"
-                                : !n->supported ? "不支持"
-                                : n->saved ? "已保存" : NULL;
+                const char *val = n->connected ? TR(STR_CONNECTED)
+                                : !n->supported ? TR(STR_NOT_SUPPORTED)
+                                : n->saved ? TR(STR_WIFI_SAVED) : NULL;
                 const char *ico = n->connected ? LV_SYMBOL_OK
                                 : !n->supported ? LV_SYMBOL_CLOSE
                                 : LV_SYMBOL_WIFI;

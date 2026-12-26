@@ -561,7 +561,7 @@ static void test_profile_store(void) {
     /* Duplicate names are rejected case-insensitively. */
     CHECK(eq_profile_store_save_as(&a, dir, "hd 600", id, sizeof(id), why,
                                    sizeof(why)) != 0);
-    CHECK(strstr(why, "同名") != NULL);
+    CHECK(strstr(why, "EQ_PROF_DUP") != NULL);
     CHECK(eq_profile_store_save_as(&a, dir, "WF-1000XM5", id, sizeof(id), why,
                                    sizeof(why)) == 0);
     CHECK(!strcmp(id, "p0002"));

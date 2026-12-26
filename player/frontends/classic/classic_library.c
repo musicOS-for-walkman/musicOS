@@ -5,6 +5,7 @@
 #endif
 
 #include "classic_library.h"
+#include "classic_i18n.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -19,14 +20,17 @@ static int ci_cmp(const char *a, const char *b) {
 static int cmp_album(const void *pa, const void *pb) {
     const ClassicAlbum *a = (const ClassicAlbum *)pa;
     const ClassicAlbum *b = (const ClassicAlbum *)pb;
-    int r = ci_cmp(a->name, b->name);
-    return r != 0 ? r : ci_cmp(a->artist, b->artist);
+    int r = ci_cmp(classic_localize_unknown(a->name),
+                   classic_localize_unknown(b->name));
+    return r != 0 ? r : ci_cmp(classic_localize_unknown(a->artist),
+                               classic_localize_unknown(b->artist));
 }
 
 static int cmp_artist(const void *pa, const void *pb) {
     const MfArtistInfo *a = (const MfArtistInfo *)pa;
     const MfArtistInfo *b = (const MfArtistInfo *)pb;
-    return ci_cmp(a->name, b->name);
+    return ci_cmp(classic_localize_unknown(a->name),
+                  classic_localize_unknown(b->name));
 }
 
 static const MfClient *g_sort_mf;
@@ -70,6 +74,9 @@ static int cmp_id_map(const void *pa, const void *pb) {
 
 static bool track_has_artist(const MfTrackInfo *t, const char *artist) {
     if (!t || !artist || !artist[0]) return false;
+    if (strcmp(artist, "@i18n:UNKNOWN_ARTIST") == 0 &&
+        !t->artist[0] && !t->album_artist[0] && t->artist_count == 0)
+        return true;
     if (t->artist[0] && ci_cmp(t->artist, artist) == 0) return true;
     if (t->album_artist[0] && ci_cmp(t->album_artist, artist) == 0) return true;
     for (int i = 0; i < t->artist_count && i < MF_MAX_TRACK_ARTISTS; i++) {
@@ -79,14 +86,14 @@ static bool track_has_artist(const MfTrackInfo *t, const char *artist) {
 }
 
 static const char *track_album_name(const MfTrackInfo *t) {
-    return (t && t->album[0]) ? t->album : "Unknown Album";
+    return (t && t->album[0]) ? t->album : "@i18n:UNKNOWN_ALBUM";
 }
 
 static const char *track_album_artist(const MfTrackInfo *t) {
-    if (!t) return "Unknown Artist";
+    if (!t) return "@i18n:UNKNOWN_ARTIST";
     if (t->album_artist[0]) return t->album_artist;
     if (t->artist[0]) return t->artist;
-    return "Unknown Artist";
+    return "@i18n:UNKNOWN_ARTIST";
 }
 
 static const char *track_cover_source(const MfTrackInfo *t) {
@@ -325,9 +332,11 @@ int classic_lib_folder_entries(const MfClient *mf, const char *dir_prefix,
                 out[n].lib_index = -1;
                 snprintf(out[n].full_path, sizeof(out[n].full_path), "%s", root);
                 if (strcmp(root, "/contents/Music") == 0)
-                    snprintf(out[n].name, sizeof(out[n].name), "Internal Storage");
+                    snprintf(out[n].name, sizeof(out[n].name), "%s",
+                             classic_tr("内部存储", "Internal Storage"));
                 else if (strcmp(root, "/contents_ext/MUSIC") == 0)
-                    snprintf(out[n].name, sizeof(out[n].name), "SD Card");
+                    snprintf(out[n].name, sizeof(out[n].name), "%s",
+                             classic_tr("SD 卡", "SD Card"));
                 else {
                     const char *bn = strrchr(root, '/');
                     snprintf(out[n].name, sizeof(out[n].name), "%.127s",

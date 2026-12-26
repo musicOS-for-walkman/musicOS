@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "shared/i18n.h"
 #include "shared/pathcfg.h"
 
 #include "musicos_frontend/mf.h"
@@ -71,7 +72,7 @@ static int eq_submit_curve(EqBackend *b, const EqState *st) {
     }
     MfOpId op = 0;
     if (mf_cmd_eq_set_curve(g_eq_client, &curve, &op) != MF_OK) {
-        snprintf(b->msg, sizeof(b->msg), "无法提交 EQ 曲线");
+        snprintf(b->msg, sizeof(b->msg), "%s", TR(STR_EQ_ERR_SUBMIT_CURVE));
         return -1;
     }
     b->stage = 1;
@@ -101,11 +102,12 @@ EqBackendState ui_eq_state(const EqBackend *b) {
 }
 
 const char *ui_eq_message(const EqBackend *b) {
-    (void)b;
-    if (!g_eq_client) return "未连接到 musicosd";
+    static char loc[192];
+    if (!g_eq_client) return TR(STR_EQ_NO_DAEMON);
     const MfView *v = mf_view(g_eq_client);
-    if (v && v->eq.present && v->eq.message[0]) return v->eq.message;
-    return ui_eq_available(b) ? "硬件 EQ 就绪" : "硬件 EQ 不可用";
+    if (v && v->eq.present && v->eq.message[0])
+        return i18n_localize(v->eq.message, loc, sizeof(loc));
+    return ui_eq_available(b) ? TR(STR_EQ_HW_READY) : TR(STR_EQ_HW_UNAVAILABLE);
 }
 
 int ui_eq_has_stock(const EqBackend *b) {
@@ -132,12 +134,12 @@ int ui_eq_apply(EqBackend *b, const EqState *st, char *err, size_t errn) {
 
 int ui_eq_restore(EqBackend *b, char *err, size_t errn) {
     if (!b || !g_eq_client) {
-        if (err && errn) snprintf(err, errn, "未连接到 musicosd");
+        if (err && errn) snprintf(err, errn, "%s", TR(STR_EQ_NO_DAEMON));
         return -1;
     }
     MfOpId op = 0;
     if (mf_cmd_eq_restore(g_eq_client, &op) != MF_OK) {
-        snprintf(b->msg, sizeof(b->msg), "无法提交 EQ 恢复请求");
+        snprintf(b->msg, sizeof(b->msg), "%s", TR(STR_EQ_ERR_SUBMIT_RESTORE));
         if (err && errn) snprintf(err, errn, "%s", b->msg);
         return -1;
     }
@@ -180,16 +182,17 @@ int ui_eq_poll(EqBackend *b, int *ok, char *msg, size_t msgn) {
             b->stage = 0;
             b->done = 1;
             b->ok = 0;
-            snprintf(b->msg, sizeof(b->msg), "无法提交硬件 EQ 写入请求");
+            snprintf(b->msg, sizeof(b->msg), "%s", TR(STR_EQ_ERR_SUBMIT_WRITE));
         } else {
             const char *em = mf_op_message(g_eq_client, b->op);
+            char loc[192];
             b->stage = 0;
             b->done = 1;
             b->ok = 0;
             snprintf(b->msg, sizeof(b->msg), "%s",
-                     (em && em[0]) ? em
-                                   : (st == MF_OP_STALE ? "状态已过期，请重试"
-                                                        : "EQ 曲线提交失败"));
+                     (em && em[0]) ? i18n_localize(em, loc, sizeof(loc))
+                                   : (st == MF_OP_STALE ? TR(STR_EQ_ERR_STALE)
+                                                        : TR(STR_EQ_ERR_CURVE_FAILED)));
         }
     } else if (b->stage == 2) {
         MfOpState st = mf_op_state(g_eq_client, b->op);
@@ -199,15 +202,18 @@ int ui_eq_poll(EqBackend *b, int *ok, char *msg, size_t msgn) {
         b->ok = st == MF_OP_APPLIED;
         if (b->ok) {
             const MfView *v = (g_eq_client ? mf_view(g_eq_client) : NULL);
+            char loc[192];
             snprintf(b->msg, sizeof(b->msg), "%s",
-                     (v && v->eq.present && v->eq.message[0]) ? v->eq.message
-                                                              : "硬件 EQ 已应用");
+                     (v && v->eq.present && v->eq.message[0])
+                         ? i18n_localize(v->eq.message, loc, sizeof(loc))
+                         : TR(STR_EQ_HW_APPLIED));
         } else {
             const char *em = mf_op_message(g_eq_client, b->op);
+            char loc[192];
             snprintf(b->msg, sizeof(b->msg), "%s",
-                     (em && em[0]) ? em
-                                   : (st == MF_OP_STALE ? "状态已过期，请重试"
-                                                        : "硬件 EQ 应用失败"));
+                     (em && em[0]) ? i18n_localize(em, loc, sizeof(loc))
+                                   : (st == MF_OP_STALE ? TR(STR_EQ_ERR_STALE)
+                                                        : TR(STR_EQ_APPLY_FAILED)));
         }
     }
     if (!b->done) return 0;

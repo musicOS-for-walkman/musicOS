@@ -1,5 +1,6 @@
 /* page_statusbar.c - see page_statusbar.h. */
 #include "frontends/lvgl/page/statusbar.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "shared/power.h"
 #include "shared/region_config.h"
@@ -117,7 +118,7 @@ int statusbar_set_transport(StatusBar *b, int playing, int secondary,
 
     const char *label;
     if (secondary) label = title ? title : "";
-    else label = playing ? "播放中" : "已暂停";
+    else label = TR(playing ? STR_PAGE_PLAYING : STR_PAGE_PAUSED);
     if (strncmp(b->state_label_text, label, sizeof(b->state_label_text) - 1)
         != 0) {
         snprintf(b->state_label_text, sizeof(b->state_label_text), "%s", label);
@@ -345,7 +346,7 @@ StatusBar *statusbar_create(lv_obj_t *root, const UiFonts *fonts,
     lv_obj_set_style_text_align(b->state_icon, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_translate_y(b->state_icon, 2, 0);
 
-    b->state_label = ui_label_new_overflow(bar, "播放中", fonts->text_md,
+    b->state_label = ui_label_new_overflow(bar, TR(STR_PAGE_PLAYING), fonts->text_md,
                                           C_MUTED, 0, 0);
     lv_label_set_long_mode(b->state_label, LV_LABEL_LONG_DOT);
     lv_obj_set_height(b->state_label, 30);

@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "classic_i18n.h"
 #include "classic_library.h"
 
 #define NAV_SCRUB_STEP_MS   3000
@@ -106,7 +107,35 @@ static void pop_to_root(ClassicApp *app, uint32_t now_ms) {
         app->scrub_active = false;
         app->dirty = true;
     } else if (mf_view(app->mf)->playback.song >= 0) {
-        classic_nav_push(app, SCR_NOW_PLAYING, "Now Playing", "", "", now_ms);
+        classic_nav_push(app, SCR_NOW_PLAYING,
+                         classic_tr("正在播放", "Now Playing"), "", "", now_ms);
+    }
+}
+
+const char *classic_nav_frame_title(const ClassicNavFrame *fr) {
+    if (!fr) return "musicOS";
+    switch (fr->kind) {
+    case SCR_MAIN:        return "musicOS";
+    case SCR_MUSIC:       return classic_tr("音乐", "Music");
+    case SCR_COVERFLOW:   return classic_tr("封面流", "Cover Flow");
+    case SCR_PLAYLISTS:   return classic_tr("播放列表", "Playlists");
+    case SCR_ARTISTS:     return classic_tr("艺术家", "Artists");
+    case SCR_ALBUMS:      return classic_tr("专辑", "Albums");
+    case SCR_SONGS:       return classic_tr("歌曲", "Songs");
+    case SCR_QUEUE:       return classic_tr("队列", "Queue");
+    case SCR_NOW_PLAYING: return classic_tr("正在播放", "Now Playing");
+    case SCR_SETTINGS:    return classic_tr("设置", "Settings");
+    case SCR_FOLDERS:
+        if (!fr->arg[0]) return classic_tr("文件夹", "Folders");
+        if (strcmp(fr->arg, "/contents/Music") == 0)
+            return classic_tr("内部存储", "Internal Storage");
+        if (strcmp(fr->arg, "/contents_ext/MUSIC") == 0)
+            return classic_tr("SD 卡", "SD Card");
+        return fr->title[0] ? fr->title : classic_tr("文件夹", "Folders");
+    case SCR_PLAYLIST_TRACKS:
+        return fr->title[0] ? fr->title : classic_tr("播放列表", "Playlist");
+    default:
+        return fr->title[0] ? classic_localize_unknown(fr->title) : "musicOS";
     }
 }
 
@@ -123,21 +152,10 @@ void classic_nav_init(ClassicApp *app) {
 void classic_nav_goto(ClassicApp *app, ClassicScreenKind kind, uint32_t now_ms) {
     classic_nav_init(app);
     if (kind == SCR_MAIN) return;
-    const char *title = "musicOS";
-    switch (kind) {
-    case SCR_MUSIC:       title = "Music"; break;
-    case SCR_COVERFLOW:   title = "Cover Flow"; break;
-    case SCR_PLAYLISTS:   title = "Playlists"; break;
-    case SCR_ARTISTS:     title = "Artists"; break;
-    case SCR_ALBUMS:      title = "Albums"; break;
-    case SCR_SONGS:       title = "Songs"; break;
-    case SCR_FOLDERS:     title = "Folders"; break;
-    case SCR_QUEUE:       title = "Queue"; break;
-    case SCR_NOW_PLAYING: title = "Now Playing"; break;
-    case SCR_SETTINGS:    title = "Settings"; break;
-    default: break;
-    }
-    classic_nav_push(app, kind, title, "", "", now_ms);
+    ClassicNavFrame tmp;
+    memset(&tmp, 0, sizeof(tmp));
+    tmp.kind = kind;
+    classic_nav_push(app, kind, classic_nav_frame_title(&tmp), "", "", now_ms);
     app->anim_dir = 0;
     app->lcd_swap_pending = false;
 }
@@ -165,7 +183,7 @@ static void handle_now_playing_center(ClassicApp *app, uint32_t now_ms) {
     const MfView *v = mf_view(app->mf);
     if (app->np_mode == NP_BAR_SCRUB && app->scrub_active) {
         MfOpId op = 0;
-        classic_nav_toast_err(app, "seek",
+        classic_nav_toast_err(app, classic_tr("跳转", "seek"),
                               mf_cmd_seek_ms(app->mf, app->scrub_ms, &op),
                               now_ms);
         app->scrub_active = false;
@@ -194,11 +212,11 @@ static void handle_power_dialog_action(ClassicApp *app,
         app->dirty = true;
     } else if (act->kind == CW_ACT_CENTER) {
         if (app->power_dialog_sel == 0)
-            classic_nav_toast_err(app, "poweroff",
+            classic_nav_toast_err(app, classic_tr("关机", "poweroff"),
                                   mf_system_shutdown(app->mf, false, &op),
                                   now_ms);
         else if (app->power_dialog_sel == 1)
-            classic_nav_toast_err(app, "reboot",
+            classic_nav_toast_err(app, classic_tr("重启", "reboot"),
                                   mf_system_shutdown(app->mf, true, &op),
                                   now_ms);
         app->power_dialog_open = false;
@@ -333,13 +351,16 @@ void classic_nav_handle_action(ClassicApp *app, const ClassicWheelAction *act,
 
     switch (act->kind) {
     case CW_ACT_PLAY:
-        classic_nav_toast_err(app, "play", mf_cmd_toggle(app->mf, &op), now_ms);
+        classic_nav_toast_err(app, classic_tr("播放", "play"),
+                              mf_cmd_toggle(app->mf, &op), now_ms);
         break;
     case CW_ACT_PREV:
-        classic_nav_toast_err(app, "prev", mf_cmd_prev(app->mf, &op), now_ms);
+        classic_nav_toast_err(app, classic_tr("上一首", "prev"),
+                              mf_cmd_prev(app->mf, &op), now_ms);
         break;
     case CW_ACT_NEXT:
-        classic_nav_toast_err(app, "next", mf_cmd_next(app->mf, &op), now_ms);
+        classic_nav_toast_err(app, classic_tr("下一首", "next"),
+                              mf_cmd_next(app->mf, &op), now_ms);
         break;
     case CW_ACT_MENU:
     case CW_ACT_LCD_SWIPE_BACK:
@@ -372,7 +393,7 @@ void classic_nav_handle_action(ClassicApp *app, const ClassicWheelAction *act,
                 int nv = v->volume.value + act->delta * 2;
                 if (nv < 0) nv = 0;
                 if (nv > 120) nv = 120;
-                classic_nav_toast_err(app, "volume",
+                classic_nav_toast_err(app, classic_tr("音量", "volume"),
                                       mf_cmd_set_volume(app->mf, nv, &op),
                                       now_ms);
                 if (app->np_mode != NP_BAR_VOLUME)
@@ -398,7 +419,8 @@ void classic_nav_handle_action(ClassicApp *app, const ClassicWheelAction *act,
     case CW_ACT_LCD_TAP:
         if (fr->kind == SCR_MAIN && act->x >= CLASSIC_LCD_X + CLASSIC_LCD_W / 2) {
             if (app->mf && mf_view(app->mf)->playback.song >= 0)
-                classic_nav_push(app, SCR_NOW_PLAYING, "Now Playing", "", "",
+                classic_nav_push(app, SCR_NOW_PLAYING,
+                                 classic_tr("正在播放", "Now Playing"), "", "",
                                  now_ms);
             break;
         }
@@ -410,8 +432,8 @@ void classic_nav_handle_action(ClassicApp *app, const ClassicWheelAction *act,
             if (act->y >= CLASSIC_BODY_Y + 250)
                 handle_now_playing_center(app, now_ms);
             else
-                classic_nav_toast_err(app, "play", mf_cmd_toggle(app->mf, &op),
-                                      now_ms);
+                classic_nav_toast_err(app, classic_tr("播放", "play"),
+                                      mf_cmd_toggle(app->mf, &op), now_ms);
             break;
         }
         {
@@ -434,11 +456,11 @@ void classic_nav_handle_key(ClassicApp *app, uint32_t keycode, uint32_t now_ms) 
     ClassicWheelAction act;
     memset(&act, 0, sizeof(act));
     switch (keycode) {
-    case 164: classic_nav_toast_err(app, "play", mf_cmd_toggle(app->mf, &op), now_ms); break;
-    case 163: classic_nav_toast_err(app, "next", mf_cmd_next(app->mf, &op), now_ms); break;
-    case 165: classic_nav_toast_err(app, "prev", mf_cmd_prev(app->mf, &op), now_ms); break;
-    case 115: classic_nav_toast_err(app, "vol", mf_cmd_step_volume(app->mf, 1, &op), now_ms); break;
-    case 114: classic_nav_toast_err(app, "vol", mf_cmd_step_volume(app->mf, -1, &op), now_ms); break;
+    case 164: classic_nav_toast_err(app, classic_tr("播放", "play"), mf_cmd_toggle(app->mf, &op), now_ms); break;
+    case 163: classic_nav_toast_err(app, classic_tr("下一首", "next"), mf_cmd_next(app->mf, &op), now_ms); break;
+    case 165: classic_nav_toast_err(app, classic_tr("上一首", "prev"), mf_cmd_prev(app->mf, &op), now_ms); break;
+    case 115: classic_nav_toast_err(app, classic_tr("音量", "vol"), mf_cmd_step_volume(app->mf, 1, &op), now_ms); break;
+    case 114: classic_nav_toast_err(app, classic_tr("音量", "vol"), mf_cmd_step_volume(app->mf, -1, &op), now_ms); break;
     case 103: act.kind = CW_ACT_SCROLL; act.delta = -1; classic_nav_handle_action(app, &act, now_ms); break;
     case 108: act.kind = CW_ACT_SCROLL; act.delta = +1; classic_nav_handle_action(app, &act, now_ms); break;
     case 28:  act.kind = CW_ACT_CENTER; classic_nav_handle_action(app, &act, now_ms); break;
@@ -457,7 +479,7 @@ void classic_nav_tick(ClassicApp *app, uint32_t now_ms) {
     if (app->np_mode == NP_BAR_SCRUB && app->scrub_active &&
         (uint32_t)(now_ms - app->scrub_last_ms) >= NAV_SCRUB_COMMIT_MS) {
         MfOpId op = 0;
-        classic_nav_toast_err(app, "seek",
+        classic_nav_toast_err(app, classic_tr("跳转", "seek"),
                               mf_cmd_seek_ms(app->mf, app->scrub_ms, &op),
                               now_ms);
         app->scrub_active = false;

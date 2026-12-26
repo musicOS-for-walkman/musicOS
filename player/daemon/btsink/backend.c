@@ -311,9 +311,9 @@ static void *capture_thread(void *arg) {
             if (!g_stream_run) break;
             char msg[128];
             if (n == -ENODEV)
-                snprintf(msg, sizeof(msg), "接收流中断：蓝牙音频设备已断开");
+                snprintf(msg, sizeof(msg), "@i18n:BTSINK_STREAM_DISC");
             else
-                snprintf(msg, sizeof(msg), "接收流中断：%s",
+                snprintf(msg, sizeof(msg), "@i18n:BTSINK_STREAM_ERR|%s",
                          snd_strerror((int)n));
             set_error(msg);
             break;
@@ -469,7 +469,7 @@ static void *output_thread(void *arg) {
         }
 
         if (write_block(g_play, out, period) < 0) {
-            set_error("本机播放设备写入失败");
+            set_error("@i18n:BTSINK_WRITE_ERR");
             break;
         }
         scope_push(out, period);
@@ -526,13 +526,13 @@ static int stream_start(const char *addr, const char *codec_hint, int rate_hint)
     int rate = 0, period = 0;
 
     if (open_capture(addr, rate_hint, &cap, &rate) < 0) {
-        set_error("无法打开 bluealsa 接收 PCM（bluealsa 是否以 -p a2dp-sink 启动？）");
+        set_error("@i18n:BTSINK_BLUEALSA_ERR");
         return -1;
     }
     int mix = mix_is_open();
     if (!mix && open_playback(rate, &play, &period) < 0) {
         snd_pcm_close(cap);
-        set_error("无法打开本机播放设备 hw:0,0");
+        set_error("@i18n:BTSINK_LOCAL_OPEN_ERR");
         return -1;
     }
 
@@ -561,7 +561,7 @@ static int stream_start(const char *addr, const char *codec_hint, int rate_hint)
             snd_pcm_close(cap);
             g_cap = NULL;
             g_mix_feed = 0;
-            set_error("混音源配置失败");
+            set_error("@i18n:BTSINK_MIX_ERR");
             return -1;
         }
         mix_source_drift_enable(MIX_SRC_EXTERNAL, 150);
@@ -585,14 +585,14 @@ static int stream_start(const char *addr, const char *codec_hint, int rate_hint)
     if (pthread_create(&g_cap_thread, NULL, capture_thread, NULL) != 0) {
         g_cap_started = 0;
         stream_stop();
-        set_error("无法创建接收线程");
+        set_error("@i18n:BTSINK_RX_THREAD_ERR");
         return -1;
     }
     g_cap_started = 1;
     if (!mix && pthread_create(&g_out_thread, NULL, output_thread, NULL) != 0) {
         g_out_started = 0;
         stream_stop();
-        set_error("无法创建输出线程");
+        set_error("@i18n:BTSINK_TX_THREAD_ERR");
         return -1;
     }
     g_out_started = !mix;
@@ -856,7 +856,7 @@ int btsink_backend_activate(void) {
         g.running = 0;
         g.active = 0;
         g.state = BT_SINK_ERROR;
-        snprintf(g.error, sizeof(g.error), "无法创建接收监视线程");
+        snprintf(g.error, sizeof(g.error), "@i18n:BTSINK_MON_THREAD_ERR");
         status_unlock();
         return -1;
     }
@@ -946,7 +946,7 @@ void btsink_backend_get_status(BtSinkStatus *out) {
         if (!s.devices[i].paired) continue;
         BtSinkPeer *p = &out->peers[out->peer_count++];
         snprintf(p->name, sizeof(p->name), "%s",
-                 s.devices[i].name[0] ? s.devices[i].name : "蓝牙设备");
+                 s.devices[i].name[0] ? s.devices[i].name : "@i18n:BTSINK_DEFAULT_DEV");
         snprintf(p->address, sizeof(p->address), "%s", s.devices[i].address);
         p->connected = s.devices[i].connected;
     }

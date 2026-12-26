@@ -1,5 +1,6 @@
 #include "frontends/lvgl/btsink/internal.h"
 #include "frontends/lvgl/app/app_runtime.h"
+#include "shared/i18n.h"
 
 #include <string.h>
 
@@ -43,62 +44,68 @@ static void centered_label(BtSinkUI *u, const char *text, const lv_font_t *font,
 
 void btsink_build_idle(BtSinkUI *u) {
     icon_box(u, LV_SYMBOL_BLUETOOTH, C_DIM);
-    centered_label(u, "蓝牙接收未启用", u->fonts->text_lg, C_STRONG, 218, 40);
-    centered_label(u, "将本机作为蓝牙音箱使用",
+    centered_label(u, TR(STR_BTSINK_IDLE_TITLE), u->fonts->text_lg, C_STRONG, 218, 40);
+    centered_label(u, TR(STR_BTSINK_IDLE_DESC),
                    u->fonts->text_sm, C_DIM, 266, 36);
 
-    ui_button(u->body, 120, 356, 240, 56, "启用蓝牙接收",
+    ui_button(u->body, 120, 356, 240, 56, TR(STR_BTSINK_ENABLE_BTN),
               u->fonts->text_base, UI_BTN_ACCENT, btsink_activate_cb, u);
-    ui_button(u->body, 120, 428, 240, 48, "关闭",
+    ui_button(u->body, 120, 428, 240, 48, TR(STR_CLOSE),
               u->fonts->text_base, UI_BTN_OUTLINE, btsink_close_cb, u);
 }
 
 void btsink_build_unavailable(BtSinkUI *u) {
     icon_box(u, LV_SYMBOL_WARNING, C_DIM);
-    centered_label(u, "蓝牙接收不可用", u->fonts->text_lg, C_STRONG, 218, 40);
+    centered_label(u, TR(STR_BTSINK_UNAVAILABLE), u->fonts->text_lg, C_STRONG, 218, 40);
+    char rloc[160];
     const char *reason = u->unavailable_reason[0]
-                             ? u->unavailable_reason
-                             : "当前设备不支持蓝牙接收";
+                             ? i18n_localize(u->unavailable_reason, rloc, sizeof(rloc))
+                             : TR(STR_BTSINK_UNSUPPORTED);
     lv_obj_t *why = ui_label_new(u->body, reason, u->fonts->text_xs, C_DIM, 40, 276);
     btsink_label_wrap(why, 400, 72, LV_TEXT_ALIGN_CENTER);
 
-    ui_button(u->body, 120, 380, 240, 48, "关闭",
+    ui_button(u->body, 120, 380, 240, 48, TR(STR_CLOSE),
               u->fonts->text_base, UI_BTN_OUTLINE, btsink_close_cb, u);
 }
 
 void btsink_build_error(BtSinkUI *u) {
     icon_box(u, LV_SYMBOL_WARNING, C_WARN);
-    centered_label(u, "蓝牙接收不可用", u->fonts->text_lg, C_STRONG, 218, 40);
+    centered_label(u, TR(STR_BTSINK_UNAVAILABLE), u->fonts->text_lg, C_STRONG, 218, 40);
 
+    char eloc[192];
     lv_obj_t *why = ui_label_new(u->body,
-        u->status.error[0] ? u->status.error : "蓝牙接收服务未就绪",
+        u->status.error[0] ? i18n_localize(u->status.error, eloc, sizeof(eloc))
+                           : TR(STR_BTSINK_SVC_NOT_READY),
         u->fonts->text_sm, C_DIM, 24, 266);
     btsink_label_wrap(why, 432, 88, LV_TEXT_ALIGN_CENTER);
 
-    ui_button(u->body, 120, 392, 240, 56, "重试",
+    ui_button(u->body, 120, 392, 240, 56, TR(STR_RETRY),
               u->fonts->text_base, UI_BTN_ACCENT, btsink_activate_cb, u);
-    ui_button(u->body, 120, 464, 240, 48, "关闭",
+    ui_button(u->body, 120, 464, 240, 48, TR(STR_CLOSE),
               u->fonts->text_base, UI_BTN_OUTLINE, btsink_close_cb, u);
 }
 
 void btsink_build_disconnected(BtSinkUI *u) {
     icon_box(u, LV_SYMBOL_BLUETOOTH, C_DIM);
-    centered_label(u, "连接已断开", u->fonts->text_lg, C_STRONG, 218, 40);
+    centered_label(u, TR(STR_BTSINK_DISCONNECTED), u->fonts->text_lg, C_STRONG, 218, 40);
 
-    char sub[160];
-    snprintf(sub, sizeof(sub), "%s 断开了连接",
-             u->status.device[0] ? u->status.device : "对端设备");
+    char sub[160], dloc[128];
+    snprintf(sub, sizeof(sub), TR(STR_BTSINK_PEER_DISC_FMT),
+             u->status.device[0] ? i18n_localize(u->status.device, dloc, sizeof(dloc))
+                                 : TR(STR_BTSINK_PEER_FALLBACK));
     centered_label(u, sub, u->fonts->text_sm, C_DIM, 262, 32);
 
     if (u->status.error[0]) {
-        lv_obj_t *why = ui_label_new(u->body, u->status.error,
+        char eloc[192];
+        lv_obj_t *why = ui_label_new(u->body,
+                                     i18n_localize(u->status.error, eloc, sizeof(eloc)),
                                      u->fonts->text_xs, C_DIM, 40, 300);
         btsink_label_wrap(why, 400, 48, LV_TEXT_ALIGN_CENTER);
     }
 
-    ui_button(u->body, 120, 376, 240, 56, "重新等待",
+    ui_button(u->body, 120, 376, 240, 56, TR(STR_BTSINK_WAIT_AGAIN),
               u->fonts->text_base, UI_BTN_ACCENT, btsink_activate_cb, u);
-    ui_button(u->body, 120, 448, 240, 48, "关闭",
+    ui_button(u->body, 120, 448, 240, 48, TR(STR_CLOSE),
               u->fonts->text_base, UI_BTN_OUTLINE, btsink_close_cb, u);
 }
 
@@ -114,46 +121,49 @@ void btsink_build_waiting(BtSinkUI *u) {
     lv_obj_t *icon = ui_label_new(card, LV_SYMBOL_BLUETOOTH,
                                   u->fonts->icon_3xl, C_ACCENT, 22, 24);
     (void)icon;
-    lv_obj_t *title = ui_label_new(card, "等待设备连接", u->fonts->text_lg,
+    lv_obj_t *title = ui_label_new(card, TR(STR_BTSINK_WAITING_TITLE), u->fonts->text_lg,
                                    C_STRONG, 96, 26);
     ui_label_dot(title, 300, 32, LV_TEXT_ALIGN_LEFT);
 
     char name[96];
-    snprintf(name, sizeof(name), "本机名称  %s",
+    snprintf(name, sizeof(name), TR(STR_BTSINK_LOCAL_NAME_FMT),
              st->adapter_name[0] ? st->adapter_name : "musicOS");
     ui_label_new(card, name, u->fonts->text_sm, C_DIM, 96, 64);
     ui_label_new(card,
-        st->discoverable ? "可被发现 · 等待对方发起连接"
-                         : "当前不可被发现 · 请在手机侧重试",
+        st->discoverable ? TR(STR_BTSINK_DISCOVERABLE)
+                         : TR(STR_BTSINK_NOT_DISCOVERABLE),
         u->fonts->text_xs, st->discoverable ? C_ACCENT : C_WARN, 96, 94);
     y += 166;
 
     lv_obj_t *hint = ui_label_new(u->body,
-        "在手机或电脑的蓝牙设置中选择本机",
+        TR(STR_BTSINK_PAIR_HINT),
         u->fonts->text_xs, C_DIM, 24, y);
     btsink_label_wrap(hint, 432, 28, LV_TEXT_ALIGN_LEFT);
     y += 40;
 
-    ui_label_new(u->body, "已配对设备", u->fonts->text_sm, C_DIM, 24, y);
+    ui_label_new(u->body, TR(STR_BTSINK_PAIRED_TITLE), u->fonts->text_sm, C_DIM, 24, y);
     y += 36;
 
     if (st->peer_count == 0) {
         lv_obj_t *none = ui_label_new(u->body,
-            "暂无已配对设备",
+            TR(STR_BTSINK_NO_PAIRED),
             u->fonts->text_xs, C_DIM, 24, y);
         btsink_label_wrap(none, 432, 28, LV_TEXT_ALIGN_LEFT);
         y += 40;
     } else {
         for (int i = 0; i < st->peer_count && i < BT_SINK_MAX_PEERS; i++) {
             BtSinkPeer *p = &st->peers[i];
+            char ploc[128];
             lv_obj_t *row = ui_obj_new(u->body, 0, y, UI_SCREEN_W, 84);
-            lv_obj_t *n = ui_label_new(row, p->name[0] ? p->name : "蓝牙设备",
+            lv_obj_t *n = ui_label_new(row,
+                                       p->name[0] ? i18n_localize(p->name, ploc, sizeof(ploc))
+                                                  : TR(STR_BTSINK_BT_DEVICE),
                                        u->fonts->text_base, C_STRONG, 24, 12);
             ui_label_dot(n, 300, 26, LV_TEXT_ALIGN_LEFT);
             ui_label_new(row, p->address, u->fonts->text_xs, C_DIM, 24, 44);
             if (p->connected)
-                ui_label_new(row, "已连接", u->fonts->text_xs, C_ACCENT, 288, 44);
-            lv_obj_t *forget = ui_button(row, 344, 22, 100, 40, "忘记",
+                ui_label_new(row, TR(STR_CONNECTED), u->fonts->text_xs, C_ACCENT, 288, 44);
+            lv_obj_t *forget = ui_button(row, 344, 22, 100, 40, TR(STR_FORGET),
                                          u->fonts->text_sm, UI_BTN_OUTLINE,
                                          btsink_forget_cb, u);
             snprintf(u->peer_addr[i], sizeof(u->peer_addr[i]), "%s", p->address);
@@ -164,7 +174,7 @@ void btsink_build_waiting(BtSinkUI *u) {
     }
 
     if (!st->transport_ready || !st->bluealsa_present || !st->endpoint_ready) {
-        lv_obj_t *note = ui_label_new(u->body, "蓝牙接收服务未就绪",
+        lv_obj_t *note = ui_label_new(u->body, TR(STR_BTSINK_SVC_NOT_READY),
                                       u->fonts->text_xs, C_WARN, 24, y + 12);
         btsink_label_wrap(note, 432, 28, LV_TEXT_ALIGN_LEFT);
     }
@@ -187,15 +197,17 @@ void btsink_build_connecting(BtSinkUI *u) {
     lv_obj_set_style_arc_opa(sp, LV_OPA_COVER, LV_PART_INDICATOR);
     lv_obj_set_style_bg_opa(sp, LV_OPA_TRANSP, LV_PART_MAIN);
 
-    centered_label(u, "正在建立接收连接", u->fonts->text_lg, C_STRONG, 188, 40);
+    centered_label(u, TR(STR_BTSINK_CONNECTING_TITLE), u->fonts->text_lg, C_STRONG, 188, 40);
+    char dloc[128];
     centered_label(u,
-        u->status.device[0] ? u->status.device : "对方的蓝牙设备",
+        u->status.device[0] ? i18n_localize(u->status.device, dloc, sizeof(dloc))
+                            : TR(STR_BTSINK_REMOTE_BT_DEV),
         u->fonts->text_sm, C_DIM, 226, 30);
 
-    const char *steps[3] = {
-        "对方发起连接",
-        "协商音频编码",
-        "打开本机耳机输出"
+    const UiStrId steps[3] = {
+        STR_BTSINK_STEP_CONNECT,
+        STR_BTSINK_STEP_CODEC,
+        STR_BTSINK_STEP_OUTPUT
     };
     int ys[3] = { 306, 358, 410 };
     for (int i = 0; i < 3; i++) {
@@ -203,7 +215,7 @@ void btsink_build_connecting(BtSinkUI *u) {
         lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
         lv_obj_set_style_bg_color(dot, i < 1 ? C_ACCENT : C_TRACK, 0);
         lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-        ui_label_new(u->body, steps[i], u->fonts->text_base,
+        ui_label_new(u->body, TR(steps[i]), u->fonts->text_base,
                      i < 1 ? C_TEXT : C_DIM, 84, ys[i]);
     }
 }
@@ -223,13 +235,15 @@ void btsink_build_streaming(BtSinkUI *u) {
     BtSinkStatus *st = &u->status;
     int y = 16;
 
+    char dloc[128];
     lv_obj_t *dev = ui_label_new(u->body,
-        st->device[0] ? st->device : "蓝牙设备",
+        st->device[0] ? i18n_localize(st->device, dloc, sizeof(dloc))
+                      : TR(STR_BTSINK_BT_DEVICE),
         u->fonts->text_lg, C_STRONG, 24, y);
     ui_label_dot(dev, 300, 34, LV_TEXT_ALIGN_LEFT);
     u->track_icon = ui_label_new(u->body, "", u->fonts->icon_xs, C_ACCENT,
                                  24, y + 38);
-    u->track_label = ui_label_new(u->body, "A2DP 接收 · 音频来源",
+    u->track_label = ui_label_new(u->body, TR(STR_BTSINK_A2DP_SOURCE),
                                   u->fonts->text_base, C_TEXT, 48, y + 36);
     ui_label_dot(u->track_label, 408, 24, LV_TEXT_ALIGN_LEFT);
     y += 74;
@@ -272,15 +286,17 @@ void btsink_build_streaming(BtSinkUI *u) {
     btsink_add_line(u->body, y);
     y += 14;
 
-    ui_label_new(u->body, "本次会话", u->fonts->text_sm, C_DIM, 24, y);
+    ui_label_new(u->body, TR(STR_BTSINK_SESSION), u->fonts->text_sm, C_DIM, 24, y);
     y += 30;
 
-    const char *labels[3] = { "已连接时长", "本次数据", "丢包 / 欠载" };
+    const UiStrId labels[3] = {
+        STR_BTSINK_STAT_UPTIME, STR_BTSINK_STAT_DATA, STR_BTSINK_STAT_DROPS
+    };
     for (int i = 0; i < 3; i++) {
         int x = 24 + i * 144;
         lv_obj_t *v = ui_label_new(u->body, "—", u->fonts->text_lg, C_STRONG, x, y);
         ui_label_dot(v, 132, 30, LV_TEXT_ALIGN_LEFT);
-        lv_obj_t *l = ui_label_new(u->body, labels[i], u->fonts->text_xs,
+        lv_obj_t *l = ui_label_new(u->body, TR(labels[i]), u->fonts->text_xs,
                                    C_DIM, x, y + 34);
         ui_label_dot(l, 132, 20, LV_TEXT_ALIGN_LEFT);
         if (i == 0) u->stat_time = v;
@@ -297,7 +313,7 @@ void btsink_build_streaming(BtSinkUI *u) {
     ui_mark_interactive(row);
     ui_style_pressed(row, C_HOVER);
     lv_obj_add_event_cb(row, btsink_details_cb, LV_EVENT_CLICKED, u);
-    lv_obj_t *rt = ui_label_new(row, "连接详情", u->fonts->text_base, C_TEXT, 24, 22);
+    lv_obj_t *rt = ui_label_new(row, TR(STR_BTSINK_DETAILS), u->fonts->text_base, C_TEXT, 24, 22);
     ui_label_dot(rt, 360, 28, LV_TEXT_ALIGN_LEFT);
     ui_label_new(row, LV_SYMBOL_RIGHT, u->fonts->icon_md, C_CHEVRON, 440, 24);
 
@@ -326,18 +342,18 @@ static void fmt_time(int ms, char *buf, size_t n) {
 
 static const char *play_status_label(const char *status) {
     if (!status[0]) return "—";
-    if (!strcmp(status, "playing")) return "播放中";
-    if (!strcmp(status, "paused")) return "已暂停";
-    if (!strcmp(status, "stopped")) return "已停止";
-    if (!strcmp(status, "forward-seek")) return "快进";
-    if (!strcmp(status, "reverse-seek")) return "快退";
-    if (!strcmp(status, "error")) return "错误";
+    if (!strcmp(status, "playing")) return TR(STR_BTSINK_PLAY_PLAYING);
+    if (!strcmp(status, "paused")) return TR(STR_BTSINK_PLAY_PAUSED);
+    if (!strcmp(status, "stopped")) return TR(STR_BTSINK_PLAY_STOPPED);
+    if (!strcmp(status, "forward-seek")) return TR(STR_BTSINK_PLAY_FWD);
+    if (!strcmp(status, "reverse-seek")) return TR(STR_BTSINK_PLAY_REV);
+    if (!strcmp(status, "error")) return TR(STR_BTSINK_PLAY_ERR);
     return status;
 }
 
 void btsink_build_details(BtSinkUI *u) {
     BtSinkStatus *st = &u->status;
-    char rate[32], buffered[48], drops[40], data[24];
+    char rate[32], buffered[48], drops[40], data[24], dloc[128];
     char play[80], pos[16], dur[16];
     btsink_fmt_rate(st->sample_rate, rate, sizeof(rate));
     snprintf(buffered, sizeof(buffered), "%d / %d ms",
@@ -355,20 +371,23 @@ void btsink_build_details(BtSinkUI *u) {
     }
 
     int y = 12;
-    detail_row(u, y, "设备", st->device[0] ? st->device : "—"); y += 80;
-    detail_row(u, y, "地址", st->address[0] ? st->address : "—"); y += 80;
-    detail_row(u, y, "标题", st->title[0] ? st->title : "—"); y += 80;
-    detail_row(u, y, "艺术家", st->artist[0] ? st->artist : "—"); y += 80;
-    detail_row(u, y, "专辑", st->album[0] ? st->album : "—"); y += 80;
-    detail_row(u, y, "播放", play); y += 80;
-    detail_row(u, y, "编码", st->codec[0] ? st->codec : "SBC / AAC 待协商"); y += 80;
-    detail_row(u, y, "采样率", rate); y += 80;
-    detail_row(u, y, "声道", st->channels == 1 ? "单声道"
-                            : st->channels >= 2 ? "立体声" : "—"); y += 80;
-    detail_row(u, y, "缓冲 / 延迟", buffered); y += 80;
-    detail_row(u, y, "丢包 / 欠载", drops); y += 80;
-    detail_row(u, y, "本次数据", data); y += 80;
-    detail_row(u, y, "输出", "本机耳机");
+    detail_row(u, y, TR(STR_BTSINK_DET_DEVICE),
+               st->device[0] ? i18n_localize(st->device, dloc, sizeof(dloc)) : "—"); y += 80;
+    detail_row(u, y, TR(STR_BTSINK_DET_ADDR), st->address[0] ? st->address : "—"); y += 80;
+    detail_row(u, y, TR(STR_BTSINK_DET_TITLE), st->title[0] ? st->title : "—"); y += 80;
+    detail_row(u, y, TR(STR_BTSINK_DET_ARTIST), st->artist[0] ? st->artist : "—"); y += 80;
+    detail_row(u, y, TR(STR_BTSINK_DET_ALBUM), st->album[0] ? st->album : "—"); y += 80;
+    detail_row(u, y, TR(STR_BTSINK_DET_PLAYBACK), play); y += 80;
+    detail_row(u, y, TR(STR_BTSINK_DET_CODEC),
+               st->codec[0] ? st->codec : TR(STR_BTSINK_CODEC_PENDING)); y += 80;
+    detail_row(u, y, TR(STR_BTSINK_DET_RATE), rate); y += 80;
+    detail_row(u, y, TR(STR_BTSINK_DET_CHANNELS),
+               st->channels == 1 ? TR(STR_UAC_MONO)
+               : st->channels >= 2 ? TR(STR_UAC_STEREO) : "—"); y += 80;
+    detail_row(u, y, TR(STR_BTSINK_DET_LATENCY), buffered); y += 80;
+    detail_row(u, y, TR(STR_BTSINK_STAT_DROPS), drops); y += 80;
+    detail_row(u, y, TR(STR_BTSINK_STAT_DATA), data); y += 80;
+    detail_row(u, y, TR(STR_BTSINK_DET_OUTPUT), TR(STR_BTSINK_LOCAL_HP));
 }
 
 /* ------------------------------------------------------------------ */
@@ -380,7 +399,7 @@ void btsink_activate_cb(lv_event_t *e) {
     if (!u) return;
     if (!u->hooks.activate) {
         if (u->hooks.on_toast)
-            u->hooks.on_toast(u->hooks.ctx, "蓝牙接收不可用");
+            u->hooks.on_toast(u->hooks.ctx, TR(STR_BTSINK_UNAVAILABLE));
         return;
     }
     int rc = u->hooks.activate(u->hooks.ctx);
@@ -388,7 +407,7 @@ void btsink_activate_cb(lv_event_t *e) {
         btsink_set_status(u, BT_SINK_WAITING);
         btsink_build(u);
     } else if (u->hooks.on_toast) {
-        u->hooks.on_toast(u->hooks.ctx, "无法启用蓝牙接收");
+        u->hooks.on_toast(u->hooks.ctx, TR(STR_BTSINK_ENABLE_FAILED));
     }
 }
 
@@ -411,12 +430,12 @@ void btsink_forget_cb(lv_event_t *e) {
     if (!u || !addr || !addr[0]) return;
     if (!u->hooks.forget) {
         if (u->hooks.on_toast)
-            u->hooks.on_toast(u->hooks.ctx, "蓝牙后端不可用");
+            u->hooks.on_toast(u->hooks.ctx, TR(STR_BTSINK_BACKEND_UNAVAILABLE));
         return;
     }
     if (u->hooks.forget(u->hooks.ctx, addr) < 0) {
         if (u->hooks.on_toast)
-            u->hooks.on_toast(u->hooks.ctx, "忘记设备失败");
+            u->hooks.on_toast(u->hooks.ctx, TR(STR_BTSINK_FORGET_FAILED));
         return;
     }
     for (int i = 0; i < u->status.peer_count; i++) {
@@ -427,6 +446,6 @@ void btsink_forget_cb(lv_event_t *e) {
             break;
         }
     }
-    if (u->hooks.on_toast) u->hooks.on_toast(u->hooks.ctx, "已忘记该设备");
+    if (u->hooks.on_toast) u->hooks.on_toast(u->hooks.ctx, TR(STR_BTSINK_FORGOTTEN));
     btsink_build(u);
 }

@@ -19,10 +19,10 @@ static const struct {
     double mid;
     double treble;
 } kPresets[EQ_PRESET_COUNT] = {
-    {"平坦", 0.0, 0.0, 0.0},
-    {"低音", 5.0, 0.0, 0.0},
-    {"人声", -1.0, 2.5, 1.0},
-    {"高音", 0.0, 0.0, 4.0},
+    {"@i18n:EQ_PRESET_FLAT", 0.0, 0.0, 0.0},
+    {"@i18n:EQ_PRESET_BASS", 5.0, 0.0, 0.0},
+    {"@i18n:EQ_PRESET_VOCAL", -1.0, 2.5, 1.0},
+    {"@i18n:EQ_PRESET_TREBLE", 0.0, 0.0, 4.0},
 };
 
 static double clampd(double v, double lo, double hi) {
@@ -239,7 +239,7 @@ double eq_family_fs(EqFamily f) {
 }
 
 const char *eq_family_label(EqFamily f) {
-    return f == EQ_FAMILY_48K ? "48 kHz 族" : "44.1 kHz 族";
+    return f == EQ_FAMILY_48K ? "@i18n:EQ_FAM_48K" : "@i18n:EQ_FAM_44K1";
 }
 
 const char *eq_clock_label(EqFamily f) {
@@ -248,12 +248,12 @@ const char *eq_clock_label(EqFamily f) {
 
 const char *eq_type_name(EqType t) {
     switch (t) {
-    case EQ_TYPE_LS: return "低架";
-    case EQ_TYPE_PK: return "峰值";
-    case EQ_TYPE_HS: return "高架";
-    case EQ_TYPE_NOTCH: return "陷波";
-    case EQ_TYPE_AP: return "全通";
-    default: return "峰值";
+    case EQ_TYPE_LS: return "@i18n:EQ_TYPE_LS";
+    case EQ_TYPE_PK: return "@i18n:EQ_TYPE_PK";
+    case EQ_TYPE_HS: return "@i18n:EQ_TYPE_HS";
+    case EQ_TYPE_NOTCH: return "@i18n:EQ_TYPE_NOTCH";
+    case EQ_TYPE_AP: return "@i18n:EQ_TYPE_AP";
+    default: return "@i18n:EQ_TYPE_PK";
     }
 }
 
@@ -317,7 +317,7 @@ void eq_set_knob(EqState *st, int knob, double value) {
 }
 
 const char *eq_preset_name(int preset) {
-    if (preset < 0 || preset >= EQ_PRESET_COUNT) return "自定义";
+    if (preset < 0 || preset >= EQ_PRESET_COUNT) return "@i18n:EQ_PRESET_CUSTOM";
     return kPresets[preset].name;
 }
 
@@ -355,30 +355,26 @@ void eq_reset_flat(EqState *st) {
 
 const char *eq_validate(const EqState *st, const EqChain *chain,
                         char *buf, size_t n) {
-    if (!st || !chain || !buf || n == 0) return "参数无效";
+    if (!st || !chain || !buf || n == 0) return "@i18n:EQ_INVALID";
     for (int i = 0; i < EQ_BANDS; i++) {
         if (!st->band[i].on) continue;
         const EqCoef *c = &chain->coef[i];
         if (!isfinite(c->b0) || !isfinite(c->b1) || !isfinite(c->b2) ||
             !isfinite(c->a1) || !isfinite(c->a2)) {
-            snprintf(buf, n, "第 %d 段参数无效", i + 1);
+            snprintf(buf, n, "@i18n:EQ_BAND_INVALID|%d", i + 1);
             return buf;
         }
         if (!eq_is_encodable(c)) {
-            snprintf(buf, n,
-                     "第 %d 段 Q37 溢出：降低增益，或让 preamp 自动补偿",
-                     i + 1);
+            snprintf(buf, n, "@i18n:EQ_BAND_Q37|%d", i + 1);
             return buf;
         }
         if (!eq_is_stable(c)) {
-            snprintf(buf, n, "第 %d 段不稳定：降低 Q 或增益", i + 1);
+            snprintf(buf, n, "@i18n:EQ_BAND_UNSTABLE|%d", i + 1);
             return buf;
         }
     }
     if (chain->peak > 0.5) {
-        snprintf(buf, n,
-                 "总响应峰值 %.1f dBFS，请增加 preamp 或降低增益",
-                 chain->peak);
+        snprintf(buf, n, "@i18n:EQ_PEAK_HIGH|%.1f", chain->peak);
         return buf;
     }
     return NULL;

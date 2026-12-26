@@ -165,6 +165,7 @@ typedef struct {
 
 typedef struct {
     char timezone[48];
+    char locale[16];
     int clock_24h;
     int ntp_auto;
     int ntp_syncing;
@@ -263,9 +264,10 @@ typedef struct {
     int (*web_pair_stop)(void *ctx);
     int (*web_revoke_all)(void *ctx);
 
-    /* Region, timezone, clock format and NTP sync (region.*). */
+    /* Region, timezone, locale, clock format and NTP sync (region.*). */
     int (*region_set)(void *ctx, const char *timezone, int clock_24h,
                       int ntp_auto);
+    int (*region_set_locale)(void *ctx, const char *locale);
     int (*region_set_time)(void *ctx, long long epoch_s);
     int (*region_ntp_sync)(void *ctx);
 

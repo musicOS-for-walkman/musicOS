@@ -470,7 +470,7 @@ static int dispatch(Cmd *cmd)
             pthread_mutex_unlock(&g_bt_snap_mu);
             if (!bonded) {
                 LOG_I("bt", "pair failed and device is not bonded; giving up\n");
-                snap_error("配对失败：对方未响应或拒绝配对");
+                snap_error("@i18n:BT_PAIR_REJECTED");
                 return -1;
             }
             LOG_I("bt", "pair error but device is bonded; connecting\n");
@@ -503,7 +503,7 @@ static int dispatch(Cmd *cmd)
                     if (s.powered) break;
                 }
                 if (!s.powered) {
-                    snap_error("BlueZ 未能在 3 秒内打开蓝牙适配器");
+                    snap_error("@i18n:BT_POWER_TIMEOUT");
                     return -1;
                 }
             }

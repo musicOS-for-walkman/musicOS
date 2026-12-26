@@ -173,7 +173,7 @@ CORESRCS := \
 	daemon/storage/storage.c daemon/storage/storage_usage.c \
 	daemon/storage/storage_auto_mount.c daemon/storage/usb_mode_lock.c \
 	shared/log.c shared/fsutil.c shared/pathcfg.c \
-	shared/display_config.c shared/region_config.c shared/power_config.c shared/eq_profile.c
+	shared/display_config.c shared/region_config.c shared/power_config.c shared/eq_profile.c shared/i18n.c
 
 CORE_BUILD := $(BUILD)/core
 LIBCORE    := $(BUILD)/libmusicos_core.a
@@ -373,6 +373,7 @@ SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/s
                  frontends/lvgl/visualizer/gpu_fft.c \
                  shared/wire/eq_math.c shared/eq_profile.c \
                  shared/display_config.c shared/region_config.c shared/power_config.c \
+                 shared/i18n.c \
                  shared/log.c shared/fsutil.c shared/pathcfg.c
 
 host: host-deps $(HOST_BIN) airplayd-host

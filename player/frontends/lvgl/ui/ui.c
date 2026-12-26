@@ -6,6 +6,7 @@
 #include "musicos_frontend/mf_library.h"
 #include "musicos_frontend/mf_commands.h"
 #include "musicos_platform/present.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "frontends/lvgl/settings/settings.h"
 #include "frontends/lvgl/browser/browser.h"
@@ -233,13 +234,15 @@ static void playlist_on_close_cb(void *ctx) {
         ui->jump_to_origin = 0;
         if (!ui->browser ||
             !browser_ui_open_origin(ui->browser, &ui->queue_origin))
-            ui_show_toast(ui, "无法回到原始位置");
+            ui_show_toast(ui, TR(STR_UI_ORIGIN_UNAVAILABLE));
     }
 }
 
 void ui_show_toast(PlayerUI *ui, const char *text) {
     if (!ui || !ui->toast) return;
-    toast_show(ui->toast, text);
+    char loc[256];
+    const char *msg = i18n_localize(text, loc, sizeof(loc));
+    toast_show(ui->toast, msg);
     /* The visualizer's full-screen layer is created after the toast, so a
      * message shown while it is open must be raised explicitly. */
     toast_raise(ui->toast);
@@ -339,7 +342,7 @@ static void quick_tile_cb(void *ctx, int idx) {
         return;
     }
     char buf[64];
-    snprintf(buf, sizeof(buf), "「%s」尚未实现",
+    snprintf(buf, sizeof(buf), TR(STR_UI_NOT_IMPLEMENTED_FMT),
              quick_menu_tile_name(ui->quick, idx));
     ui_show_toast(ui, buf);
 }
@@ -355,7 +358,7 @@ static void visualizer_get_playback_cb(void *ctx, VisPlayback *out) {
         v->playback.song >= 0 ? ui_lib_borrow(v->playback.song) : NULL;
     if (t) {
         snprintf(out->title, sizeof(out->title), "%s", t->title);
-        snprintf(out->artist, sizeof(out->artist), "%s", t->artist);
+        i18n_localize(t->artist, out->artist, sizeof(out->artist));
         out->sample_rate = t->sample_rate;
     }
     out->elapsed = (int)(v->playback.position_ms / 1000);
@@ -459,7 +462,7 @@ static void trackinfo_open_artist_cb(void *ctx, const char *artist) {
     PlayerUI *ui = (PlayerUI *)ctx;
     if (!ui || !artist || !artist[0]) return;
     if (!player_ui_open_library_page(ui, UI_QUEUE_ORIGIN_LIB_ARTIST, artist, NULL))
-        ui_show_toast(ui, "无法打开艺术家页");
+        ui_show_toast(ui, TR(STR_UI_OPEN_ARTIST_ERR));
 }
 
 static void trackinfo_open_album_cb(void *ctx, const char *album,
@@ -468,7 +471,7 @@ static void trackinfo_open_album_cb(void *ctx, const char *album,
     if (!ui || !album || !album[0]) return;
     if (!player_ui_open_library_page(ui, UI_QUEUE_ORIGIN_LIB_ALBUM, album,
                                      album_artist))
-        ui_show_toast(ui, "无法打开专辑页");
+        ui_show_toast(ui, TR(STR_UI_OPEN_ALBUM_ERR));
 }
 
 static void trackinfo_open_file_cb(void *ctx, const char *path) {
@@ -550,13 +553,13 @@ static void quick_tiles_refresh(PlayerUI *ui) {
     /* Tile 3: A2DP source.  Pairing/scanning win over the peer name so the
      * tile reports what the user just triggered. */
     if (!b->powered || !strcmp(b->state, "off") || !b->state[0]) {
-        snprintf(sub, sizeof(sub), "关闭");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_OFF));
     } else if (!strcmp(b->state, "init")) {
-        snprintf(sub, sizeof(sub), "正在初始化");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_INIT));
     } else if (b->discovering || !strcmp(b->state, "scanning")) {
-        snprintf(sub, sizeof(sub), "正在扫描");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_SCANNING));
     } else if (!strcmp(b->state, "pairing") || !strcmp(b->state, "connecting")) {
-        snprintf(sub, sizeof(sub), "正在连接");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_CONNECTING));
     } else if (b->current[0]) {
         const char *name = NULL;
         for (int i = 0; i < b->device_count; i++)
@@ -565,66 +568,66 @@ static void quick_tiles_refresh(PlayerUI *ui) {
                 break;
             }
         if (name) snprintf(sub, sizeof(sub), "%s", name);
-        else if (b->codec[0]) snprintf(sub, sizeof(sub), "已连接 · %s", b->codec);
-        else snprintf(sub, sizeof(sub), "已连接");
+        else if (b->codec[0]) snprintf(sub, sizeof(sub), TR(STR_HOME_STATUS_CONN_FMT), b->codec);
+        else snprintf(sub, sizeof(sub), "%s", TR(STR_CONNECTED));
     } else if (!strcmp(b->state, "error")) {
-        snprintf(sub, sizeof(sub), "连接错误");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_CONN_ERR));
     } else {
-        snprintf(sub, sizeof(sub), "已开启 · 未连接");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_ON_DISCONN));
     }
     quick_menu_set_tile_sub(ui->quick, 3, sub);
 
     /* Tile 6: USB DAC mode owner. */
     const MfUsbDacView *u = &v->usbdac;
     if (!u->present || !u->available) {
-        snprintf(sub, sizeof(sub), "不可用");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_NA));
     } else if (!strcmp(u->state, "connecting")) {
-        snprintf(sub, sizeof(sub), "正在切换");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_SWITCHING));
     } else if (!strcmp(u->state, "ready")) {
-        snprintf(sub, sizeof(sub), "已就绪");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_READY));
     } else if (!strcmp(u->state, "streaming")) {
         if (u->rate > 0)
-            snprintf(sub, sizeof(sub), "播放中 · %d kHz", (u->rate + 500) / 1000);
+            snprintf(sub, sizeof(sub), TR(STR_HOME_STATUS_PLAY_KHZ_FMT), (u->rate + 500) / 1000);
         else
-            snprintf(sub, sizeof(sub), "播放中");
+            snprintf(sub, sizeof(sub), "%s", TR(STR_PAGE_PLAYING));
     } else if (!strcmp(u->state, "disconnected")) {
-        snprintf(sub, sizeof(sub), "已断开");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_DISC));
     } else if (!strcmp(u->state, "error")) {
-        snprintf(sub, sizeof(sub), "错误");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_ERR));
     } else {
-        snprintf(sub, sizeof(sub), "未启用");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_NOT_ENABLED));
     }
     quick_menu_set_tile_sub(ui->quick, 6, sub);
 
     /* Tile 7: A2DP sink receiver. */
     const MfBtSinkView *k = &v->btsink;
-    if (!strcmp(k->state, "waiting")) snprintf(sub, sizeof(sub), "等待连接");
-    else if (!strcmp(k->state, "connecting")) snprintf(sub, sizeof(sub), "正在连接");
+    if (!strcmp(k->state, "waiting")) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_WAITING));
+    else if (!strcmp(k->state, "connecting")) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_CONNECTING));
     else if (!strcmp(k->state, "streaming")) {
-        if (k->codec[0]) snprintf(sub, sizeof(sub), "接收中 · %s", k->codec);
-        else snprintf(sub, sizeof(sub), "接收中");
-    } else if (!strcmp(k->state, "disconnected")) snprintf(sub, sizeof(sub), "已断开");
-    else if (!strcmp(k->state, "error")) snprintf(sub, sizeof(sub), "错误");
-    else snprintf(sub, sizeof(sub), "关闭");
+        if (k->codec[0]) snprintf(sub, sizeof(sub), TR(STR_HOME_STATUS_RX_FMT), k->codec);
+        else snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_RX));
+    } else if (!strcmp(k->state, "disconnected")) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_DISC));
+    else if (!strcmp(k->state, "error")) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_ERR));
+    else snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_OFF));
     quick_menu_set_tile_sub(ui->quick, 7, sub);
 
     /* Tile 10: AirPlay 2 Sender. */
     const MfAirplayView *a = &v->airplay;
-    if (!a->present || !a->available) snprintf(sub, sizeof(sub), "不可用");
+    if (!a->present || !a->available) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_NA));
     else if (a->connecting || !strcmp(a->state, "connecting"))
-        snprintf(sub, sizeof(sub), "正在连接");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_CONNECTING));
     else if (a->scanning || !strcmp(a->state, "scanning"))
-        snprintf(sub, sizeof(sub), "正在扫描");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_SCANNING));
     else if (!strcmp(a->state, "starting"))
-        snprintf(sub, sizeof(sub), "正在启动");
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_STARTING));
     else if (a->connected) {
         if (a->current_name[0]) snprintf(sub, sizeof(sub), "%s", a->current_name);
-        else if (a->codec[0]) snprintf(sub, sizeof(sub), "已连接 · %s", a->codec);
-        else snprintf(sub, sizeof(sub), "已连接");
-    } else if (!strcmp(a->state, "error")) snprintf(sub, sizeof(sub), "连接错误");
-    else if (a->enabled) snprintf(sub, sizeof(sub), "已开启 · 未连接");
-    else if (!v->wifi.connected) snprintf(sub, sizeof(sub), "Wi-Fi 未连接");
-    else snprintf(sub, sizeof(sub), "关闭");
+        else if (a->codec[0]) snprintf(sub, sizeof(sub), TR(STR_HOME_STATUS_CONN_FMT), a->codec);
+        else snprintf(sub, sizeof(sub), "%s", TR(STR_CONNECTED));
+    } else if (!strcmp(a->state, "error")) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_CONN_ERR));
+    else if (a->enabled) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_ON_DISCONN));
+    else if (!v->wifi.connected) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_NO_WIFI));
+    else snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_OFF));
     quick_menu_set_tile_sub(ui->quick, 10, sub);
 }
 
@@ -906,7 +909,7 @@ void player_ui_open_visualizer(PlayerUI *ui) {
      * tap is live, so the fullscreen visualizer stays available
      * (2026-11-24 review AUD-06). */
     if (ui_audio_external_output_active() && !ui_mix_is_open()) {
-        ui_show_toast(ui, "USB DAC 或蓝牙接收占用输出，无法显示可视化");
+        ui_show_toast(ui, TR(STR_UI_VIS_EXT_BUSY));
         return;
     }
     if (ui->eq && eq_ui_is_open(ui->eq)) eq_ui_close(ui->eq);
@@ -996,7 +999,7 @@ void player_ui_power_test(void) {
 }
 
 void player_ui_toast_test(void) {
-    if (g_ui) ui_show_toast(g_ui, "GPU 浮层合成测试");
+    if (g_ui) ui_show_toast(g_ui, TR(STR_UI_TOAST_TEST));
 }
 
 void player_ui_volume_pop_open(void) {

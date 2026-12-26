@@ -12,17 +12,18 @@
 void read_release(SettingsAbout *a) {
     SettingsNvpInfo nvp;
     nvp_read_info(&nvp);
+    const char *unk = TR(STR_UNKNOWN);
 
     snprintf(a->version, sizeof(a->version), "musicOS 0.1");
-    snprintf(a->version_sub, sizeof(a->version_sub), "构建信息不可用");
-    snprintf(a->model, sizeof(a->model), "未知");
+    snprintf(a->version_sub, sizeof(a->version_sub), "%s", TR(STR_SET_ABOUT_BUILD_NA));
+    snprintf(a->model, sizeof(a->model), "%s", unk);
     snprintf(a->model_sub, sizeof(a->model_sub), "MT8590");
-    snprintf(a->serial, sizeof(a->serial), "未知");
-    snprintf(a->serial_source, sizeof(a->serial_source), "启动参数");
-    snprintf(a->kernel, sizeof(a->kernel), "未知");
+    snprintf(a->serial, sizeof(a->serial), "%s", unk);
+    snprintf(a->serial_source, sizeof(a->serial_source), "%s", TR(STR_SET_ABOUT_SERIAL_CMDLINE));
+    snprintf(a->kernel, sizeof(a->kernel), "%s", unk);
     snprintf(a->kernel_sub, sizeof(a->kernel_sub), "");
     snprintf(a->region, sizeof(a->region), "%s",
-             strcmp(nvp.region, "未知") ? nvp.region : "未知");
+             strcmp(nvp.region, unk) ? nvp.region : unk);
 
     char name[48] = "musicOS";
     char board[80] = "";
@@ -78,10 +79,10 @@ void read_release(SettingsAbout *a) {
 
     /* Prefer the release board, but fall back to what NVP records.  This is
      * only a label; the diagnostic page shows the raw NVP values separately. */
-    if (!strcmp(a->model, "未知")) {
-        if (strcmp(nvp.model_name, "未知"))
+    if (!strcmp(a->model, unk)) {
+        if (strcmp(nvp.model_name, unk))
             snprintf(a->model, sizeof(a->model), "%s", nvp.model_name);
-        else if (strcmp(nvp.product, "未知"))
+        else if (strcmp(nvp.product, unk))
             snprintf(a->model, sizeof(a->model), "%s", nvp.product);
     }
 
@@ -107,19 +108,19 @@ void read_release(SettingsAbout *a) {
                 a->serial[n] = 0;
                 if (a->serial[0]) {
                     snprintf(a->serial_source, sizeof(a->serial_source), "%s",
-                             "启动参数");
+                             TR(STR_SET_ABOUT_SERIAL_CMDLINE));
                 } else {
-                    snprintf(a->serial, sizeof(a->serial), "未知");
+                    snprintf(a->serial, sizeof(a->serial), "%s", unk);
                 }
             }
         }
         fclose(f);
     }
 
-    if (!strcmp(a->serial, "未知") && strcmp(nvp.serial, "未知")) {
+    if (!strcmp(a->serial, unk) && strcmp(nvp.serial, unk)) {
         snprintf(a->serial, sizeof(a->serial), "%s", nvp.serial);
         snprintf(a->serial_source, sizeof(a->serial_source), "%s",
-                 "NVP（后 7 位）");
+                 TR(STR_SET_ABOUT_SERIAL_NVP));
     }
 }
 
@@ -129,7 +130,7 @@ void format_usage(char *buf, size_t cap, unsigned long long used,
                   unsigned long long total) {
     if (!buf || cap == 0) return;
     if (total == 0) {
-        snprintf(buf, cap, "%s", "不可用");
+        snprintf(buf, cap, "%s", TR(STR_SET_NA));
         return;
     }
     if (total >= 1000000000ULL)

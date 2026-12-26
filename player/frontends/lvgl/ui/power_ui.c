@@ -1,10 +1,11 @@
-/* power_ui.c - "电源" shutdown dialog (关机 / 重启 / 取消).
+/* power_ui.c - Power shutdown dialog (power off / reboot / cancel).
  *
  * Visual language matches settings.c and usbdac.c: black scrim, elevated card,
  * 24 px title, 16 px hint, 20 px button labels, warm accent for the destructive
  * action.
  */
 #include "power_ui.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
@@ -64,16 +65,16 @@ PowerUI *power_ui_create(lv_obj_t *parent, const UiFonts *fonts,
     lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(card, 6, 0);
 
-    ui_label_new(card, "电源", d->fonts->text_lg, C_STRONG, 24, 18);
+    ui_label_new(card, TR(STR_POWER_TITLE), d->fonts->text_lg, C_STRONG, 24, 18);
 
     /* The handler is shared; user_data carries "reboot instead of poweroff". */
-    lv_obj_t *btn = ui_button(card, 24, 72, CARD_W - 48, 72, "关机",
+    lv_obj_t *btn = ui_button(card, 24, 72, CARD_W - 48, 72, TR(STR_POWER_OFF),
                               d->fonts->text_base, UI_BTN_DANGER, shutdown_cb, d);
     lv_obj_set_user_data(btn, (void *)(intptr_t)0);
-    btn = ui_button(card, 24, 156, CARD_W - 48, 72, "重启", d->fonts->text_base,
+    btn = ui_button(card, 24, 156, CARD_W - 48, 72, TR(STR_POWER_REBOOT), d->fonts->text_base,
                     UI_BTN_OUTLINE, shutdown_cb, d);
     lv_obj_set_user_data(btn, (void *)(intptr_t)1);
-    ui_button(card, 24, 240, CARD_W - 48, 72, "取消", d->fonts->text_base,
+    ui_button(card, 24, 240, CARD_W - 48, 72, TR(STR_CANCEL), d->fonts->text_base,
               UI_BTN_OUTLINE, cancel_cb, d);
 
     ui_set_hidden(ov, 1);

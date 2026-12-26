@@ -15,6 +15,7 @@ import {
   type RootName,
 } from "../api/client";
 import { useAuth } from "../context/AuthContext";
+import { useI18n } from "../i18n";
 
 const DEMO_PLAYLISTS: PlaylistSummary[] = [
   { name: "Night Drive", path: "/sd/Playlists/Night Drive.m3u", root: "sd", track_count: 2 },
@@ -23,6 +24,7 @@ const DEMO_PLAYLISTS: PlaylistSummary[] = [
 
 export function PlaylistsPage() {
   const { demoMode } = useAuth();
+  const { t, localizeToken } = useI18n();
   const [list, setList] = useState<PlaylistSummary[]>([]);
   const [selectedName, setSelectedName] = useState<string | null>(null);
   const [detail, setDetail] = useState<PlaylistDetail | null>(null);
@@ -59,9 +61,13 @@ export function PlaylistsPage() {
         setTracks([]);
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "加载失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.loadFailed")
+      );
     }
-  }, [demoMode, selectedName]);
+  }, [demoMode, localizeToken, selectedName, t]);
 
   useEffect(() => {
     void loadList();
@@ -78,10 +84,10 @@ export function PlaylistsPage() {
       const demoTracks =
         selectedName === "Night Drive"
           ? [
-              "/sd/坂本龍一/1996/10 - Merry Christmas Mr. Lawrence.flac",
-              "/sd/宇多田ヒカル/First Love/01 - First Love.flac",
+              "/sd/Ryuichi Sakamoto/1996/10 - Merry Christmas Mr. Lawrence.flac",
+              "/sd/Hikaru Utada/First Love/01 - First Love.flac",
             ]
-          : ["/sd/坂本龍一/1996/01 - A Day a Gorilla Gives a Banana.flac"];
+          : ["/sd/Ryuichi Sakamoto/1996/01 - A Day a Gorilla Gives a Banana.flac"];
       setDetail({
         name: selectedName,
         path: `/sd/Playlists/${selectedName}.m3u`,
@@ -105,12 +111,16 @@ export function PlaylistsPage() {
       })
       .catch((err) => {
         if (!alive) return;
-        setError(err instanceof ApiError ? err.message : "读取失败");
+        setError(
+          err instanceof ApiError
+            ? localizeToken(err.message)
+            : t("common.readFailed")
+        );
       });
     return () => {
       alive = false;
     };
-  }, [selectedName, demoMode]);
+  }, [selectedName, demoMode, localizeToken, t]);
 
   const moveTrack = (index: number, delta: -1 | 1) => {
     const next = index + delta;
@@ -148,7 +158,11 @@ export function PlaylistsPage() {
       setDirty(false);
       void loadList();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "保存失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.saveFailed")
+      );
     } finally {
       setSaving(false);
     }
@@ -162,7 +176,11 @@ export function PlaylistsPage() {
       setSelectedName(null);
       void loadList();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "删除失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.deleteFailed")
+      );
     }
   };
 
@@ -177,7 +195,11 @@ export function PlaylistsPage() {
       setSelectedName(created.name);
       void loadList();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "创建失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("common.createFailed")
+      );
     }
   };
 
@@ -188,21 +210,23 @@ export function PlaylistsPage() {
       <div className="split-grid">
         <section className="card">
           <div className="card-header">
-            <h3 className="card-title">歌单 ({list.length})</h3>
+            <h3 className="card-title">
+              {t("playlists.titleCount", { count: list.length })}
+            </h3>
             <button
               type="button"
               className="btn btn-sm"
               onClick={() => setCreateOpen(true)}
             >
               <Plus size={13} />
-              新建
+              {t("playlists.new")}
             </button>
           </div>
 
           <div className="list-stack">
             {list.length === 0 ? (
               <div className="empty-state" style={{ padding: "24px 8px" }}>
-                暂无歌单
+                {t("playlists.emptyList")}
               </div>
             ) : (
               list.map((pl) => (
@@ -226,7 +250,7 @@ export function PlaylistsPage() {
 
         <section className="card">
           {!detail ? (
-            <div className="empty-state">选择左侧歌单查看或编辑</div>
+            <div className="empty-state">{t("playlists.selectPrompt")}</div>
           ) : (
             <div className="page-stack">
               <div className="toolbar">
@@ -244,7 +268,7 @@ export function PlaylistsPage() {
                     disabled={!dirty || saving || demoMode}
                   >
                     <Save size={13} />
-                    {saving ? "保存中…" : "保存"}
+                    {saving ? t("common.saving") : t("common.save")}
                   </button>
                   <button
                     type="button"
@@ -253,7 +277,7 @@ export function PlaylistsPage() {
                     disabled={demoMode}
                   >
                     <Trash2 size={13} />
-                    删除
+                    {t("common.delete")}
                   </button>
                 </div>
               </div>
@@ -262,7 +286,7 @@ export function PlaylistsPage() {
                 <input
                   className="input mono"
                   style={{ flex: 1, minWidth: 200 }}
-                  placeholder="添加路径，例如 /sd/Artist/Album/01.flac"
+                  placeholder={t("playlists.addTrackPlaceholder")}
                   value={newTrack}
                   onChange={(e) => setNewTrack(e.target.value)}
                   onKeyDown={(e) => {
@@ -276,7 +300,7 @@ export function PlaylistsPage() {
                   disabled={!newTrack.trim()}
                 >
                   <Plus size={14} />
-                  添加
+                  {t("playlists.add")}
                 </button>
               </div>
 
@@ -285,15 +309,15 @@ export function PlaylistsPage() {
                   <thead>
                     <tr>
                       <th style={{ width: 42 }}>#</th>
-                      <th>路径</th>
-                      <th className="cell-right">顺序</th>
+                      <th>{t("playlists.colPath")}</th>
+                      <th className="cell-right">{t("playlists.colOrder")}</th>
                     </tr>
                   </thead>
                   <tbody>
                     {tracks.length === 0 ? (
                       <tr>
                         <td colSpan={3} className="empty-state">
-                          歌单为空
+                          {t("playlists.emptyTracks")}
                         </td>
                       </tr>
                     ) : (
@@ -310,7 +334,7 @@ export function PlaylistsPage() {
                                 className="btn btn-sm btn-ghost"
                                 onClick={() => moveTrack(idx, -1)}
                                 disabled={idx === 0}
-                                aria-label="上移"
+                                aria-label={t("playlists.moveUp")}
                               >
                                 <ArrowUp size={13} />
                               </button>
@@ -319,7 +343,7 @@ export function PlaylistsPage() {
                                 className="btn btn-sm btn-ghost"
                                 onClick={() => moveTrack(idx, 1)}
                                 disabled={idx === tracks.length - 1}
-                                aria-label="下移"
+                                aria-label={t("playlists.moveDown")}
                               >
                                 <ArrowDown size={13} />
                               </button>
@@ -327,7 +351,7 @@ export function PlaylistsPage() {
                                 type="button"
                                 className="btn btn-sm btn-ghost"
                                 onClick={() => removeTrack(idx)}
-                                aria-label="移除"
+                                aria-label={t("playlists.remove")}
                               >
                                 <X size={13} />
                               </button>
@@ -347,15 +371,15 @@ export function PlaylistsPage() {
       {createOpen && (
         <div className="modal-scrim" onClick={() => setCreateOpen(false)}>
           <div className="modal-card" onClick={(e) => e.stopPropagation()}>
-            <h3 className="card-title">新建歌单</h3>
+            <h3 className="card-title">{t("playlists.createModalTitle")}</h3>
             <div className="field">
               <label className="field-label" htmlFor="pl-name">
-                名称
+                {t("playlists.fieldName")}
               </label>
               <input
                 id="pl-name"
                 className="input"
-                placeholder="歌单名"
+                placeholder={t("playlists.namePlaceholder")}
                 value={createName}
                 onChange={(e) => setCreateName(e.target.value)}
                 autoFocus
@@ -363,7 +387,7 @@ export function PlaylistsPage() {
             </div>
             <div className="field">
               <label className="field-label" htmlFor="pl-root">
-                存储卷
+                {t("playlists.fieldVolume")}
               </label>
               <select
                 id="pl-root"
@@ -371,13 +395,13 @@ export function PlaylistsPage() {
                 value={createRoot}
                 onChange={(e) => setCreateRoot(e.target.value as RootName)}
               >
-                <option value="sd">SD 卡 (/sd/Playlists)</option>
-                <option value="internal">内置 (/internal/Playlists)</option>
+                <option value="sd">{t("volume.sdPlaylists")}</option>
+                <option value="internal">{t("volume.internalPlaylists")}</option>
               </select>
             </div>
             <div className="modal-foot">
               <button type="button" className="btn" onClick={() => setCreateOpen(false)}>
-                取消
+                {t("common.cancel")}
               </button>
               <button
                 type="button"
@@ -385,7 +409,7 @@ export function PlaylistsPage() {
                 onClick={() => void handleCreate()}
                 disabled={!createName.trim()}
               >
-                创建
+                {t("common.create")}
               </button>
             </div>
           </div>

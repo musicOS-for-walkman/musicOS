@@ -310,10 +310,22 @@ export interface DisplayConfigDto {
   visualizer: number;
 }
 
+export interface RegionConfigDto {
+  timezone: string;
+  locale: string;
+  clock_24h: number;
+  ntp_auto: number;
+  epoch_s?: number;
+  ntp_syncing?: number;
+  ntp_last_ok?: number;
+  ntp_error?: string;
+}
+
 export interface DeviceSettingsResponse {
   settings: CoreSettingDto[];
   power: PowerConfigDto | null;
   display: DisplayConfigDto | null;
+  region?: RegionConfigDto | null;
 }
 
 let currentCsrfToken: string | null = null;
@@ -755,6 +767,14 @@ export const api = {
 
   patchDisplaySettings: (patch: Partial<DisplayConfigDto>) =>
     apiRequest<DisplayConfigDto>("/api/v1/settings/display", {
+      method: "PATCH",
+      body: patch,
+    }),
+
+  patchRegionSettings: (
+    patch: Partial<Pick<RegionConfigDto, "locale" | "timezone" | "clock_24h" | "ntp_auto">>
+  ) =>
+    apiRequest<RegionConfigDto>("/api/v1/settings/region", {
       method: "PATCH",
       body: patch,
     }),

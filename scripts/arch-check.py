@@ -83,6 +83,7 @@ CORE_ROOT_FILES = (
     "shared/region_config.c",
     "shared/power_config.c",
     "shared/eq_profile.c",
+    "shared/i18n.c",
 )
 
 # scene file -> GPU_SCENE_* enum it must claim

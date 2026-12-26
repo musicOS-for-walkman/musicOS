@@ -12,6 +12,7 @@
 #include "frontends/lvgl/page/playlist.h"
 #include "frontends/lvgl/page/statusbar.h"
 #include "frontends/lvgl/ui/ui.h"
+#include "shared/i18n.h"
 
 static void btsink_get_status_cb(void *ctx, BtSinkStatus *out) {
     periph_btsink_status((PlayerUI *)ctx, out);
@@ -67,7 +68,7 @@ void player_ui_open_bt_sink(PlayerUI *ui) {
         const MfView *v = ui_view(ui);
         int btsink_available = v ? (v->btsink.present && v->btsink.available) : 0;
         if (!btsink_available)
-            btsink_ui_set_unavailable(ui->btsink, "当前设备不支持蓝牙接收");
+            btsink_ui_set_unavailable(ui->btsink, TR(STR_HOME_BTSINK_UNSUPPORTED));
     }
 
     if (ui->usbdac && usbdac_ui_is_open(ui->usbdac)) usbdac_ui_close(ui->usbdac);

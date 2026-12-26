@@ -1,4 +1,5 @@
 #include "frontends/lvgl/btsink/internal.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "frontends/lvgl/ui/ui_transition.h"
 #include "frontends/lvgl/app/display_lvgl.h"
@@ -58,31 +59,31 @@ void btsink_ui_status_line(const BtSinkUI *u, char *buf, size_t size) {
         return;
     }
     if (u->unavailable) {
-        snprintf(buf, size, "蓝牙接收 不可用");
+        snprintf(buf, size, "%s", TR(STR_BTSINK_STATUS_UNAVAIL));
         return;
     }
     switch (u->state) {
     case BT_SINK_STREAMING: {
         char rate[24];
         btsink_fmt_rate(u->status.sample_rate, rate, sizeof(rate));
-        snprintf(buf, size, "蓝牙接收 · %s %s",
+        snprintf(buf, size, TR(STR_BTSINK_STATUS_STREAM_FMT),
                  u->status.codec[0] ? u->status.codec : "SBC", rate);
         break;
     }
     case BT_SINK_CONNECTING:
-        snprintf(buf, size, "蓝牙接收 · 正在连接");
+        snprintf(buf, size, "%s", TR(STR_BTSINK_STATUS_CONNECTING));
         break;
     case BT_SINK_WAITING:
-        snprintf(buf, size, "蓝牙接收 · 等待连接");
+        snprintf(buf, size, "%s", TR(STR_BTSINK_STATUS_WAITING));
         break;
     case BT_SINK_DISCONNECTED:
-        snprintf(buf, size, "蓝牙接收 · 已断开");
+        snprintf(buf, size, "%s", TR(STR_BTSINK_STATUS_DISC));
         break;
     case BT_SINK_ERROR:
-        snprintf(buf, size, "蓝牙接收 · 不可用");
+        snprintf(buf, size, "%s", TR(STR_BTSINK_STATUS_ERR));
         break;
     default:
-        snprintf(buf, size, "蓝牙接收");
+        snprintf(buf, size, "%s", TR(STR_BTSINK_TITLE));
         break;
     }
 }
@@ -92,10 +93,10 @@ void btsink_ui_status_line(const BtSinkUI *u, char *buf, size_t size) {
 /* ------------------------------------------------------------------ */
 
 void btsink_update_header(BtSinkUI *u) {
-    lv_label_set_text(u->title, "蓝牙接收");
+    lv_label_set_text(u->title, TR(STR_BTSINK_TITLE));
     ui_set_hidden(u->subtitle, 1);
     if (u->view == SINK_VIEW_DETAILS)
-        lv_label_set_text(u->title, "连接详情");
+        lv_label_set_text(u->title, TR(STR_BTSINK_DETAILS));
 }
 
 void btsink_clear_dynamic(BtSinkUI *u) {
@@ -194,7 +195,7 @@ void btsink_update_stream_fields(BtSinkUI *u) {
         else if (st->artist[0])
             snprintf(line, sizeof(line), "%s", st->artist);
         else
-            snprintf(line, sizeof(line), "A2DP 接收 · 音频来源");
+            snprintf(line, sizeof(line), "%s", TR(STR_BTSINK_A2DP_SOURCE));
         ui_label_set_if_changed(u->track_label, line);
     }
 
@@ -211,27 +212,27 @@ void btsink_update_stream_fields(BtSinkUI *u) {
     }
 
     if (u->codec_info) {
-        const char *ch = st->channels == 1 ? "单声道"
-                       : st->channels >= 2 ? "立体声" : "";
+        const char *ch = st->channels == 1 ? TR(STR_UAC_MONO)
+                       : st->channels >= 2 ? TR(STR_UAC_STEREO) : "";
         if (st->codec[0] && ch[0])
             snprintf(buf, sizeof(buf), "%s · %s", st->codec, ch);
         else if (st->codec[0])
             snprintf(buf, sizeof(buf), "%s", st->codec);
         else
-            snprintf(buf, sizeof(buf), "等待编码协商");
+            snprintf(buf, sizeof(buf), "%s", TR(STR_BTSINK_WAIT_CODEC));
         lv_label_set_text(u->codec_info, buf);
     }
 
     if (u->codec_sub && !st->playing) {
-        lv_label_set_text(u->codec_sub, "已连接 · 等待手机播放");
+        lv_label_set_text(u->codec_sub, TR(STR_BTSINK_WAIT_PLAY));
     } else if (u->codec_sub) {
         if (st->buffer_ms > 0 && st->delay_ms > 0)
-            snprintf(buf, sizeof(buf), "缓冲 %d ms · 延迟 %d ms",
+            snprintf(buf, sizeof(buf), TR(STR_BTSINK_BUF_DELAY_FMT),
                      st->buffer_ms, st->delay_ms);
         else if (st->buffer_ms > 0)
-            snprintf(buf, sizeof(buf), "缓冲 %d ms", st->buffer_ms);
+            snprintf(buf, sizeof(buf), TR(STR_BTSINK_BUF_FMT), st->buffer_ms);
         else
-            snprintf(buf, sizeof(buf), "缓冲与延迟待协商");
+            snprintf(buf, sizeof(buf), "%s", TR(STR_BTSINK_BUF_PENDING));
         lv_label_set_text(u->codec_sub, buf);
     }
 
@@ -279,9 +280,9 @@ static void btsink_demo_stream(BtSinkStatus *st) {
     st->data_mb = 37;
     st->level = 58;
     st->playing = 1;
-    snprintf(st->title, sizeof(st->title), "夜曲");
-    snprintf(st->artist, sizeof(st->artist), "周杰伦");
-    snprintf(st->album, sizeof(st->album), "十一月的萧邦");
+    snprintf(st->title, sizeof(st->title), "%s", TR(STR_BTSINK_DEMO_TITLE));
+    snprintf(st->artist, sizeof(st->artist), "%s", TR(STR_BTSINK_DEMO_ARTIST));
+    snprintf(st->album, sizeof(st->album), "%s", TR(STR_BTSINK_DEMO_ALBUM));
     snprintf(st->play_status, sizeof(st->play_status), "playing");
     st->position_ms = 83000;
     st->duration_ms = 227000;
@@ -328,11 +329,11 @@ void btsink_ui_set_demo(BtSinkUI *u, const char *which) {
                  "musicOS");
         u->demo_status.discoverable = 1;
         snprintf(u->demo_status.error, sizeof(u->demo_status.error),
-                 "手机在 10:42:18 断开了接收连接。");
+                 "%s", TR(STR_BTSINK_DEMO_DISC));
     } else if (!strcmp(which, "error")) {
         u->demo_status.state = BT_SINK_ERROR;
         snprintf(u->demo_status.error, sizeof(u->demo_status.error),
-                 "A2DP sink 端点未注册：\nbluealsa 未以 a2dp-sink 启动。");
+                 "%s", TR(STR_BTSINK_DEMO_ERR));
         snprintf(u->demo_status.adapter_name, sizeof(u->demo_status.adapter_name),
                  "musicOS");
     } else { /* waiting */

@@ -24,10 +24,10 @@
 #include <string.h>
 
 static const char *const k_route_name[VOLUME_CAL_ROUTE_COUNT] = {
-    "3.5mm 正常",
-    "3.5mm 高增益",
-    "4.4mm 正常",
-    "4.4mm 高增益",
+    "@i18n:CAL_35_NORMAL",
+    "@i18n:CAL_35_HIGH",
+    "@i18n:CAL_44_NORMAL",
+    "@i18n:CAL_44_HIGH",
 };
 
 static const char *const k_route_key[VOLUME_CAL_ROUTE_COUNT] = {
@@ -38,7 +38,7 @@ static const char *const k_route_key[VOLUME_CAL_ROUTE_COUNT] = {
 };
 
 const char *volume_cal_route_name(VolumeCalRoute route) {
-    if (route < 0 || route >= VOLUME_CAL_ROUTE_COUNT) return "未知输出";
+    if (route < 0 || route >= VOLUME_CAL_ROUTE_COUNT) return "@i18n:CAL_UNKNOWN";
     return k_route_name[route];
 }
 

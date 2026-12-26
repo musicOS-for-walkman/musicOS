@@ -9,10 +9,12 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useTransfer } from "../context/TransferContext";
+import { useI18n } from "../i18n";
 import { formatBytes, formatEpoch } from "../utils/format";
 
 export function SyncPage() {
   const { demoMode } = useAuth();
+  const { lang, t } = useI18n();
   const {
     syncStatus: status,
     syncRoot: root,
@@ -54,14 +56,14 @@ export function SyncPage() {
       {/* Active sync session status */}
       <section className="card">
         <div className="card-header">
-          <h3 className="card-title">当前会话</h3>
+          <h3 className="card-title">{t("sync.currentSession")}</h3>
           <button
             type="button"
             className="btn btn-sm btn-ghost"
             onClick={() => void refreshStatus()}
           >
             <RefreshCw size={13} />
-            刷新
+            {t("common.refresh")}
           </button>
         </div>
 
@@ -73,18 +75,23 @@ export function SyncPage() {
                 <span className="kv-val mono">{status.active_session.sync_id}</span>
               </div>
               <div className="kv-row">
-                <span className="kv-label">目标卷</span>
+                <span className="kv-label">{t("sync.targetVolume")}</span>
                 <span className="kv-val mono">/{status.active_session.root}</span>
               </div>
               <div className="kv-row">
-                <span className="kv-label">已写入</span>
+                <span className="kv-label">{t("sync.written")}</span>
                 <span className="kv-val tabular">
-                  {status.active_session.mutated_files} 个文件 · 在途上传 {status.active_uploads}
+                  {t("sync.writtenSummary", {
+                    files: status.active_session.mutated_files,
+                    uploads: status.active_uploads,
+                  })}
                 </span>
               </div>
               <div className="kv-row">
-                <span className="kv-label">开始时间</span>
-                <span className="kv-val mono">{formatEpoch(status.active_session.started_at)}</span>
+                <span className="kv-label">{t("sync.startedAt")}</span>
+                <span className="kv-val mono">
+                  {formatEpoch(status.active_session.started_at, lang)}
+                </span>
               </div>
             </div>
 
@@ -95,7 +102,7 @@ export function SyncPage() {
                 onClick={() => void handleCommitExisting()}
                 disabled={running}
               >
-                提交并扫描
+                {t("sync.commitAndScan")}
               </button>
               <button
                 type="button"
@@ -103,20 +110,20 @@ export function SyncPage() {
                 onClick={() => void handleCancelExisting()}
                 disabled={running}
               >
-                中止会话
+                {t("sync.abortSession")}
               </button>
             </div>
           </div>
         ) : (
           <div className="kv-list">
             <div className="kv-row">
-              <span className="kv-label">状态</span>
+              <span className="kv-label">{t("sync.state")}</span>
               <span className="kv-val">
-                {status?.quiescing ? "UMS 锁定中" : "空闲"}
+                {status?.quiescing ? t("sync.umsLocked") : t("common.idle")}
               </span>
             </div>
             <div className="kv-row">
-              <span className="kv-label">在途上传</span>
+              <span className="kv-label">{t("sync.activeUploads")}</span>
               <span className="kv-val tabular">{status?.active_uploads ?? 0}</span>
             </div>
           </div>
@@ -126,7 +133,7 @@ export function SyncPage() {
       {/* Folder diff & batch sync */}
       <section className="card">
         <div className="card-header">
-          <h3 className="card-title">目录比对</h3>
+          <h3 className="card-title">{t("sync.folderDiff")}</h3>
           <div className="toolbar-group">
             <div className="tab-bar">
               <button
@@ -165,7 +172,7 @@ export function SyncPage() {
               disabled={planning || running}
             >
               <FolderSync size={14} />
-              {planning ? "比对中…" : "选择本地目录"}
+              {planning ? t("sync.planning") : t("sync.selectLocalFolder")}
             </button>
           </div>
         </div>
@@ -188,7 +195,7 @@ export function SyncPage() {
                 onClick={abortBatchSync}
               >
                 <Square size={12} />
-                停止
+                {t("sync.stop")}
               </button>
             </div>
             <div className="meter-track">
@@ -202,32 +209,41 @@ export function SyncPage() {
           <div className="page-stack">
             <div className="stat-strip">
               <div className="card stat-card" style={{ cursor: "default" }}>
-                <span className="stat-label">待上传</span>
+                <span className="stat-label">{t("sync.pendingUpload")}</span>
                 <span className="stat-value tabular">
                   {toTransferCount}
                   <span className="stat-unit">
-                    ({plan.missing.length} 新增 · {plan.changed.length} 变更)
+                    {t("sync.diffBreakdown", {
+                      missing: plan.missing.length,
+                      changed: plan.changed.length,
+                    })}
                   </span>
                 </span>
                 <span className="stat-meta tabular">
-                  需 {formatBytes(plan.space.required_bytes)}
+                  {t("sync.spaceRequired", {
+                    size: formatBytes(plan.space.required_bytes),
+                  })}
                 </span>
               </div>
               <div className="card stat-card" style={{ cursor: "default" }}>
-                <span className="stat-label">已同步</span>
+                <span className="stat-label">{t("sync.synced")}</span>
                 <span className="stat-value tabular">{plan.unchanged_count}</span>
-                <span className="stat-meta tabular">设备多余 {plan.extra.length}</span>
+                <span className="stat-meta tabular">
+                  {t("sync.extraOnDevice", { count: plan.extra.length })}
+                </span>
               </div>
               <div className="card stat-card" style={{ cursor: "default" }}>
-                <span className="stat-label">目标空间</span>
+                <span className="stat-label">{t("sync.targetSpace")}</span>
                 <span
                   className="stat-value tabular"
                   style={{ color: plan.space.fits ? "var(--c-ok)" : "var(--c-warn)" }}
                 >
-                  {plan.space.fits ? "充足" : "不足"}
+                  {plan.space.fits ? t("sync.spaceEnough") : t("sync.spaceShort")}
                 </span>
                 <span className="stat-meta tabular">
-                  可用 {formatBytes(plan.space.available_bytes)}
+                  {t("sync.spaceAvailable", {
+                    size: formatBytes(plan.space.available_bytes),
+                  })}
                 </span>
               </div>
             </div>
@@ -235,7 +251,8 @@ export function SyncPage() {
             {toTransferCount > 0 && (
               <div className="toolbar">
                 <span style={{ fontSize: 12.5, color: "var(--c-dim)" }}>
-                  目标卷 <code className="mono">/{plan.root}</code>
+                  {t("sync.targetVolume")}{" "}
+                  <code className="mono">/{plan.root}</code>
                 </span>
                 <button
                   type="button"
@@ -244,7 +261,7 @@ export function SyncPage() {
                   disabled={!plan.space.fits || running || demoMode}
                 >
                   <Play size={14} />
-                  开始同步 ({toTransferCount})
+                  {t("sync.startSync", { count: toTransferCount })}
                 </button>
               </div>
             )}
@@ -255,9 +272,9 @@ export function SyncPage() {
                   <table className="data-table">
                     <thead>
                       <tr>
-                        <th>路径</th>
-                        <th>变更</th>
-                        <th className="cell-right">大小</th>
+                        <th>{t("sync.colPath")}</th>
+                        <th>{t("sync.colChange")}</th>
+                        <th className="cell-right">{t("sync.colSize")}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -270,7 +287,11 @@ export function SyncPage() {
                                 it.reason === "missing" ? "pill-accent" : "pill-scope"
                               }`}
                             >
-                              {it.reason}
+                              {it.reason === "missing"
+                                ? t("sync.reasonMissing")
+                                : it.reason === "changed"
+                                ? t("sync.reasonChanged")
+                                : it.reason}
                             </span>
                           </td>
                           <td className="cell-right mono tabular">
@@ -286,7 +307,7 @@ export function SyncPage() {
           </div>
         ) : (
           <div className="empty-state" style={{ padding: "24px 12px" }}>
-            选择本地音乐目录后自动与设备比对差异
+            {t("sync.emptyPrompt")}
           </div>
         )}
       </section>

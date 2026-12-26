@@ -27,7 +27,7 @@
 #define NVP_NODE_CLV 68
 
 static void set_unknown(char *dst, size_t cap) {
-    snprintf(dst, cap, "%s", "未知");
+    snprintf(dst, cap, "%s", TR(STR_UNKNOWN));
 }
 
 static int node_read(int node, void *buf, size_t cap) {
@@ -69,7 +69,7 @@ static const char *model_name(uint32_t id) {
     case 0x23000004:
     case 0x23000006:
     case 0x23000007:
-        return "NW-ZX300 系列";
+        return TR(STR_SET_NVP_MODEL_ZX300);
     case 0x21000008:
         return "NW-WM1Z";
     case 0x25000001:
@@ -248,7 +248,7 @@ static void read_basic(SettingsNvpInfo *out) {
     if (n >= 4) {
         uint32_t code = le32(b);
         if (code == 0xFFFFFFFFu)
-            snprintf(out->color, sizeof(out->color), "%s", "未设置");
+            snprintf(out->color, sizeof(out->color), "%s", TR(STR_SET_NVP_UNSET));
         else
             snprintf(out->color, sizeof(out->color), "0x%08X", code);
         out->available = 1;
@@ -260,7 +260,8 @@ void nvp_read_info(SettingsNvpInfo *out) {
     if (!out) return;
     static SettingsNvpInfo cache;
     static int cached;
-    if (cached) {
+    static I18nLang cached_lang;
+    if (cached && cached_lang == i18n_lang()) {
         *out = cache;
         return;
     }
@@ -276,11 +277,11 @@ void nvp_read_info(SettingsNvpInfo *out) {
         out->available = 1;
         snprintf(out->serial, sizeof(out->serial), "%s", "5066281");
         snprintf(out->model_id, sizeof(out->model_id), "%s", "0x23000004");
-        snprintf(out->model_name, sizeof(out->model_name), "%s", "NW-ZX300 系列");
+        snprintf(out->model_name, sizeof(out->model_name), "%s", TR(STR_SET_NVP_MODEL_ZX300));
         snprintf(out->product, sizeof(out->product), "%s", "NW-ZX300A");
         snprintf(out->pcd, sizeof(out->pcd), "%s", "12345678");
         snprintf(out->region, sizeof(out->region), "%s", "CN (0x00000004)");
-        snprintf(out->color, sizeof(out->color), "%s", "未设置");
+        snprintf(out->color, sizeof(out->color), "%s", TR(STR_SET_NVP_UNSET));
         snprintf(out->pwb, sizeof(out->pwb), "%s", "B85101T802");
         snprintf(out->pdm, sizeof(out->pdm), "%s", "5279405610552");
         snprintf(out->mfg_date, sizeof(out->mfg_date), "%s", "2018-05-16");
@@ -294,6 +295,7 @@ void nvp_read_info(SettingsNvpInfo *out) {
     if (out->available) {
         cache = *out;
         cached = 1;
+        cached_lang = i18n_lang();
     }
 }
 
@@ -301,7 +303,8 @@ void nvp_read_info_full(SettingsNvpInfo *out) {
     if (!out) return;
     static SettingsNvpInfo cache;
     static int cached;
-    if (cached) {
+    static I18nLang cached_lang;
+    if (cached && cached_lang == i18n_lang()) {
         *out = cache;
         return;
     }
@@ -339,4 +342,5 @@ void nvp_read_info_full(SettingsNvpInfo *out) {
 
     cache = *out;
     cached = 1;
+    cached_lang = i18n_lang();
 }

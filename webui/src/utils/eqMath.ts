@@ -3,6 +3,8 @@
  * (CXD3778GF 5-band hardware biquad PEQ @ 176.4 kHz / 192 kHz tone clock).
  */
 
+import type { TranslationKey } from "../i18n";
+
 export type EqFilterType =
   | "low_shelf"
   | "peak"
@@ -45,12 +47,12 @@ export const EQ_GRID_N = 241;
 const EQ_Q37_SCALE = 137438953472.0; // 2^37
 const EQ_Q39_LIMIT = 549755813888.0; // 2^39
 
-export const FILTER_TYPE_LABELS: Record<EqFilterType, string> = {
-  low_shelf: "低架 LS",
-  peak: "峰值 PK",
-  high_shelf: "高架 HS",
-  notch: "陷波 NO",
-  all_pass: "全通 AP",
+export const FILTER_TYPE_LABEL_KEYS: Record<EqFilterType, TranslationKey> = {
+  low_shelf: "eq.filterLowShelf",
+  peak: "eq.filterPeak",
+  high_shelf: "eq.filterHighShelf",
+  notch: "eq.filterNotch",
+  all_pass: "eq.filterAllPass",
 };
 
 export function clamp(v: number, lo: number, hi: number): number {
@@ -77,15 +79,19 @@ export function demoBands(): EqBand[] {
   ];
 }
 
-export const BUILTIN_PRESETS: Array<{ id: string; label: string; bands: () => EqBand[] }> = [
+export const BUILTIN_PRESETS: Array<{
+  id: string;
+  labelKey: TranslationKey;
+  bands: () => EqBand[];
+}> = [
   {
     id: "flat",
-    label: "平坦",
+    labelKey: "eq.presetFlat",
     bands: () => defaultBands(),
   },
   {
     id: "bass",
-    label: "低音",
+    labelKey: "eq.presetBass",
     bands: () => {
       const b = defaultBands();
       b[0].gain = 5.0;
@@ -95,7 +101,7 @@ export const BUILTIN_PRESETS: Array<{ id: string; label: string; bands: () => Eq
   },
   {
     id: "vocal",
-    label: "人声",
+    labelKey: "eq.presetVocal",
     bands: () => {
       const b = defaultBands();
       b[0].gain = -1.0;
@@ -108,7 +114,7 @@ export const BUILTIN_PRESETS: Array<{ id: string; label: string; bands: () => Eq
   },
   {
     id: "treble",
-    label: "高音",
+    labelKey: "eq.presetTreble",
     bands: () => {
       const b = defaultBands();
       b[3].gain = 2.0;

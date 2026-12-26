@@ -303,6 +303,11 @@ static void parse_region(const JsonVal *obj, MfRegionView *out) {
     out->present = true;
     mf__json_str(json_get(obj, "timezone"), out->timezone,
                  sizeof(out->timezone));
+    if (json_get(obj, "locale"))
+        mf__json_str(json_get(obj, "locale"), out->locale,
+                     sizeof(out->locale));
+    else if (!out->locale[0])
+        snprintf(out->locale, sizeof(out->locale), "zh_CN");
     out->clock_24h = json_boolv(obj, "clock_24h", true);
     out->ntp_auto = json_boolv(obj, "ntp_auto", true);
     out->ntp_syncing = json_boolv(obj, "ntp_syncing", false);

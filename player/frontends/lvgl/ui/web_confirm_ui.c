@@ -1,6 +1,7 @@
 /* web_confirm_ui.c - global device confirmation modal (ADR-0103). */
 #include "frontends/lvgl/ui/web_confirm_ui.h"
 #include "frontends/lvgl/ui/ui_dialog.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 
 #include <stdio.h>
@@ -24,11 +25,11 @@ struct WebConfirmUI {
 static void format_body(const WebConfirmUI *w, char *buf, size_t cap) {
     char pcode[48] = "";
     char src[96] = "";
-    if (w->code[0]) snprintf(pcode, sizeof(pcode), "\n配对码：%s", w->code);
-    if (w->source[0]) snprintf(src, sizeof(src), "\n来源：%s", w->source);
+    if (w->code[0]) snprintf(pcode, sizeof(pcode), TR(STR_WEBCFG_CODE_FMT), w->code);
+    if (w->source[0]) snprintf(src, sizeof(src), TR(STR_WEBCFG_SRC_FMT), w->source);
     snprintf(buf, cap,
-             "名称：%s\n权限：%s%s%s\n\n剩余 %d 秒（超时自动拒绝）",
-             w->name[0] ? w->name : "未知客户端",
+             TR(STR_WEBCFG_BODY_FMT),
+             w->name[0] ? w->name : TR(STR_WEBCFG_UNKNOWN_CLIENT),
              w->scopes[0] ? w->scopes : "read",
              pcode, src,
              w->remaining_s > 0 ? w->remaining_s : 0);
@@ -59,9 +60,9 @@ WebConfirmUI *web_confirm_ui_create(lv_obj_t *parent, const UiFonts *fonts,
     w->ctx = ctx;
 
     UiDialogParams p = {
-        .title = "授权确认",
-        .cancel_text = "拒绝",
-        .ok_text = "允许",
+        .title = TR(STR_WEBCFG_TITLE),
+        .cancel_text = TR(STR_WEBCFG_DENY),
+        .ok_text = TR(STR_WEBCFG_ALLOW),
         .ok_danger = 0,
         .cancel_cb = deny_cb,
         .ok_cb = allow_cb,
@@ -85,7 +86,8 @@ void web_confirm_ui_show(WebConfirmUI *w, const char *confirm_id,
     w->remaining_s = remaining_s > 0 ? remaining_s : 60;
     w->visible = 1;
 
-    const char *title = !strcmp(w->kind, "manual") ? "创建令牌确认" : "Agent 授权确认";
+    const char *title = TR(!strcmp(w->kind, "manual") ? STR_WEBCFG_TITLE_MANUAL
+                                                      : STR_WEBCFG_TITLE_AGENT);
     char body[384];
     format_body(w, body, sizeof(body));
     ui_dialog_show(&w->dlg, title, body);

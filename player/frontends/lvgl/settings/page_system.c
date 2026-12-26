@@ -11,20 +11,26 @@
 /* ------------------------------------------------------------------ */
 
 static const int DIM_SECONDS[] = {0, 10, 15, 30, 60, 120, 300};
-static const char *const DIM_LABELS[] = {
-    "关闭", "10 秒", "15 秒", "30 秒", "1 分钟", "2 分钟", "5 分钟"
+static const UiStrId DIM_LABEL_IDS[] = {
+    STR_SET_OFF, STR_SET_DUR_10S, STR_SET_DUR_15S, STR_SET_DUR_30S,
+    STR_SET_DUR_1M, STR_SET_DUR_2M, STR_SET_DUR_5M
 };
 static const int OFF_SECONDS[] = {0, 15, 30, 60, 120, 300, 600};
-static const char *const OFF_LABELS[] = {
-    "关闭", "15 秒", "30 秒", "1 分钟", "2 分钟", "5 分钟", "10 分钟"
+static const UiStrId OFF_LABEL_IDS[] = {
+    STR_SET_OFF, STR_SET_DUR_15S, STR_SET_DUR_30S, STR_SET_DUR_1M,
+    STR_SET_DUR_2M, STR_SET_DUR_5M, STR_SET_DUR_10M
 };
 static const int SHUTDOWN_SECONDS[] = {0, 3600, 7200, 14400, 28800, 43200, 86400};
-static const char *const SHUTDOWN_LABELS[] = {
-    "关闭", "1 小时", "2 小时", "4 小时", "8 小时", "12 小时", "24 小时"
+static const UiStrId SHUTDOWN_LABEL_IDS[] = {
+    STR_SET_OFF, STR_SET_DUR_1H, STR_SET_DUR_2H, STR_SET_DUR_4H,
+    STR_SET_DUR_8H, STR_SET_DUR_12H, STR_SET_DUR_24H
 };
 static const int LOW_BATTERY_PCT[] = {0, 1, 3, 5, 10};
+static const UiStrId LOW_BATTERY_LABEL_IDS[] = {
+    STR_SET_OFF, STR_NONE, STR_NONE, STR_NONE, STR_NONE
+};
 static const char *const LOW_BATTERY_LABELS[] = {
-    "关闭", "1%", "3%", "5%", "10%"
+    NULL, "1%", "3%", "5%", "10%"
 };
 static const int BRIGHTNESS_PCT[] = {10, 25, 50, 75, 100};
 static const char *const BRIGHTNESS_LABELS[] = {
@@ -34,8 +40,8 @@ static const char *const BRIGHTNESS_LABELS[] = {
 static const int PERF_VALUES[] = {
     POWER_PERF_SCREEN_ON, POWER_PERF_TOUCH, POWER_PERF_OFF
 };
-static const char *const PERF_LABELS[] = {
-    "亮屏锁频", "触摸锁频", "不开启"
+static const UiStrId PERF_LABEL_IDS[] = {
+    STR_SET_PERF_SCREEN_ON, STR_SET_PERF_TOUCH, STR_SET_PERF_OFF
 };
 /* ADR-0091 D3: the fixed mix-session output parameters. */
 static const int MIX_RATE_VALUES[] = {48000, 96000, 192000};
@@ -48,24 +54,24 @@ static const char *const MIX_BITS_LABELS[] = {
 };
 
 const PowerOptionTable OPTION_TABLES[9] = {
-    {"变暗时间", "降为 25% 亮度", "屏幕",
-     DIM_SECONDS, DIM_LABELS, 7},
-    {"关闭屏幕时间", NULL, "屏幕",
-     OFF_SECONDS, OFF_LABELS, 7},
-    {"空闲关机", NULL, "空闲关机",
-     SHUTDOWN_SECONDS, SHUTDOWN_LABELS, 7},
-    {"低电量关机", NULL,
-     "低电量保护", LOW_BATTERY_PCT, LOW_BATTERY_LABELS, 5},
-    {"亮度", NULL, "屏幕",
-     BRIGHTNESS_PCT, BRIGHTNESS_LABELS, 5},
-    {"接电源时关闭屏幕", "外接电源时生效", "屏幕",
-     OFF_SECONDS, OFF_LABELS, 7},
-    {"高性能模式", NULL, "性能",
-     PERF_VALUES, PERF_LABELS, 3},
-    {"混音输出采样率", "重进混音生效", "混音",
-     MIX_RATE_VALUES, MIX_RATE_LABELS, 3},
-    {"混音输出位深", "重进混音生效", "混音",
-     MIX_BITS_VALUES, MIX_BITS_LABELS, 3},
+    {STR_SET_OPT_DIM, STR_SET_OPT_DIM_SUB, STR_SET_SEC_SCREEN,
+     DIM_SECONDS, DIM_LABEL_IDS, NULL, 7},
+    {STR_SET_OPT_SCREEN_OFF, STR_NONE, STR_SET_SEC_SCREEN,
+     OFF_SECONDS, OFF_LABEL_IDS, NULL, 7},
+    {STR_SET_OPT_IDLE_SHUTDOWN, STR_NONE, STR_SET_OPT_IDLE_SHUTDOWN,
+     SHUTDOWN_SECONDS, SHUTDOWN_LABEL_IDS, NULL, 7},
+    {STR_SET_OPT_LOW_BATT, STR_NONE, STR_SET_SEC_LOW_BATT,
+     LOW_BATTERY_PCT, LOW_BATTERY_LABEL_IDS, LOW_BATTERY_LABELS, 5},
+    {STR_SET_OPT_BRIGHTNESS, STR_NONE, STR_SET_SEC_SCREEN,
+     BRIGHTNESS_PCT, NULL, BRIGHTNESS_LABELS, 5},
+    {STR_SET_OPT_OFF_POWER, STR_SET_OPT_OFF_POWER_SUB, STR_SET_SEC_SCREEN,
+     OFF_SECONDS, OFF_LABEL_IDS, NULL, 7},
+    {STR_SET_OPT_PERF_MODE, STR_NONE, STR_SET_SEC_PERF,
+     PERF_VALUES, PERF_LABEL_IDS, NULL, 3},
+    {STR_SET_OPT_MIX_RATE, STR_SET_OPT_MIX_REENTER, STR_SET_SEC_MIX,
+     MIX_RATE_VALUES, NULL, MIX_RATE_LABELS, 3},
+    {STR_SET_OPT_MIX_BITS, STR_SET_OPT_MIX_REENTER, STR_SET_SEC_MIX,
+     MIX_BITS_VALUES, NULL, MIX_BITS_LABELS, 3},
 };
 
 void load_display(SettingsUI *s) {
@@ -82,12 +88,12 @@ static int apply_display(SettingsUI *s, DisplayConfig next) {
     if (!s) return -1;
     display_config_clamp(&next);
     if (!s->hooks.set_display) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         return -1;
     }
     int rc = s->hooks.set_display(s->hooks.ctx, &next);
     if (rc < 0) {
-        show_toast(s, "无法保存硬件加速设置");
+        show_toast(s, TR(STR_SET_TOAST_GPU_SAVE_ERR));
         load_display(s);
         return -1;
     }
@@ -99,27 +105,27 @@ static int apply_display(SettingsUI *s, DisplayConfig next) {
  * switch; the remaining rows follow DisplayGpuField. */
 static const struct {
     const char *icon;
-    const char *title;
-    const char *sub;
+    UiStrId title_id;
+    UiStrId sub_id;
 } GPU_ROWS[DISPLAY_GPU_FIELD_COUNT] = {
-    { LV_SYMBOL_VIDEO, "硬件加速", "关闭后使用软件渲染" },
-    { LV_SYMBOL_HOME, "主页", NULL },
-    { LV_SYMBOL_LIST, "列表浏览", NULL },
-    { LV_SYMBOL_PLAY, "播放队列", NULL },
-    { LV_SYMBOL_SETTINGS, "设置页", NULL },
-    { LV_SYMBOL_VIDEO, "可视化频谱", "仅频谱" },
+    { LV_SYMBOL_VIDEO, STR_SET_PAGE_GPU, STR_SET_GPU_MASTER_SUB },
+    { LV_SYMBOL_HOME, STR_SET_GPU_HOME, STR_NONE },
+    { LV_SYMBOL_LIST, STR_SET_GPU_LIST, STR_NONE },
+    { LV_SYMBOL_PLAY, STR_SET_GPU_QUEUE, STR_NONE },
+    { LV_SYMBOL_SETTINGS, STR_SET_GPU_SETTINGS, STR_NONE },
+    { LV_SYMBOL_VIDEO, STR_SET_GPU_VIS, STR_SET_GPU_VIS_SUB },
 };
 
 /* "开启 · 3/5" or "关闭"; the summary sits on the display page's entry row. */
 static void display_gpu_summary(const DisplayConfig *d, char *buf, size_t cap) {
     if (!d || !d->hw_accel) {
-        snprintf(buf, cap, "%s", "关闭");
+        snprintf(buf, cap, "%s", TR(STR_SET_OFF));
         return;
     }
     int on = 0;
     for (int i = 1; i < DISPLAY_GPU_FIELD_COUNT; i++)
         if (display_config_get_field(d, i)) on++;
-    snprintf(buf, cap, "开启 · %d/%d", on, DISPLAY_GPU_FIELD_COUNT - 1);
+    snprintf(buf, cap, TR(STR_SET_GPU_SUMMARY_FMT), on, DISPLAY_GPU_FIELD_COUNT - 1);
 }
 
 static void gpu_sync_switches(SettingsUI *s) {
@@ -154,15 +160,17 @@ static void gpu_switch_cb(lv_event_t *e) {
     }
     gpu_sync_switches(s);
     if (field == DISPLAY_GPU_MASTER)
-        show_toast(s, on ? "硬件加速已开启" : "硬件加速已关闭");
+        show_toast(s, TR(on ? STR_SET_TOAST_GPU_ON : STR_SET_TOAST_GPU_OFF));
 }
 
 void build_gpu(SettingsUI *s) {
     load_display(s);
     int y = 12;
-    y = add_section(s, y, "总开关");
-    SettingsRow r = add_row(s, y, 116, GPU_ROWS[0].icon, GPU_ROWS[0].title,
-                            GPU_ROWS[0].sub, NULL, 0, NULL, NULL);
+    y = add_section(s, y, TR(STR_SET_GPU_SEC_MASTER));
+    SettingsRow r = add_row(s, y, 116, GPU_ROWS[0].icon,
+                            TR(GPU_ROWS[0].title_id),
+                            GPU_ROWS[0].sub_id != STR_NONE ? TR(GPU_ROWS[0].sub_id) : NULL,
+                            NULL, 0, NULL, NULL);
     ui_label_dot(r.title, 280, 34, LV_TEXT_ALIGN_LEFT);
     ui_label_dot(r.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
     s->pg.display.gpu_master = settings_make_switch(
@@ -172,9 +180,10 @@ void build_gpu(SettingsUI *s) {
     y += 116;
 
     for (int i = 1; i < DISPLAY_GPU_FIELD_COUNT; i++) {
-        int rh = GPU_ROWS[i].sub ? 96 : 84;
-        r = add_row(s, y, rh, GPU_ROWS[i].icon, GPU_ROWS[i].title,
-                    GPU_ROWS[i].sub, NULL, 0, NULL, NULL);
+        const char *sub = GPU_ROWS[i].sub_id != STR_NONE ? TR(GPU_ROWS[i].sub_id) : NULL;
+        int rh = sub ? 96 : 84;
+        r = add_row(s, y, rh, GPU_ROWS[i].icon, TR(GPU_ROWS[i].title_id),
+                    sub, NULL, 0, NULL, NULL);
         ui_label_dot(r.title, 280, 34, LV_TEXT_ALIGN_LEFT);
         if (r.sub) ui_label_dot(r.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
         lv_obj_t *sw = settings_make_switch(
@@ -200,25 +209,31 @@ static int apply_power(SettingsUI *s, PowerConfig next) {
     if (!s) return -1;
     power_config_clamp(&next);
     if (!s->hooks.set_power) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         return -1;
     }
     int rc = s->hooks.set_power(s->hooks.ctx, &next);
     if (rc < 0) {
-        show_toast(s, "无法保存电源设置");
+        show_toast(s, TR(STR_SET_TOAST_PWR_SAVE_ERR));
         load_power(s);
         return -1;
     }
-    show_toast(s, rc > 0 ? "已保存" : "设置未变化");
+    show_toast(s, TR(rc > 0 ? STR_SET_TOAST_SAVED : STR_SET_TOAST_UNCHANGED));
     load_power(s);
     return rc;
 }
 
+static const char *option_item_label(const PowerOptionTable *t, int idx) {
+    if (t->label_ids && t->label_ids[idx] != STR_NONE)
+        return TR(t->label_ids[idx]);
+    return (t->labels && t->labels[idx]) ? t->labels[idx] : "";
+}
+
 const char *option_label(const PowerOptionTable *t, int value) {
     for (int i = 0; i < t->count; i++) {
-        if (t->values[i] == value) return t->labels[i];
+        if (t->values[i] == value) return option_item_label(t, i);
     }
-    return t->labels[0];
+    return option_item_label(t, 0);
 }
 
 static int option_value(const SettingsUI *s, int kind) {
@@ -283,11 +298,11 @@ static void option_row_cb(lv_event_t *e) {
                      ? ui_audio_settings_mix_rate_write(value)
                      : ui_audio_settings_mix_bits_write(value);
         if (rc != 0) {
-            show_toast(s, "无法保存混音输出设置");
+            show_toast(s, TR(STR_SET_TOAST_MIX_OUT_ERR));
             return;
         }
-        show_toast(s, s->option_kind == OPT_MIX_RATE ? "混音采样率已更新"
-                                                     : "混音位深已更新");
+        show_toast(s, TR(s->option_kind == OPT_MIX_RATE ? STR_SET_TOAST_MIX_RATE_OK
+                                                        : STR_SET_TOAST_MIX_BITS_OK));
         back_cb(e);
         return;
     }
@@ -302,7 +317,7 @@ static void power_playback_switch_cb(lv_event_t *e) {
     if (!s || !s->pg.power.playback_sw || s->pg.power.updating) return;
     int on = lv_obj_has_state(s->pg.power.playback_sw, LV_STATE_CHECKED);
     PowerConfig next = s->power;
-    /* The switch means "播放时也计时"; playback_counts_as_activity is the
+    /* The switch means count playing as idle; playback_counts_as_activity is the
      * inverse: 1 keeps the timer paused while music plays. */
     next.playback_counts_as_activity = on ? 0 : 1;
     apply_power(s, next);
@@ -327,9 +342,9 @@ static void power_autosuspend_switch_cb(lv_event_t *e) {
                      s->power.auto_suspend ? 1 : 0);
     s->pg.power.updating = 0;
     if (on && s->power.auto_suspend)
-        show_toast(s, "已开启自动休眠");
+        show_toast(s, TR(STR_SET_TOAST_SUSPEND_ON));
     else if (!on && !s->power.auto_suspend)
-        show_toast(s, "已关闭自动休眠");
+        show_toast(s, TR(STR_SET_TOAST_SUSPEND_OFF));
 }
 
 static void display_switch_apply(SettingsUI *s, int which, int on) {
@@ -368,9 +383,9 @@ static void display_classic_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s || !s->hooks.switch_frontend) return;
     if (s->hooks.switch_frontend(s->hooks.ctx, "classic") == 0)
-        show_toast(s, "正在切换到 Classic 界面...");
+        show_toast(s, TR(STR_SET_TOAST_CLASSIC_SWITCH));
     else
-        show_toast(s, "切换前端失败");
+        show_toast(s, TR(STR_SET_TOAST_CLASSIC_ERR));
 }
 #endif
 
@@ -383,12 +398,11 @@ static void display_theme_cb(lv_event_t *e) {
         s->pg.display.updating = 1;
         lv_obj_set_state(s->pg.display.theme, LV_STATE_CHECKED, on ? 0 : 1);
         s->pg.display.updating = 0;
-        show_toast(s, "无法保存主题设置");
+        show_toast(s, TR(STR_SET_TOAST_THEME_ERR));
         return;
     }
     if (rc == 0) return;
-    show_toast(s, on ? "已切换浅色主题，正在重新启动"
-                     : "已切换深色主题，正在重新启动");
+    show_toast(s, TR(on ? STR_SET_TOAST_THEME_LIGHT : STR_SET_TOAST_THEME_DARK));
 }
 
 static void display_font_oem_cb(lv_event_t *e) {
@@ -401,12 +415,15 @@ static void display_font_oem_cb(lv_event_t *e) {
         s->pg.display.updating = 1;
         lv_obj_set_state(s->pg.display.font, LV_STATE_CHECKED, on ? 0 : 1);
         s->pg.display.updating = 0;
-        show_toast(s, "无法保存字体设置");
+        show_toast(s, TR(STR_SET_TOAST_FONT_ERR));
         return;
     }
     if (rc == 0) return;
-    show_toast(s, on ? "已优先使用原厂字体，正在重新启动"
-                     : "已恢复默认字体，正在重新启动");
+    show_toast(s, TR(on ? STR_SET_TOAST_FONT_OEM : STR_SET_TOAST_FONT_DEF));
+}
+
+static const char *opt_sub(const PowerOptionTable *t) {
+    return t->sub_id != STR_NONE ? TR(t->sub_id) : NULL;
 }
 
 void build_display(SettingsUI *s) {
@@ -417,30 +434,30 @@ void build_display(SettingsUI *s) {
     const PowerOptionTable *off = &OPTION_TABLES[OPT_SCREEN_OFF_TIME];
 
     int y = 12;
-    y = add_section(s, y, "屏幕");
+    y = add_section(s, y, TR(STR_SET_SEC_SCREEN));
     s->pg.display.brightness = add_row(
-        s, y, 84, LV_SYMBOL_EYE_OPEN, "亮度", bright->sub,
+        s, y, 84, LV_SYMBOL_EYE_OPEN, TR(STR_SET_OPT_BRIGHTNESS), opt_sub(bright),
         option_label(bright, s->power.backlight_pct), 1, option_nav_cb, s);
     lv_obj_set_user_data(s->pg.display.brightness.row,
                          (void *)(intptr_t)OPT_BRIGHTNESS);
     y += 84;
 
-    s->pg.display.dim = add_row(s, y, 100, LV_SYMBOL_EYE_OPEN, "变暗时间",
-                             dim->sub, option_label(dim, s->power.dim_after_s),
+    s->pg.display.dim = add_row(s, y, 100, LV_SYMBOL_EYE_OPEN, TR(STR_SET_OPT_DIM),
+                             opt_sub(dim), option_label(dim, s->power.dim_after_s),
                              1, option_nav_cb, s);
     lv_obj_set_user_data(s->pg.display.dim.row, (void *)(intptr_t)OPT_DIM);
     y += 100;
 
-    s->pg.display.off = add_row(s, y, 84, LV_SYMBOL_EYE_CLOSE, "关闭屏幕时间",
-                             off->sub, option_label(off, s->power.screen_off_after_s),
+    s->pg.display.off = add_row(s, y, 84, LV_SYMBOL_EYE_CLOSE, TR(STR_SET_OPT_SCREEN_OFF),
+                             opt_sub(off), option_label(off, s->power.screen_off_after_s),
                              1, option_nav_cb, s);
     lv_obj_set_user_data(s->pg.display.off.row, (void *)(intptr_t)OPT_SCREEN_OFF_TIME);
     y += 84;
 
     const PowerOptionTable *off_power = &OPTION_TABLES[OPT_SCREEN_OFF_ON_POWER];
     s->pg.display.off_power = add_row(
-        s, y, 100, LV_SYMBOL_POWER, "接电源时关闭屏幕",
-        off_power->sub,
+        s, y, 100, LV_SYMBOL_POWER, TR(STR_SET_OPT_OFF_POWER),
+        opt_sub(off_power),
         option_label(off_power, s->power.screen_off_on_power_s),
         1, option_nav_cb, s);
     lv_obj_set_user_data(s->pg.display.off_power.row,
@@ -450,12 +467,12 @@ void build_display(SettingsUI *s) {
 #ifndef MUSICOS_WASM
     /* The web demo has no process to re-exec and its MEMFS is gone on
      * reload, so the toggle would only lie about persisting. */
-    y = add_section(s, y + 12, "外观");
+    y = add_section(s, y + 12, TR(STR_SET_SEC_APPEARANCE));
     int theme_light = s->hooks.get_theme
                           ? s->hooks.get_theme(s->hooks.ctx)
                           : (ui_theme_mode() == UI_THEME_LIGHT);
-    SettingsRow theme = add_row(s, y, 104, LV_SYMBOL_IMAGE, "浅色主题",
-                                "切换后重启",
+    SettingsRow theme = add_row(s, y, 104, LV_SYMBOL_IMAGE, TR(STR_SET_DISP_LIGHT_THEME),
+                                TR(STR_SET_DISP_RESTART_SUB),
                                 NULL, 0, NULL, NULL);
     ui_label_dot(theme.title, 280, 34, LV_TEXT_ALIGN_LEFT);
     ui_label_dot(theme.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
@@ -467,8 +484,8 @@ void build_display(SettingsUI *s) {
      * to the font chain.  The faces are created once with the labels, so the
      * switch restarts the player like the theme one does. */
     int font_oem = s->hooks.get_font_oem ? s->hooks.get_font_oem(s->hooks.ctx) : 0;
-    SettingsRow font = add_row(s, y, 104, LV_SYMBOL_LIST, "原厂字体",
-                               "切换后重启", NULL, 0, NULL, NULL);
+    SettingsRow font = add_row(s, y, 104, LV_SYMBOL_LIST, TR(STR_SET_DISP_OEM_FONT),
+                               TR(STR_SET_DISP_RESTART_SUB), NULL, 0, NULL, NULL);
     ui_label_dot(font.title, 280, 34, LV_TEXT_ALIGN_LEFT);
     ui_label_dot(font.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
     s->pg.display.font = settings_make_switch(
@@ -477,31 +494,32 @@ void build_display(SettingsUI *s) {
 
     if (s->hooks.switch_frontend &&
         access("/usr/bin/musicos-ui-classic", X_OK) == 0) {
-        add_row(s, y, 104, LV_SYMBOL_AUDIO, "Classic 经典界面",
-                "不断音热切换", "切换", 1, display_classic_cb, s);
+        add_row(s, y, 104, LV_SYMBOL_AUDIO, TR(STR_SET_DISP_CLASSIC),
+                TR(STR_SET_DISP_CLASSIC_SUB), TR(STR_SET_DISP_SWITCH), 1,
+                display_classic_cb, s);
         y += 104;
     }
 #endif
 
-    y = add_section(s, y + 12, "图形");
+    y = add_section(s, y + 12, TR(STR_SET_SEC_GRAPHICS));
     char gpu_value[32];
     display_gpu_summary(&s->display, gpu_value, sizeof(gpu_value));
-    s->pg.display.gpu = add_row(s, y, 84, LV_SYMBOL_VIDEO, "硬件加速",
+    s->pg.display.gpu = add_row(s, y, 84, LV_SYMBOL_VIDEO, TR(STR_SET_PAGE_GPU),
                             NULL, gpu_value, 1,
                             nav_row_cb, s);
     lv_obj_set_user_data(s->pg.display.gpu.row, (void *)(intptr_t)PAGE_GPU);
     y += 84;
 
-    y = add_section(s, y + 12, "可视化");
-    SettingsRow r = add_row(s, y, 104, LV_SYMBOL_VIDEO, "高性能可视化",
-                            "不限 30 fps", NULL, 0, NULL, NULL);
+    y = add_section(s, y + 12, TR(STR_SET_SEC_VIS));
+    SettingsRow r = add_row(s, y, 104, LV_SYMBOL_VIDEO, TR(STR_SET_DISP_VIS_FPS),
+                            TR(STR_SET_DISP_VIS_FPS_SUB), NULL, 0, NULL, NULL);
     ui_label_dot(r.title, 280, 34, LV_TEXT_ALIGN_LEFT);
     ui_label_dot(r.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
     s->pg.display.vis_fps = settings_make_switch(
         s, &r, s->power.vis_high_fps ? 1 : 0, display_vis_fps_cb);
     y += 104;
 
-    r = add_row(s, y, 84, LV_SYMBOL_EYE_OPEN, "可视化时保持亮屏",
+    r = add_row(s, y, 84, LV_SYMBOL_EYE_OPEN, TR(STR_SET_DISP_VIS_AWAKE),
                 NULL, NULL, 0, NULL, NULL);
     ui_label_dot(r.title, 280, 34, LV_TEXT_ALIGN_LEFT);
     s->pg.display.vis_awake = settings_make_switch(
@@ -513,24 +531,24 @@ void build_power(SettingsUI *s) {
     const PowerOptionTable *idle = &OPTION_TABLES[OPT_IDLE_SHUTDOWN];
 
     int y = 12;
-    y = add_section(s, y, "关机与低电量");
-    s->pg.power.idle = add_row(s, y, 84, LV_SYMBOL_POWER, "空闲关机",
-                            idle->sub,
+    y = add_section(s, y, TR(STR_SET_SEC_POWER_OFF));
+    s->pg.power.idle = add_row(s, y, 84, LV_SYMBOL_POWER, TR(STR_SET_OPT_IDLE_SHUTDOWN),
+                            opt_sub(idle),
                             option_label(idle, s->power.auto_shutdown_s),
                             1, option_nav_cb, s);
     lv_obj_set_user_data(s->pg.power.idle.row, (void *)(intptr_t)OPT_IDLE_SHUTDOWN);
     y += 84;
 
     const PowerOptionTable *low = &OPTION_TABLES[OPT_LOW_BATTERY];
-    s->pg.power.low_battery = add_row(s, y, 84, LV_SYMBOL_WARNING, "低电量关机",
-                                   low->sub,
+    s->pg.power.low_battery = add_row(s, y, 84, LV_SYMBOL_WARNING, TR(STR_SET_OPT_LOW_BATT),
+                                   opt_sub(low),
                                    option_label(low, s->power.low_battery_off_pct),
                                    1, option_nav_cb, s);
     lv_obj_set_user_data(s->pg.power.low_battery.row, (void *)(intptr_t)OPT_LOW_BATTERY);
     y += 84;
 
-    SettingsRow r = add_row(s, y, 104, LV_SYMBOL_PLAY, "播放时也计时",
-                            "播放中仍计为空闲", NULL, 0,
+    SettingsRow r = add_row(s, y, 104, LV_SYMBOL_PLAY, TR(STR_SET_PWR_COUNT_PLAYING),
+                            TR(STR_SET_PWR_COUNT_PLAYING_SUB), NULL, 0,
                             NULL, NULL);
     ui_label_dot(r.title, 280, 34, LV_TEXT_ALIGN_LEFT);
     ui_label_dot(r.sub, 280, 28, LV_TEXT_ALIGN_LEFT);
@@ -539,10 +557,10 @@ void build_power(SettingsUI *s) {
         power_playback_switch_cb);
     y += 104;
 
-    r = add_row(s, y, 104, LV_SYMBOL_PAUSE, "暂停后自动休眠",
-                "实验 · 熄屏 10 秒后休眠", NULL, 0, NULL, NULL);
-    ui_label_dot(r.title, 260, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(r.sub, 280, 28, LV_TEXT_ALIGN_LEFT);
+    r = add_row(s, y, 104, LV_SYMBOL_PAUSE, TR(STR_SET_PWR_AUTO_SUSPEND),
+                TR(STR_SET_PWR_AUTO_SUSPEND_SUB), NULL, 0, NULL, NULL);
+    ui_label_dot(r.title, 296, 34, LV_TEXT_ALIGN_LEFT);
+    ui_label_dot(r.sub, 296, 28, LV_TEXT_ALIGN_LEFT);
     s->pg.power.autosuspend_sw = settings_make_switch(
         s, &r, s->power.auto_suspend ? 1 : 0, power_autosuspend_switch_cb);
 
@@ -556,14 +574,14 @@ void build_option(SettingsUI *s) {
     int current = option_value(s, kind);
 
     int y = 12;
-    y = add_section(s, y, t->section);
+    y = add_section(s, y, TR(t->section_id));
     for (int i = 0; i < t->count; i++) {
         /* 关闭屏幕时间 must be >= 变暗时间; hide the impossible choices rather
          * than silently clamping the user's pick. */
         if ((kind == OPT_SCREEN_OFF_TIME || kind == OPT_SCREEN_OFF_ON_POWER) &&
             t->values[i] != 0 && t->values[i] < s->power.dim_after_s)
             continue;
-        SettingsRow r = add_row(s, y, 88, NULL, t->labels[i], NULL, NULL, 0,
+        SettingsRow r = add_row(s, y, 88, NULL, option_item_label(t, i), NULL, NULL, 0,
                                 option_row_cb, s);
         lv_obj_set_user_data(r.row, (void *)(intptr_t)t->values[i]);
         ui_label_dot(r.title, 360, 34, LV_TEXT_ALIGN_LEFT);
@@ -658,7 +676,7 @@ static void playback_persist_switch_cb(lv_event_t *e) {
     if (!s || !s->pg.power.persist_sw || s->pg.power.persist_updating) return;
     int on = lv_obj_has_state(s->pg.power.persist_sw, LV_STATE_CHECKED);
     if (!s->hooks.set_persist_playback) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         s->pg.power.persist_updating = 1;
         lv_obj_set_state(s->pg.power.persist_sw, LV_STATE_CHECKED, !on);
         s->pg.power.persist_updating = 0;
@@ -666,20 +684,20 @@ static void playback_persist_switch_cb(lv_event_t *e) {
     }
     int rc = s->hooks.set_persist_playback(s->hooks.ctx, on);
     if (rc < 0) {
-        show_toast(s, "无法保存播放状态设置");
+        show_toast(s, TR(STR_SET_TOAST_PERSIST_ERR));
         s->pg.power.persist_updating = 1;
         lv_obj_set_state(s->pg.power.persist_sw, LV_STATE_CHECKED, !on);
         s->pg.power.persist_updating = 0;
         return;
     }
-    show_toast(s, on ? "已开启播放状态持久化" : "已关闭播放状态持久化");
+    show_toast(s, TR(on ? STR_SET_TOAST_PERSIST_ON : STR_SET_TOAST_PERSIST_OFF));
 }
 
 void build_playback(SettingsUI *s) {
     int y = 12;
-    y = add_section(s, y, "启动与恢复");
-    SettingsRow r = add_row(s, y, 116, LV_SYMBOL_PLAY, "持久化播放状态",
-                            "开机恢复上次曲目、进度与模式", NULL, 0,
+    y = add_section(s, y, TR(STR_SET_SEC_STARTUP));
+    SettingsRow r = add_row(s, y, 116, LV_SYMBOL_PLAY, TR(STR_SET_PLAY_PERSIST),
+                            TR(STR_SET_PLAY_PERSIST_SUB), NULL, 0,
                             NULL, NULL);
     ui_label_dot(r.title, 280, 34, LV_TEXT_ALIGN_LEFT);
     ui_label_dot(r.sub, 300, 28, LV_TEXT_ALIGN_LEFT);

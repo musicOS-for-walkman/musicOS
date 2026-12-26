@@ -9,7 +9,8 @@ import {
 import { AppShell, type ThemeMode } from "./components/AppShell";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { TransferProvider, useTransfer } from "./context/TransferContext";
-import { SCENARIOS, type PrototypeScenarioId } from "./data/mockDevice";
+import { buildScenarios, type PrototypeScenarioId } from "./data/mockDevice";
+import { I18nProvider, useI18n } from "./i18n";
 import { EqPage } from "./pages/EqPage";
 import { FilesPage } from "./pages/FilesPage";
 import { HomePage } from "./pages/HomePage";
@@ -44,6 +45,7 @@ function AppRoutes({
   const { reachability, authenticated, status, me, demoMode } = useAuth();
   const { syncStatus, syncRunning, syncProgress, activeFileUploadCount } =
     useTransfer();
+  const { t } = useI18n();
   const location = useLocation();
   const [scenario, setScenario] = useState<PrototypeScenarioId>("ready_lan");
 
@@ -66,7 +68,7 @@ function AppRoutes({
     return <PairPage theme={theme} onToggleTheme={onToggleTheme} />;
   }
 
-  const demoSnap = SCENARIOS[scenario].snapshot;
+  const demoSnap = buildScenarios(t)[scenario].snapshot;
   const liveSync =
     syncRunning && syncProgress
       ? {
@@ -184,17 +186,19 @@ export function App() {
   }, [theme]);
 
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <TransferProvider>
-          <AppRoutes
-            theme={theme}
-            onToggleTheme={() =>
-              setTheme((prev) => (prev === "dark" ? "light" : "dark"))
-            }
-          />
-        </TransferProvider>
-      </AuthProvider>
-    </BrowserRouter>
+    <I18nProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <TransferProvider>
+            <AppRoutes
+              theme={theme}
+              onToggleTheme={() =>
+                setTheme((prev) => (prev === "dark" ? "light" : "dark"))
+              }
+            />
+          </TransferProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </I18nProvider>
   );
 }

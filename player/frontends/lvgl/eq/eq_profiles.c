@@ -9,6 +9,7 @@
  * duplicate checks and the destructive confirm sheet.
  */
 #include "frontends/lvgl/eq/eq_internal.h"
+#include "shared/i18n.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -90,8 +91,10 @@ static void pf_reload(EqProfiles *pf) {
     int count = 0;
     if (eq_profile_store_list(ui->profile_dir, pf->items, EQ_PROFILE_MAX,
                               &count, err, sizeof(err)) != 0) {
+        char loc[160];
         pf->count = 0;
-        pf_toast(ui, err[0] ? err : "无法读取耳机配置");
+        pf_toast(ui, err[0] ? i18n_localize(err, loc, sizeof(loc))
+                            : TR(STR_EQ_PROF_READ_ERR));
         return;
     }
     pf->count = count;
@@ -119,17 +122,17 @@ static void pf_edit_clicked(lv_event_t *e) {
     int idx = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_target(e));
     if (!pf || idx < 0 || idx >= pf->count) return;
     if (pf->demo) {
-        pf_toast(pf->ui, "界面预览：不写入配置");
+        pf_toast(pf->ui, TR(STR_EQ_PROF_DEMO_NOWRITE));
         return;
     }
     pf->text_action = 2;
     pf->text_index = idx;
     char title[96], initial[EQ_PROFILE_NAME_MAX + 1];
-    snprintf(title, sizeof(title), "重命名：%s", pf->items[idx].name);
+    snprintf(title, sizeof(title), TR(STR_EQ_PROF_RENAME_FMT), pf->items[idx].name);
     snprintf(initial, sizeof(initial), "%s", pf->items[idx].name);
     UiTextPadConfig cfg = {
         .title = title,
-        .placeholder = "配置名称",
+        .placeholder = TR(STR_EQ_PROF_NAME_PH),
         .initial = initial,
         .max_len = EQ_PROFILE_NAME_MAX,
         .on_confirm = NULL, /* filled below */
@@ -147,11 +150,11 @@ static void pf_delete_clicked(lv_event_t *e) {
     pf->confirm_action = 2;
     pf->confirm_index = idx;
     char msg[192];
-    snprintf(msg, sizeof(msg), "删除「%s」？此操作不可撤销。",
+    snprintf(msg, sizeof(msg), TR(STR_EQ_PROF_DEL_CONFIRM_FMT),
              pf->items[idx].name);
     lv_label_set_text(pf->confirm_msg, msg);
-    lv_label_set_text(pf->confirm_title, "删除配置");
-    eq_button_set(pf->confirm_ok, "删除", 0, 1);
+    lv_label_set_text(pf->confirm_title, TR(STR_EQ_PROF_DEL_TITLE));
+    eq_button_set(pf->confirm_ok, TR(STR_DELETE), 0, 1);
     lv_obj_set_style_bg_color(pf->confirm_ok, C_WARN, 0);
     lv_obj_set_style_border_color(pf->confirm_ok, C_WARN, 0);
     ui_set_hidden(pf->confirm_shade, 0);
@@ -168,11 +171,11 @@ static void pf_row_clicked(lv_event_t *e) {
         snprintf(ui->active_name, sizeof(ui->active_name), "%s",
                  pf->items[idx].name);
         eq_profile_header_update(ui);
-        pf_toast(ui, "界面预览：配置已选中");
+        pf_toast(ui, TR(STR_EQ_PROF_DEMO_SELECTED));
         return;
     }
     if (ui->applying) {
-        pf_toast(ui, "应用进行中，请稍候");
+        pf_toast(ui, TR(STR_EQ_PROF_APPLYING_WAIT));
         return;
     }
     if (ui->st.dirty) {
@@ -180,10 +183,10 @@ static void pf_row_clicked(lv_event_t *e) {
         pf->confirm_index = idx;
         char msg[192];
         snprintf(msg, sizeof(msg),
-                 "载入「%s」会丢弃当前未应用的改动。", pf->items[idx].name);
+                 TR(STR_EQ_PROF_LOAD_CONFIRM_FMT), pf->items[idx].name);
         lv_label_set_text(pf->confirm_msg, msg);
-        lv_label_set_text(pf->confirm_title, "载入配置");
-        eq_button_set(pf->confirm_ok, "载入", 0, 1);
+        lv_label_set_text(pf->confirm_title, TR(STR_EQ_PROF_LOAD_TITLE));
+        eq_button_set(pf->confirm_ok, TR(STR_EQ_PROF_LOAD_BTN), 0, 1);
         lv_obj_set_style_bg_color(pf->confirm_ok, C_ACCENT, 0);
         lv_obj_set_style_border_color(pf->confirm_ok, C_ACCENT, 0);
         ui_set_hidden(pf->confirm_shade, 0);
@@ -199,7 +202,7 @@ static void pf_row_clicked(lv_event_t *e) {
 static void pf_rebuild(EqProfiles *pf) {
     lv_obj_clean(pf->list);
     if (pf->count == 0) {
-        lv_obj_t *empty = ui_label_new(pf->list, "暂无耳机配置",
+        lv_obj_t *empty = ui_label_new(pf->list, TR(STR_EQ_PROF_EMPTY),
                                        pf->ui->fonts->text_base, C_MUTED,
                                        PF_MARGIN, 108);
         lv_obj_set_width(empty, UI_SCREEN_W - 100);
@@ -226,8 +229,8 @@ static void pf_rebuild(EqProfiles *pf) {
         ui_label_dot(name, row_w - 146, 25, LV_TEXT_ALIGN_LEFT);
 
         char sub[64];
-        snprintf(sub, sizeof(sub), "%d 段启用%s", pi->enabled,
-                 !strcmp(pi->id, pf->ui->active_id) ? " · 当前" : "");
+        snprintf(sub, sizeof(sub), TR(STR_EQ_PROF_BANDS_FMT), pi->enabled,
+                 !strcmp(pi->id, pf->ui->active_id) ? TR(STR_EQ_PROF_ACTIVE_SUFFIX) : "");
         ui_label_new(row, sub, pf->ui->fonts->text_xs, C_DIM, 14, 35);
 
         pf_icon_btn(row, row_w - 114, LV_SYMBOL_EDIT, pf_edit_clicked, pf, i);
@@ -267,12 +270,14 @@ static void eq_profiles_apply_confirm(EqProfiles *pf) {
             ui->active_name[0] = 0;
             pf_rebuild(pf);
             eq_profile_header_update(ui);
-            pf_toast(ui, "界面预览：配置已删除");
+            pf_toast(ui, TR(STR_EQ_PROF_DEMO_DELETED));
             return;
         }
         if (eq_profile_store_delete(ui->profile_dir, id, err, sizeof(err)) !=
             0) {
-            pf_toast(ui, err[0] ? err : "删除配置失败");
+            char loc[160];
+            pf_toast(ui, err[0] ? i18n_localize(err, loc, sizeof(loc))
+                                : TR(STR_EQ_PROF_DEL_FAILED));
             return;
         }
         if (!strcmp(ui->active_id, id)) {
@@ -284,7 +289,7 @@ static void eq_profiles_apply_confirm(EqProfiles *pf) {
         eq_profile_header_update(ui);
         eq_ui_refresh(ui);
         char toast[96];
-        snprintf(toast, sizeof(toast), "已删除：%s", name);
+        snprintf(toast, sizeof(toast), TR(STR_EQ_PROF_DELETED_FMT), name);
         pf_toast(ui, toast);
         return;
     }
@@ -297,7 +302,7 @@ static void eq_profiles_apply_confirm(EqProfiles *pf) {
                      pf->items[idx].name);
             eq_profile_header_update(ui);
             eq_profiles_close(ui);
-            pf_toast(ui, "界面预览：配置已载入");
+            pf_toast(ui, TR(STR_EQ_PROF_DEMO_LOADED));
             return;
         }
         char id[16], name[EQ_PROFILE_NAME_MAX + 1];
@@ -307,7 +312,9 @@ static void eq_profiles_apply_confirm(EqProfiles *pf) {
         char err[160] = "";
         if (eq_profile_store_load(&loaded, ui->profile_dir, id, err,
                                   sizeof(err)) != 0) {
-            pf_toast(ui, err[0] ? err : "配置不存在");
+            char loc[160];
+            pf_toast(ui, err[0] ? i18n_localize(err, loc, sizeof(loc))
+                                : TR(STR_EQ_PROF_NOT_FOUND));
             pf_reload(pf);
             pf_rebuild(pf);
             return;
@@ -324,7 +331,7 @@ static void eq_profiles_apply_confirm(EqProfiles *pf) {
         eq_profile_header_update(ui);
         eq_ui_refresh(ui);
         char toast[96];
-        snprintf(toast, sizeof(toast), "已载入：%s", name);
+        snprintf(toast, sizeof(toast), TR(STR_EQ_PROF_LOADED_FMT), name);
         pf_toast(ui, toast);
         eq_ui_apply(ui);
     }
@@ -353,34 +360,39 @@ static int eq_profiles_name_confirm(void *ctx, const char *text, char *err,
         return 0;
     }
     if (pf->text_action == 1) {
-        char id[16];
+        char id[16], raw[160] = "";
         if (eq_profile_store_save_as(&ui->st, ui->profile_dir, text, id,
-                                     sizeof(id), err, errn) != 0)
+                                     sizeof(id), raw, sizeof(raw)) != 0) {
+            if (err && errn) i18n_localize(raw, err, errn);
             return -1;
+        }
         snprintf(ui->active_id, sizeof(ui->active_id), "%s", id);
         snprintf(ui->active_name, sizeof(ui->active_name), "%s", text);
         pf_reload(pf);
         pf_rebuild(pf);
         eq_profile_header_update(ui);
         char toast[96];
-        snprintf(toast, sizeof(toast), "已保存：%s", text);
+        snprintf(toast, sizeof(toast), TR(STR_EQ_PROF_SAVED_FMT), text);
         pf_toast(ui, toast);
         return 0;
     }
     if (pf->text_action == 2) {
         int idx = pf->text_index;
         if (idx < 0 || idx >= pf->count) return -1;
-        char id[16];
+        char id[16], raw[160] = "";
         snprintf(id, sizeof(id), "%s", pf->items[idx].id);
-        if (eq_profile_store_rename(ui->profile_dir, id, text, err, errn) != 0)
+        if (eq_profile_store_rename(ui->profile_dir, id, text, raw,
+                                    sizeof(raw)) != 0) {
+            if (err && errn) i18n_localize(raw, err, errn);
             return -1;
+        }
         if (!strcmp(ui->active_id, id))
             snprintf(ui->active_name, sizeof(ui->active_name), "%s", text);
         pf_reload(pf);
         pf_rebuild(pf);
         eq_profile_header_update(ui);
         char toast[96];
-        snprintf(toast, sizeof(toast), "已重命名：%s", text);
+        snprintf(toast, sizeof(toast), TR(STR_EQ_PROF_RENAMED_FMT), text);
         pf_toast(ui, toast);
         return 0;
     }
@@ -403,8 +415,8 @@ static void pf_open_save(EqProfiles *pf) {
     pf->text_action = 1;
     pf->text_index = -1;
     UiTextPadConfig cfg = {
-        .title = "保存耳机配置",
-        .placeholder = "例如：HD 600",
+        .title = TR(STR_EQ_PROF_SAVE_TITLE),
+        .placeholder = TR(STR_EQ_PROF_SAVE_PH),
         .initial = "",
         .max_len = EQ_PROFILE_NAME_MAX,
         .on_confirm = eq_profiles_name_confirm,
@@ -439,7 +451,7 @@ EqProfiles *eq_profiles_create(EqUI *ui, lv_obj_t *parent) {
     lv_obj_add_flag(pf->card, LV_OBJ_FLAG_CLICKABLE);
     ui_mark_interactive(pf->card);
 
-    pf->title = ui_label_new(pf->card, "耳机配置", ui->fonts->text_lg, C_STRONG,
+    pf->title = ui_label_new(pf->card, TR(STR_EQ_PROF_SHEET_TITLE), ui->fonts->text_lg, C_STRONG,
                              20, 16);
     lv_obj_set_size(pf->title, 300, 32);
 
@@ -461,7 +473,7 @@ EqProfiles *eq_profiles_create(EqUI *ui, lv_obj_t *parent) {
     lv_obj_set_style_bg_opa(pf->list, LV_OPA_TRANSP, 0);
 
     pf->save_btn = ui_button(pf->card, PF_MARGIN, card_h - 62,
-                             UI_SCREEN_W - 56, 48, "保存当前为…",
+                             UI_SCREEN_W - 56, 48, TR(STR_EQ_PROF_SAVE_AS),
                              ui->fonts->text_base, UI_BTN_ACCENT, pf_save_cb,
                              pf);
     lv_obj_set_style_radius(pf->save_btn, 12, 0);
@@ -491,9 +503,9 @@ EqProfiles *eq_profiles_create(EqUI *ui, lv_obj_t *parent) {
     lv_obj_set_style_text_align(pf->confirm_msg, LV_TEXT_ALIGN_CENTER, 0);
     lv_label_set_long_mode(pf->confirm_msg, LV_LABEL_LONG_WRAP);
 
-    ui_button(pf->confirm_card, 20, 172, 176, 48, "取消",
+    ui_button(pf->confirm_card, 20, 172, 176, 48, TR(STR_CANCEL),
               ui->fonts->text_base, UI_BTN_OUTLINE, pf_confirm_close_cb, pf);
-    pf->confirm_ok = ui_button(pf->confirm_card, 212, 172, 176, 48, "删除",
+    pf->confirm_ok = ui_button(pf->confirm_card, 212, 172, 176, 48, TR(STR_DELETE),
                                ui->fonts->text_base, UI_BTN_ACCENT,
                                pf_confirm_ok_cb, pf);
     return pf;
@@ -562,11 +574,11 @@ void eq_profiles_open_delete_demo(EqUI *ui) {
     pf->confirm_action = 2;
     pf->confirm_index = 0;
     char msg[192];
-    snprintf(msg, sizeof(msg), "删除「%s」？此操作不可撤销。",
+    snprintf(msg, sizeof(msg), TR(STR_EQ_PROF_DEL_CONFIRM_FMT),
              pf->items[0].name);
     lv_label_set_text(pf->confirm_msg, msg);
-    lv_label_set_text(pf->confirm_title, "删除配置");
-    eq_button_set(pf->confirm_ok, "删除", 0, 1);
+    lv_label_set_text(pf->confirm_title, TR(STR_EQ_PROF_DEL_TITLE));
+    eq_button_set(pf->confirm_ok, TR(STR_DELETE), 0, 1);
     lv_obj_set_style_bg_color(pf->confirm_ok, C_WARN, 0);
     lv_obj_set_style_border_color(pf->confirm_ok, C_WARN, 0);
     ui_set_hidden(pf->confirm_shade, 0);

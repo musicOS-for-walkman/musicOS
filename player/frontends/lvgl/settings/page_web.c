@@ -40,7 +40,7 @@ static void format_pair_code(const char *raw, char *out, size_t cap) {
 
 static void format_countdown(int rem_s, char *out, size_t cap) {
     if (rem_s < 0) rem_s = 0;
-    snprintf(out, cap, "剩余 %d:%02d", rem_s / 60, rem_s % 60);
+    snprintf(out, cap, TR(STR_WEB_REMAINING_FMT), rem_s / 60, rem_s % 60);
 }
 
 static int web_status_struct_equal(const SettingsWebStatus *a,
@@ -88,16 +88,16 @@ static void web_mode_cb(lv_event_t *e) {
     if (!strcmp(s->web.mode, mode)) return;
     if (s->hooks.pause_gpu) s->hooks.pause_gpu(s->hooks.ctx, 400.0);
     if (s->hooks.web_set_mode(s->hooks.ctx, mode) < 0) {
-        show_toast(s, "无法切换 Web 服务模式");
+        show_toast(s, TR(STR_WEB_MODE_ERR));
         return;
     }
     snprintf(s->web.mode, sizeof(s->web.mode), "%s", mode);
     if (!strcmp(mode, "lan"))
-        show_toast(s, "已开启局域网模式（纯 HTTP · 仅限可信局域网）");
+        show_toast(s, TR(STR_WEB_TOAST_LAN));
     else if (!strcmp(mode, "tunnel"))
-        show_toast(s, "已开启仅 SSH 隧道模式（127.0.0.1）");
+        show_toast(s, TR(STR_WEB_TOAST_TUNNEL));
     else
-        show_toast(s, "Web 与同步服务已关闭");
+        show_toast(s, TR(STR_WEB_TOAST_OFF));
     settings_build_page(s);
 }
 
@@ -111,29 +111,28 @@ static void web_high_sec_cb(lv_event_t *e) {
         s->pg.web.updating = 1;
         lv_obj_set_state(s->pg.web.high_sec_sw, LV_STATE_CHECKED, on ? 0 : 1);
         s->pg.web.updating = 0;
-        show_toast(s, "无法保存高安全模式设置");
+        show_toast(s, TR(STR_WEB_HIGH_SEC_ERR));
         return;
     }
     s->web.high_security = on;
-    show_toast(s, on ? "已开启高安全模式（本机二次确认）"
-                     : "已关闭本机二次确认，仅限可信局域网使用");
+    show_toast(s, on ? TR(STR_WEB_HIGH_SEC_ON) : TR(STR_WEB_HIGH_SEC_OFF));
 }
 
 static void web_pair_start_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s || !s->hooks.web_pair_start) return;
     if (s->hooks.web_pair_start(s->hooks.ctx) < 0) {
-        show_toast(s, "请先启用 Web 服务");
+        show_toast(s, TR(STR_WEB_ENABLE_FIRST));
         return;
     }
-    show_toast(s, "配对窗口已打开（5 分钟有效）");
+    show_toast(s, TR(STR_WEB_PAIR_OPENED));
 }
 
 static void web_pair_stop_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s || !s->hooks.web_pair_stop) return;
     (void)s->hooks.web_pair_stop(s->hooks.ctx);
-    show_toast(s, "配对窗口已关闭");
+    show_toast(s, TR(STR_WEB_PAIR_CLOSED));
 }
 
 static void web_revoke_cancel_cb(lv_event_t *e) {
@@ -145,9 +144,9 @@ static void web_revoke_confirm_cb(lv_event_t *e) {
     if (!s) return;
     web_close_modals(s);
     if (s->hooks.web_revoke_all && s->hooks.web_revoke_all(s->hooks.ctx) >= 0) {
-        show_toast(s, "已吊销全部浏览器会话与 Agent 令牌");
+        show_toast(s, TR(STR_WEB_REVOKED_ALL));
     } else {
-        show_toast(s, "吊销请求失败");
+        show_toast(s, TR(STR_WEB_REVOKE_ERR));
     }
 }
 
@@ -159,9 +158,9 @@ static void web_revoke_open_cb(lv_event_t *e) {
 
     UiDialog dlg;
     UiDialogParams p = {
-        .title = "吊销全部授权",
-        .cancel_text = "取消",
-        .ok_text = "立即吊销",
+        .title = TR(STR_WEB_REVOKE_TITLE),
+        .cancel_text = TR(STR_CANCEL),
+        .ok_text = TR(STR_WEB_REVOKE_CONFIRM),
         .ok_danger = 1,
         .cancel_cb = web_revoke_cancel_cb,
         .ok_cb = web_revoke_confirm_cb,
@@ -169,9 +168,7 @@ static void web_revoke_open_cb(lv_event_t *e) {
     };
     ui_dialog_create(&dlg, s->overlay, s->fonts, &p);
     s->web_modal = dlg.shade;
-    ui_dialog_show(&dlg, "吊销全部授权",
-                   "将立即清除所有已配对浏览器会话、Agent 令牌与手动令牌，"
-                   "所有客户端需重新配对。");
+    ui_dialog_show(&dlg, TR(STR_WEB_REVOKE_TITLE), TR(STR_WEB_REVOKE_BODY));
 }
 
 /* ---- Builder & Refresh ------------------------------------------------ */
@@ -180,7 +177,7 @@ static void add_mode_row(SettingsUI *s, int *y, const char *mode_id,
                          const char *title, const char *sub) {
     int active = !strcmp(s->web.mode, mode_id);
     SettingsRow r = add_row(s, *y, 88, NULL, title, sub,
-                            active ? "当前" : "", 0, web_mode_cb, s);
+                            active ? TR(STR_WEB_CURRENT) : "", 0, web_mode_cb, s);
     lv_obj_set_user_data(r.row, (void *)mode_id);
     if (active && r.value) lv_obj_set_style_text_color(r.value, C_ACCENT, 0);
     *y += 88;
@@ -194,56 +191,54 @@ void build_web(SettingsUI *s) {
 
     if (!w->available) {
         lv_obj_t *c = web_card(s->host, 24, y, UI_SCREEN_W - 48, 84);
-        lv_obj_t *l = ui_label_new(c, "未检测到 musicos-webd，可先配置参数，待安装后生效。",
+        lv_obj_t *l = ui_label_new(c, TR(STR_WEB_WEBD_MISSING),
                                    s->fonts->text_sm, C_WARN, 18, 18);
         lv_obj_set_width(l, UI_SCREEN_W - 84);
         lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
         y += 98;
     }
 
-    y = add_section(s, y, "运行模式");
-    add_mode_row(s, &y, "off", "关闭", "默认；不监听任何网络接口");
-    add_mode_row(s, &y, "lan", "局域网（纯 HTTP）",
-                 "监听 Wi-Fi 与本机回环 · 仅限可信局域网");
-    add_mode_row(s, &y, "tunnel", "仅 SSH 隧道",
-                 "仅监听 127.0.0.1 · 不可信网络请用 ssh -L");
+    y = add_section(s, y, TR(STR_WEB_SEC_MODE));
+    add_mode_row(s, &y, "off", TR(STR_WEB_MODE_OFF), TR(STR_WEB_MODE_OFF_SUB));
+    add_mode_row(s, &y, "lan", TR(STR_WEB_MODE_LAN), TR(STR_WEB_MODE_LAN_SUB));
+    add_mode_row(s, &y, "tunnel", TR(STR_WEB_MODE_TUNNEL), TR(STR_WEB_MODE_TUNNEL_SUB));
 
     if (strcmp(w->mode, "off") != 0) {
-        y = add_section(s, y + 12, "访问状态");
+        y = add_section(s, y + 12, TR(STR_WEB_SEC_STATUS));
         int card_h = !strcmp(w->mode, "lan") ? 184 : 156;
         if (w->error[0]) card_h += 32;
         lv_obj_t *card = web_card(s->host, 24, y, UI_SCREEN_W - 48, card_h);
         int cy = 16;
 
-        const char *st = w->quiescing ? "存储暂停中（UMS / 卸载）"
-                       : w->running   ? (w->lease_active ? "运行中 · 同步保活" : "运行中")
+        const char *st = w->quiescing ? TR(STR_WEB_ST_QUIESCING)
+                       : w->running   ? (w->lease_active ? TR(STR_WEB_ST_RUNNING_LEASE)
+                                                         : TR(STR_WEB_ST_RUNNING))
                        : (!strcmp(w->mode, "lan") && !s->wifi.connected)
-                             ? "等待 Wi-Fi 连接…" : "已停止";
+                             ? TR(STR_WEB_ST_WAIT_WIFI) : TR(STR_WEB_ST_STOPPED);
         lv_color_t st_col = w->running && !w->quiescing ? C_ACCENT : C_WARN;
         ui_label_new(card, st, s->fonts->text_base, st_col, 18, cy);
         cy += 34;
 
         char line[192];
         if (!strcmp(w->mode, "lan")) {
-            snprintf(line, sizeof(line), "地址：%s",
-                     w->url[0] ? w->url : "等待获取局域网 IP…");
+            snprintf(line, sizeof(line), TR(STR_WEB_ADDR_FMT),
+                     w->url[0] ? w->url : TR(STR_WEB_WAIT_LAN_IP));
             lv_obj_t *u1 = ui_label_new(card, line, s->fonts->text_sm, C_TEXT, 18, cy);
             ui_label_dot(u1, UI_SCREEN_W - 84, 26, LV_TEXT_ALIGN_LEFT);
             cy += 30;
             if (w->mdns_url[0]) {
-                snprintf(line, sizeof(line), "mDNS：%s", w->mdns_url);
+                snprintf(line, sizeof(line), TR(STR_WEB_MDNS_FMT), w->mdns_url);
                 lv_obj_t *u2 = ui_label_new(card, line, s->fonts->text_sm, C_MUTED, 18, cy);
                 ui_label_dot(u2, UI_SCREEN_W - 84, 26, LV_TEXT_ALIGN_LEFT);
                 cy += 30;
             }
-            lv_obj_t *warn = ui_label_new(card,
-                "纯 HTTP 明文传输：仅在家庭/个人可信局域网使用。",
+            lv_obj_t *warn = ui_label_new(card, TR(STR_WEB_HTTP_WARN),
                 s->fonts->text_sm, C_WARN, 18, cy);
             lv_obj_set_width(warn, UI_SCREEN_W - 84);
             lv_label_set_long_mode(warn, LV_LABEL_LONG_WRAP);
             cy += 42;
         } else {
-            snprintf(line, sizeof(line), "本地监听：http://127.0.0.1:%d",
+            snprintf(line, sizeof(line), TR(STR_WEB_LOCAL_LISTEN_FMT),
                      w->port > 0 ? w->port : 8080);
             ui_label_new(card, line, s->fonts->text_sm, C_TEXT, 18, cy);
             cy += 30;
@@ -257,12 +252,14 @@ void build_web(SettingsUI *s) {
         }
 
         if (w->error[0]) {
-            lv_obj_t *el = ui_label_new(card, w->error, s->fonts->text_sm, C_WARN, 18, cy);
+            char err_buf[256];
+            lv_obj_t *el = ui_label_new(card, i18n_localize(w->error, err_buf, sizeof(err_buf)),
+                                        s->fonts->text_sm, C_WARN, 18, cy);
             ui_label_dot(el, UI_SCREEN_W - 84, 26, LV_TEXT_ALIGN_LEFT);
         }
         y += card_h + 14;
 
-        y = add_section(s, y, "浏览器配对");
+        y = add_section(s, y, TR(STR_WEB_SEC_PAIR));
         if (w->pair_active && w->pair_code[0]) {
             lv_obj_t *pc = web_card(s->host, 24, y, UI_SCREEN_W - 48, 396);
             char code_fmt[32], cd[40];
@@ -302,13 +299,13 @@ void build_web(SettingsUI *s) {
                                             C_DIM, 16, 300);
                 ui_label_dot(ul, UI_SCREEN_W - 80, 26, LV_TEXT_ALIGN_CENTER);
             }
-            ui_button(pc, 24, 334, UI_SCREEN_W - 96, 48, "停止配对",
+            ui_button(pc, 24, 334, UI_SCREEN_W - 96, 48, TR(STR_WEB_PAIR_STOP),
                       s->fonts->text_base, UI_BTN_OUTLINE, web_pair_stop_cb, s);
             y += 410;
         } else {
             ui_button(s->host, 24, y, UI_SCREEN_W - 48, 56,
-                      w->running ? "配对浏览器（生成 8 位配对码与二维码）"
-                                 : "服务未运行，暂不可配对",
+                      w->running ? TR(STR_WEB_PAIR_START)
+                                 : TR(STR_WEB_PAIR_DISABLED),
                       s->fonts->text_base,
                       w->running ? UI_BTN_ACCENT : UI_BTN_OUTLINE,
                       w->running ? web_pair_start_cb : NULL, s);
@@ -316,16 +313,16 @@ void build_web(SettingsUI *s) {
         }
     }
 
-    y = add_section(s, y + 8, "安全");
-    SettingsRow hs = add_row(s, y, 92, NULL, "高安全模式",
-                             w->high_security ? "审批 Agent/创建令牌需本机二次确认"
-                                              : "已关闭本机二次确认",
+    y = add_section(s, y + 8, TR(STR_WEB_SEC_SECURITY));
+    SettingsRow hs = add_row(s, y, 92, NULL, TR(STR_WEB_HIGH_SEC),
+                             w->high_security ? TR(STR_WEB_HIGH_SEC_SUB_ON)
+                                              : TR(STR_WEB_HIGH_SEC_SUB_OFF),
                              NULL, 0, NULL, NULL);
     s->pg.web.high_sec_sw = settings_make_switch(s, &hs, w->high_security,
                                                  web_high_sec_cb);
     y += 108;
 
-    ui_button(s->host, 24, y, UI_SCREEN_W - 48, 56, "吊销全部会话与令牌",
+    ui_button(s->host, 24, y, UI_SCREEN_W - 48, 56, TR(STR_WEB_REVOKE_ALL_BTN),
               s->fonts->text_base, UI_BTN_DANGER, web_revoke_open_cb, s);
     y += 80;
     ui_obj_new(s->host, 0, y, 1, 24);

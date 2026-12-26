@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router";
 import {
   AlertTriangle,
@@ -15,10 +15,11 @@ import { api, ApiError } from "../api/client";
 import { useAuth } from "../context/AuthContext";
 import { useTransfer } from "../context/TransferContext";
 import {
-  SCENARIOS,
+  buildScenarios,
   type OverviewSnapshot,
   type PrototypeScenarioId,
 } from "../data/mockDevice";
+import { useI18n } from "../i18n";
 import { formatBytes, formatCountdown, formatEpoch } from "../utils/format";
 
 interface HomePageProps {
@@ -34,6 +35,7 @@ export function HomePage({
 }: HomePageProps) {
   const { status, me, demoMode, refreshAuth } = useAuth();
   const { syncRunning, syncProgress } = useTransfer();
+  const { lang, t, localizeToken } = useI18n();
   const navigate = useNavigate();
 
   const [liveSnapshot, setLiveSnapshot] = useState<OverviewSnapshot | null>(
@@ -42,6 +44,8 @@ export function HomePage({
   const [scanning, setScanning] = useState(false);
   const [scanLabel, setScanLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const scenarios = useMemo(() => buildScenarios(t), [t]);
 
   const loadLiveOverview = useCallback(async () => {
     if (demoMode || !status || !me) return;
@@ -65,8 +69,8 @@ export function HomePage({
     const sessions =
       sessRes.status === "fulfilled" ? sessRes.value.sessions : [];
 
-    const sdTrash = trash.filter((t) => t.root === "sd").length;
-    const intTrash = trash.filter((t) => t.root === "internal").length;
+    const sdTrash = trash.filter((item) => item.root === "sd").length;
+    const intTrash = trash.filter((item) => item.root === "internal").length;
 
     const host = me.hostname ? `${me.hostname}.local` : window.location.hostname;
     const port = Number(window.location.port) || 8080;
@@ -75,7 +79,7 @@ export function HomePage({
       ? [
           {
             id: "sd" as const,
-            label: "SD 卡",
+            label: t("volume.sd"),
             mountPath: storage.roots.sd.fs_path,
             fsType: "SD",
             mounted: storage.roots.sd.mounted,
@@ -87,7 +91,7 @@ export function HomePage({
           },
           {
             id: "internal" as const,
-            label: "内置存储",
+            label: t("volume.internal"),
             mountPath: storage.roots.internal.fs_path,
             fsType: "VFAT",
             mounted: storage.roots.internal.mounted,
@@ -124,8 +128,11 @@ export function HomePage({
           ((stats?.total_duration_s ?? 0) / 3600).toFixed(1)
         ),
         lastScanLabel: stats?.summary.scanning
-          ? `扫描 ${stats.summary.scan_done}/${stats.summary.scan_total}`
-          : "已索引",
+          ? t("home.scanProgress", {
+              done: stats.summary.scan_done,
+              total: stats.summary.scan_total,
+            })
+          : t("home.indexed"),
       },
       volumes,
       sync: activeSync
@@ -148,18 +155,18 @@ export function HomePage({
           },
       lastSyncSummary:
         sync && sync.active_uploads > 0
-          ? `在途上传 ${sync.active_uploads} 个`
-          : "空闲",
+          ? t("home.activeUploads", { count: sync.active_uploads })
+          : t("common.idle"),
       clients: sessions.map((s) => ({
         id: s.id,
         name: s.label,
         kind: s.kind,
         scopes: s.scopes,
-        lastSeen: formatEpoch(s.last_used_at),
+        lastSeen: formatEpoch(s.last_used_at, lang),
         current: s.id === me.session_id,
       })),
     });
-  }, [demoMode, status, me]);
+  }, [demoMode, status, me, lang, t]);
 
   useEffect(() => {
     void loadLiveOverview();
@@ -174,11 +181,13 @@ export function HomePage({
         if (!alive) return;
         if (job.status === "running") {
           setScanLabel(
-            job.total > 0 ? `扫描 ${job.done}/${job.total}` : "扫描中"
+            job.total > 0
+              ? t("home.scanProgress", { done: job.done, total: job.total })
+              : t("home.scanning")
           );
         } else {
           setScanning(false);
-          setScanLabel("刚刚");
+          setScanLabel(t("common.justNow"));
           void loadLiveOverview();
         }
       } catch {
@@ -189,7 +198,7 @@ export function HomePage({
       alive = false;
       window.clearInterval(timer);
     };
-  }, [scanning, demoMode, loadLiveOverview]);
+  }, [scanning, demoMode, loadLiveOverview, t]);
 
   const baseSnapshot = demoMode ? demoSnapshot : (liveSnapshot ?? demoSnapshot);
   const snapshot: OverviewSnapshot =
@@ -221,7 +230,7 @@ export function HomePage({
       setScanning(true);
       window.setTimeout(() => {
         setScanning(false);
-        setScanLabel("刚刚");
+        setScanLabel(t("common.justNow"));
       }, 900);
       return;
     }
@@ -229,9 +238,13 @@ export function HomePage({
     try {
       await api.triggerScan();
       setScanning(true);
-      setScanLabel("扫描中");
+      setScanLabel(t("home.scanning"));
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "扫描启动失败");
+      setError(
+        err instanceof ApiError
+          ? localizeToken(err.message)
+          : t("home.scanStartFailed")
+      );
     }
   };
 
@@ -248,7 +261,7 @@ export function HomePage({
       {error && <div className="banner banner-warn">{error}</div>}
 
       {/* 1. Device Hero */}
-      <section className="hero-card" aria-label="设备">
+      <section className="hero-card" aria-label={t("home.ariaDevice")}>
         <div className="hero-top">
           <div className="hero-identity">
             <div className="walkman-glyph" aria-hidden="true">
@@ -280,10 +293,10 @@ export function HomePage({
                     }`}
                   />
                   {isQuiesced
-                    ? "UMS"
+                    ? t("home.statusUms")
                     : snapshot.sync.active
-                    ? "同步中"
-                    : "就绪"}
+                    ? t("home.statusSyncing")
+                    : t("home.statusReady")}
                 </span>
                 {snapshot.sync.active && snapshot.sync.leaseRemainingSec != null && (
                   <span className="pill tabular">
@@ -318,7 +331,7 @@ export function HomePage({
               disabled={isQuiesced}
             >
               <FolderUp size={14} />
-              上传音乐
+              {t("home.uploadMusic")}
             </button>
             <button
               type="button"
@@ -327,7 +340,7 @@ export function HomePage({
               disabled={isQuiesced || scanning || snapshot.sync.active}
             >
               <RefreshCw size={14} className={scanning ? "spin" : undefined} />
-              {scanning ? "扫描中" : "扫描曲库"}
+              {scanning ? t("home.scanning") : t("home.scanLibrary")}
             </button>
           </div>
         </div>
@@ -336,7 +349,7 @@ export function HomePage({
           <div className="hero-notice hero-notice-warn">
             <span className="hero-notice-text">
               <AlertTriangle size={14} />
-              UMS 已挂载到主机，文件读写暂停
+              {t("home.umsNotice")}
             </span>
           </div>
         )}
@@ -345,7 +358,7 @@ export function HomePage({
           <div className="hero-notice">
             <span className="hero-notice-text">
               <Lock size={13} />
-              仅回环监听
+              {t("home.tunnelNotice")}
             </span>
             <code className="hero-cmd mono">
               ssh -L 8080:127.0.0.1:8080 walkman
@@ -355,20 +368,23 @@ export function HomePage({
       </section>
 
       {/* 2. Compact Stats Strip */}
-      <section className="stat-strip" aria-label="统计">
+      <section className="stat-strip" aria-label={t("home.ariaStats")}>
         <button
           type="button"
           className="card stat-card"
           onClick={() => navigate("/library")}
         >
-          <span className="stat-label">曲库</span>
+          <span className="stat-label">{t("home.statLibrary")}</span>
           <span className="stat-value tabular">
             {snapshot.library.tracks.toLocaleString("en-US")}
-            <span className="stat-unit">首</span>
+            <span className="stat-unit">{t("home.statTracksUnit")}</span>
           </span>
           <span className="stat-meta tabular">
             {snapshot.library.albums > 0
-              ? `${snapshot.library.albums} 专辑 · ${snapshot.library.artists} 艺术家 · `
+              ? t("home.statAlbumsArtists", {
+                  albums: snapshot.library.albums,
+                  artists: snapshot.library.artists,
+                })
               : ""}
             {snapshot.library.totalDurationHours} h
           </span>
@@ -379,10 +395,10 @@ export function HomePage({
           className="card stat-card"
           onClick={() => navigate("/playlists")}
         >
-          <span className="stat-label">歌单</span>
+          <span className="stat-label">{t("home.statPlaylists")}</span>
           <span className="stat-value tabular">
             {snapshot.library.playlists}
-            <span className="stat-unit">个</span>
+            <span className="stat-unit">{t("home.statPlaylistsUnit")}</span>
           </span>
           <span className="stat-meta tabular">
             {scanLabel ?? snapshot.library.lastScanLabel}
@@ -394,14 +410,16 @@ export function HomePage({
           className="card stat-card"
           onClick={() => navigate("/security")}
         >
-          <span className="stat-label">凭据</span>
+          <span className="stat-label">{t("home.statCredentials")}</span>
           <span className="stat-value tabular">
             {snapshot.clients.length}
-            <span className="stat-unit">活跃</span>
+            <span className="stat-unit">{t("home.statActiveUnit")}</span>
           </span>
           <span className="stat-meta">
-            {snapshot.clients.filter((c) => c.kind === "browser").length} 浏览器 ·{" "}
-            {snapshot.clients.filter((c) => c.kind === "agent").length} Agent
+            {t("home.statClientBreakdown", {
+              browsers: snapshot.clients.filter((c) => c.kind === "browser").length,
+              agents: snapshot.clients.filter((c) => c.kind === "agent").length,
+            })}
           </span>
         </button>
       </section>
@@ -409,9 +427,9 @@ export function HomePage({
       {/* 3. Main Two-Column Grid */}
       <div className="home-grid">
         <div className="col-stack">
-          <section className="card" aria-label="存储">
+          <section className="card" aria-label={t("home.ariaStorage")}>
             <div className="card-header">
-              <h3 className="card-title">存储</h3>
+              <h3 className="card-title">{t("home.storageTitle")}</h3>
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
@@ -419,7 +437,7 @@ export function HomePage({
                 disabled={isQuiesced}
               >
                 <Trash2 size={13} />
-                回收站 ({totalTrash})
+                {t("home.trashCount", { count: totalTrash })}
               </button>
             </div>
 
@@ -445,8 +463,8 @@ export function HomePage({
                           {vol.mounted
                             ? vol.writable
                               ? vol.fsType
-                              : "只读"
-                            : "未挂载"}
+                              : t("home.readOnly")
+                            : t("home.unmounted")}
                         </span>
                       </div>
                       <button
@@ -455,7 +473,7 @@ export function HomePage({
                         onClick={() => navigate("/files")}
                         disabled={!vol.mounted}
                       >
-                        {vol.mounted ? "浏览" : "已卸载"}
+                        {vol.mounted ? t("home.browse") : t("home.ejected")}
                         {vol.mounted && <ChevronRight size={13} />}
                       </button>
                     </div>
@@ -476,7 +494,7 @@ export function HomePage({
                         {formatBytes(vol.usedBytes)} / {formatBytes(vol.totalBytes)}
                       </span>
                       <span className="vol-free">
-                        可用 {formatBytes(vol.freeBytes)}
+                        {t("home.freeSpace", { size: formatBytes(vol.freeBytes) })}
                       </span>
                     </div>
                   </div>
@@ -485,16 +503,16 @@ export function HomePage({
             </div>
           </section>
 
-          <section className="card" aria-label="同步">
+          <section className="card" aria-label={t("home.ariaSync")}>
             <div className="card-header">
-              <h3 className="card-title">同步</h3>
+              <h3 className="card-title">{t("home.syncTitle")}</h3>
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
                 onClick={() => navigate("/sync")}
                 disabled={isQuiesced}
               >
-                详情
+                {t("home.details")}
                 <ChevronRight size={13} />
               </button>
             </div>
@@ -503,23 +521,37 @@ export function HomePage({
               <div className="sync-active-box">
                 <div className="sync-active-head">
                   <span className="sync-title-inline">
-                    <RefreshCw size={14} className="spin" style={{ color: "var(--c-accent)" }} />
+                    <RefreshCw
+                      size={14}
+                      className="spin"
+                      style={{ color: "var(--c-accent)" }}
+                    />
                     <span className="mono">{snapshot.sync.syncId}</span>
                     {snapshot.sync.clientName && (
-                      <span className="sync-client-name">· {snapshot.sync.clientName}</span>
+                      <span className="sync-client-name">
+                        · {snapshot.sync.clientName}
+                      </span>
                     )}
                   </span>
-                  <span className="mono tabular" style={{ fontSize: 12.5, color: "var(--c-accent)" }}>
+                  <span
+                    className="mono tabular"
+                    style={{ fontSize: 12.5, color: "var(--c-accent)" }}
+                  >
                     {snapshot.sync.totalFiles > 0
                       ? `${snapshot.sync.completedFiles}/${snapshot.sync.totalFiles}`
-                      : `${snapshot.sync.completedFiles} 文件`}
+                      : t("home.syncFilesCount", {
+                          count: snapshot.sync.completedFiles,
+                        })}
                     {syncPercent > 0 ? ` · ${syncPercent}%` : ""}
                   </span>
                 </div>
 
                 {syncPercent > 0 && (
                   <div className="meter-track">
-                    <div className="meter-fill" style={{ width: `${syncPercent}%` }} />
+                    <div
+                      className="meter-fill"
+                      style={{ width: `${syncPercent}%` }}
+                    />
                   </div>
                 )}
 
@@ -543,12 +575,12 @@ export function HomePage({
             ) : (
               <div className="kv-list">
                 <div className="kv-row">
-                  <span className="kv-label">状态</span>
+                  <span className="kv-label">{t("home.syncState")}</span>
                   <span className="kv-val tabular">{snapshot.lastSyncSummary}</span>
                 </div>
                 <div className="kv-row">
-                  <span className="kv-label">防休眠租约</span>
-                  <span className="kv-val">空闲</span>
+                  <span className="kv-label">{t("home.syncLease")}</span>
+                  <span className="kv-val">{t("common.idle")}</span>
                 </div>
               </div>
             )}
@@ -556,16 +588,18 @@ export function HomePage({
         </div>
 
         <div className="col-stack">
-          <section className="card" aria-label="接入">
+          <section className="card" aria-label={t("home.ariaAccess")}>
             <div className="card-header">
-              <h3 className="card-title">接入</h3>
+              <h3 className="card-title">{t("home.accessTitle")}</h3>
             </div>
 
             <div className="kv-list">
               <div className="kv-row">
                 <span className="kv-label">mDNS</span>
                 <span className="kv-val mono">
-                  {snapshot.avahiPublished ? snapshot.hostname : "未发布"}
+                  {snapshot.avahiPublished
+                    ? snapshot.hostname
+                    : t("home.mdnsNotPublished")}
                 </span>
               </div>
               <div className="kv-row">
@@ -577,23 +611,25 @@ export function HomePage({
                 <span className="kv-val mono">POST /mcp</span>
               </div>
               <div className="kv-row">
-                <span className="kv-label">设备确认</span>
+                <span className="kv-label">{t("home.deviceConfirm")}</span>
                 <span className="kv-val">
-                  {snapshot.highSecurity ? "高安全" : "标准"}
+                  {snapshot.highSecurity
+                    ? t("home.highSecurity")
+                    : t("home.standardSecurity")}
                 </span>
               </div>
             </div>
           </section>
 
-          <section className="card" aria-label="活跃凭据">
+          <section className="card" aria-label={t("home.ariaClients")}>
             <div className="card-header">
-              <h3 className="card-title">活跃凭据</h3>
+              <h3 className="card-title">{t("home.activeClientsTitle")}</h3>
               <button
                 type="button"
                 className="btn btn-sm btn-ghost"
                 onClick={() => navigate("/security")}
               >
-                管理
+                {t("home.manage")}
                 <ChevronRight size={13} />
               </button>
             </div>
@@ -601,7 +637,7 @@ export function HomePage({
             <div>
               {snapshot.clients.length === 0 ? (
                 <div className="empty-state" style={{ padding: "16px 0" }}>
-                  暂无记录
+                  {t("home.noRecords")}
                 </div>
               ) : (
                 snapshot.clients.slice(0, 5).map((client) => (
@@ -612,8 +648,14 @@ export function HomePage({
                         {client.scopes.join(", ")} · {client.lastSeen}
                       </div>
                     </div>
-                    <span className={`pill ${client.current ? "pill-accent" : ""}`}>
-                      {client.current ? "当前" : client.kind === "browser" ? "Web" : "Token"}
+                    <span
+                      className={`pill ${client.current ? "pill-accent" : ""}`}
+                    >
+                      {client.current
+                        ? t("common.current")
+                        : client.kind === "browser"
+                        ? "Web"
+                        : "Token"}
                     </span>
                   </div>
                 ))
@@ -625,17 +667,17 @@ export function HomePage({
 
       {/* Show offline demo switcher only when no live musicos-webd is connected */}
       {demoMode && (
-        <footer className="proto-bar" aria-label="离线预览">
-          <span className="proto-label">离线预览</span>
+        <footer className="proto-bar" aria-label={t("home.ariaPreview")}>
+          <span className="proto-label">{t("home.previewBar")}</span>
           <div className="proto-controls">
-            {(Object.keys(SCENARIOS) as PrototypeScenarioId[]).map((id) => (
+            {(Object.keys(scenarios) as PrototypeScenarioId[]).map((id) => (
               <button
                 key={id}
                 type="button"
                 className={`seg-btn${scenario === id ? " active" : ""}`}
                 onClick={() => onChangeScenario(id)}
               >
-                {SCENARIOS[id].label}
+                {scenarios[id].label}
               </button>
             ))}
             <button
@@ -643,7 +685,7 @@ export function HomePage({
               className="seg-btn"
               onClick={() => void refreshAuth()}
             >
-              重试连接
+              {t("home.retryConnect")}
             </button>
           </div>
         </footer>

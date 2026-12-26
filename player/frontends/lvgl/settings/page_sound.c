@@ -20,11 +20,11 @@ static void volume_step_confirm(void *ctx, double value) {
     if (step < VOLUME_STEP_MIN) step = VOLUME_STEP_MIN;
     if (step > VOLUME_STEP_MAX) step = VOLUME_STEP_MAX;
     if (!s->hooks.set_volume_step) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         return;
     }
     if (s->hooks.set_volume_step(s->hooks.ctx, step) < 0) {
-        show_toast(s, "无法保存音量步长");
+        show_toast(s, TR(STR_SET_SND_VOL_STEP_ERR));
         return;
     }
     if (s->pg.sound.volume_step.value) {
@@ -33,7 +33,7 @@ static void volume_step_confirm(void *ctx, double value) {
         ui_label_set_if_changed(s->pg.sound.volume_step.value, buf);
     }
     char msg[48];
-    snprintf(msg, sizeof(msg), "音量步长已设为 %d", step);
+    snprintf(msg, sizeof(msg), TR(STR_SET_SND_VOL_STEP_SET_FMT), step);
     show_toast(s, msg);
 }
 
@@ -41,7 +41,7 @@ static void volume_step_open_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s || !s->volume_step_numpad) return;
     UiNumPadConfig cfg = {0};
-    cfg.title = "音量步长";
+    cfg.title = TR(STR_SET_SND_VOL_STEP);
     cfg.unit = "";
     cfg.min = VOLUME_STEP_MIN;
     cfg.max = VOLUME_STEP_MAX;
@@ -60,20 +60,20 @@ static void loudness_switch_cb(lv_event_t *e) {
     if (!s || !s->pg.sound.eq || s->pg.sound.loudness_updating) return;
     int on = lv_obj_has_state(s->pg.sound.eq, LV_STATE_CHECKED);
     if (!s->hooks.set_loudness) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         s->pg.sound.loudness_updating = 1;
         lv_obj_set_state(s->pg.sound.eq, LV_STATE_CHECKED, !on);
         s->pg.sound.loudness_updating = 0;
         return;
     }
     if (s->hooks.set_loudness(s->hooks.ctx, on) < 0) {
-        show_toast(s, "无法保存响度均衡设置");
+        show_toast(s, TR(STR_SET_SND_LOUD_ERR));
         s->pg.sound.loudness_updating = 1;
         lv_obj_set_state(s->pg.sound.eq, LV_STATE_CHECKED, !on);
         s->pg.sound.loudness_updating = 0;
         return;
     }
-    show_toast(s, on ? "响度均衡已开启" : "响度均衡已关闭");
+    show_toast(s, TR(on ? STR_SET_SND_LOUD_ON : STR_SET_SND_LOUD_OFF));
 }
 
 /* ADR-0091 D2: the mix-mode switch (default off = exclusive behaviour). */
@@ -83,10 +83,10 @@ static void mix_switch_cb(lv_event_t *e) {
     if (!s || !sw) return;
     int on = lv_obj_has_state(sw, LV_STATE_CHECKED);
     if (ui_audio_settings_mix_write(on) != 0) {
-        show_toast(s, "无法保存混音设置");
+        show_toast(s, TR(STR_SET_SND_MIX_ERR));
         return;
     }
-    show_toast(s, on ? "混音模式已开启" : "混音模式已关闭");
+    show_toast(s, TR(on ? STR_SET_SND_MIX_ON : STR_SET_SND_MIX_OFF));
 }
 
 static void high_gain_switch_cb(lv_event_t *e) {
@@ -94,26 +94,26 @@ static void high_gain_switch_cb(lv_event_t *e) {
     if (!s || !s->pg.sound.high_gain || s->pg.sound.gain_updating) return;
     int on = lv_obj_has_state(s->pg.sound.high_gain, LV_STATE_CHECKED);
     if (!s->hooks.set_high_gain) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         s->pg.sound.gain_updating = 1;
         lv_obj_set_state(s->pg.sound.high_gain, LV_STATE_CHECKED, !on);
         s->pg.sound.gain_updating = 0;
         return;
     }
     if (s->hooks.set_high_gain(s->hooks.ctx, on) < 0) {
-        show_toast(s, "无法保存高增益设置");
+        show_toast(s, TR(STR_SET_SND_GAIN_ERR));
         s->pg.sound.gain_updating = 1;
         lv_obj_set_state(s->pg.sound.high_gain, LV_STATE_CHECKED, !on);
         s->pg.sound.gain_updating = 0;
         return;
     }
-    show_toast(s, on ? "高增益已开启" : "高增益已关闭");
+    show_toast(s, TR(on ? STR_SET_SND_GAIN_ON : STR_SET_SND_GAIN_OFF));
 }
 
 static void balance_format(char *buf, size_t cap, int bal) {
-    if (bal == 0) snprintf(buf, cap, "居中");
-    else if (bal < 0) snprintf(buf, cap, "左 %d", -bal);
-    else snprintf(buf, cap, "右 %d", bal);
+    if (bal == 0) snprintf(buf, cap, "%s", TR(STR_SET_SND_BAL_CENTER));
+    else if (bal < 0) snprintf(buf, cap, TR(STR_SET_SND_BAL_LEFT_FMT), -bal);
+    else snprintf(buf, cap, TR(STR_SET_SND_BAL_RIGHT_FMT), bal);
 }
 
 static void mono_switch_cb(lv_event_t *e) {
@@ -121,13 +121,13 @@ static void mono_switch_cb(lv_event_t *e) {
     if (!s || !s->pg.sound.mono || s->pg.sound.mono_updating) return;
     int on = lv_obj_has_state(s->pg.sound.mono, LV_STATE_CHECKED);
     if (!s->hooks.set_mono || s->hooks.set_mono(s->hooks.ctx, on) < 0) {
-        show_toast(s, "无法保存单声道设置");
+        show_toast(s, TR(STR_SET_SND_MONO_ERR));
         s->pg.sound.mono_updating = 1;
         lv_obj_set_state(s->pg.sound.mono, LV_STATE_CHECKED, !on);
         s->pg.sound.mono_updating = 0;
         return;
     }
-    show_toast(s, on ? "单声道模式已开启" : "单声道模式已关闭");
+    show_toast(s, TR(on ? STR_SET_SND_MONO_ON : STR_SET_SND_MONO_OFF));
 }
 
 static void balance_apply(SettingsUI *s, int bal) {
@@ -135,7 +135,7 @@ static void balance_apply(SettingsUI *s, int bal) {
     if (bal < -10) bal = -10;
     if (bal > 10) bal = 10;
     if (!s->hooks.set_balance || s->hooks.set_balance(s->hooks.ctx, bal) < 0) {
-        show_toast(s, "无法保存声道平衡");
+        show_toast(s, TR(STR_SET_SND_BAL_ERR));
         return;
     }
     if (s->pg.sound.bal_slider &&
@@ -209,15 +209,15 @@ void build_sound_balance(SettingsUI *s) {
     lv_obj_add_event_cb(sl, balance_slider_cb, LV_EVENT_VALUE_CHANGED, s);
     s->pg.sound.bal_slider = sl;
 
-    lv_obj_t *b_left = ui_button(card, 24, 158, 116, 54, "左 −1",
+    lv_obj_t *b_left = ui_button(card, 24, 158, 116, 54, TR(STR_SET_SND_BAL_BTN_LEFT),
                                  s->fonts->text_base, UI_BTN_OUTLINE,
                                  balance_step_cb, s);
     lv_obj_set_user_data(b_left, (void *)(intptr_t)-1);
-    lv_obj_t *b_mid = ui_button(card, 158, 158, 116, 54, "居中",
+    lv_obj_t *b_mid = ui_button(card, 158, 158, 116, 54, TR(STR_SET_SND_BAL_CENTER),
                                 s->fonts->text_base, UI_BTN_ACCENT,
                                 balance_step_cb, s);
     lv_obj_set_user_data(b_mid, (void *)(intptr_t)0);
-    lv_obj_t *b_right = ui_button(card, 292, 158, 116, 54, "右 +1",
+    lv_obj_t *b_right = ui_button(card, 292, 158, 116, 54, TR(STR_SET_SND_BAL_BTN_RIGHT),
                                   s->fonts->text_base, UI_BTN_OUTLINE,
                                   balance_step_cb, s);
     lv_obj_set_user_data(b_right, (void *)(intptr_t)1);
@@ -227,29 +227,26 @@ void build_sound_balance(SettingsUI *s) {
 /* loudness target per route                                         */
 /* ---------------------------------------------------------------- */
 
-static const char *const k_loud_route_title[SETTINGS_LOUDNESS_ROUTES] = {
-    "内置播放",
-    "USB DAC",
-    "蓝牙接收",
+static const UiStrId k_loud_route_title[SETTINGS_LOUDNESS_ROUTES] = {
+    STR_SET_SND_ROUTE_LOCAL,
+    STR_SET_PAGE_USB_DAC,
+    STR_SET_PAGE_BT_SINK,
 };
 
-static const char *const k_loud_route_sub[SETTINGS_LOUDNESS_ROUTES] = {
-    "3.5 / 4.4 / 蓝牙发射",
-    NULL,
-    NULL,
+static const UiStrId k_loud_route_sub[SETTINGS_LOUDNESS_ROUTES] = {
+    STR_SET_SND_ROUTE_LOCAL_SUB,
+    STR_NONE,
+    STR_NONE,
 };
 
 static const int k_loud_target_values[] = { -16, -14, -12, 0 };
-static const char *const k_loud_target_labels[] = {
-    "−16 LUFS", "−14 LUFS", "−12 LUFS", "关闭",
-};
 
 #define LOUD_TARGET_COUNT \
     ((int)(sizeof(k_loud_target_values) / sizeof(k_loud_target_values[0])))
 
 static void loud_target_text(char *buf, size_t cap, int lufs) {
     if (lufs >= 0)
-        snprintf(buf, cap, "关闭");
+        snprintf(buf, cap, "%s", TR(STR_SET_OFF));
     else
         snprintf(buf, cap, "−%d LUFS", -lufs);
 }
@@ -263,7 +260,7 @@ static void loud_target_nav_cb(lv_event_t *e) {
     lv_obj_t *row = lv_event_get_current_target_obj(e);
     if (!s || s->depth >= STACK_MAX) return;
     if (!s->hooks.get_loudness_target) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         return;
     }
     int route = (int)(intptr_t)lv_obj_get_user_data(row);
@@ -279,19 +276,20 @@ static void loud_target_pick_cb(lv_event_t *e) {
     lv_obj_t *row = lv_event_get_current_target_obj(e);
     if (!s) return;
     if (!s->hooks.set_loudness_target) {
-        show_toast(s, "当前不可用");
+        show_toast(s, TR(STR_UNAVAILABLE));
         return;
     }
     int route = loud_route_valid(s->loudness_route) ? s->loudness_route : 0;
     int lufs = (int)(intptr_t)lv_obj_get_user_data(row);
     if (s->hooks.set_loudness_target(s->hooks.ctx, route, lufs) < 0) {
-        show_toast(s, "无法保存目标响度");
+        show_toast(s, TR(STR_SET_SND_LOUD_TGT_ERR));
         return;
     }
     char value[24];
     char msg[64];
     loud_target_text(value, sizeof(value), lufs);
-    snprintf(msg, sizeof(msg), "%s：%s", k_loud_route_title[route], value);
+    snprintf(msg, sizeof(msg), TR(STR_SET_SND_LOUD_TGT_SET_FMT),
+             TR(k_loud_route_title[route]), value);
     show_toast(s, msg);
     back_cb(e);
 }
@@ -303,9 +301,11 @@ void build_loudness_target(SettingsUI *s) {
                       : 0;
 
     int y = 12;
-    y = add_section(s, y, k_loud_route_title[route]);
+    y = add_section(s, y, TR(k_loud_route_title[route]));
     for (int i = 0; i < LOUD_TARGET_COUNT; i++) {
-        SettingsRow r = add_row(s, y, 100, NULL, k_loud_target_labels[i], NULL,
+        char label[24];
+        loud_target_text(label, sizeof(label), k_loud_target_values[i]);
+        SettingsRow r = add_row(s, y, 100, NULL, label, NULL,
                                 NULL, 0, loud_target_pick_cb, s);
         lv_obj_set_user_data(r.row,
                              (void *)(intptr_t)k_loud_target_values[i]);
@@ -317,8 +317,8 @@ void build_loudness_target(SettingsUI *s) {
     }
 
     y += 20;
-    const char *note =
-        route == 0 ? "仅衰减，不提升" : "外部输入按 −9 LUFS 估算";
+    const char *note = TR(route == 0 ? STR_SET_SND_LOUD_NOTE_LOCAL
+                                     : STR_SET_SND_LOUD_NOTE_EXT);
     lv_obj_t *label = ui_label_new(s->host, note, s->fonts->text_sm, C_DIM, 24, y);
     lv_obj_set_width(label, UI_SCREEN_W - 48);
     lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
@@ -327,7 +327,7 @@ void build_loudness_target(SettingsUI *s) {
 void build_sound(SettingsUI *s) {
     int y = 12;
     SettingsRow r = add_row(s, y, 84, LV_SYMBOL_VOLUME_MAX,
-                            "音量步长", NULL, "5", 1,
+                            TR(STR_SET_SND_VOL_STEP), NULL, "5", 1,
                             volume_step_open_cb, s);
     s->pg.sound.volume_step = r;
     int step = s->hooks.get_volume_step
@@ -338,9 +338,9 @@ void build_sound(SettingsUI *s) {
     if (r.value) ui_label_set_if_changed(r.value, step_buf);
     y += 84;
 
-    y = add_section(s, y + 16, "耳机");
+    y = add_section(s, y + 16, TR(STR_SET_SND_SEC_HEADPHONE));
     SettingsRow gain_row = add_row(
-        s, y, 84, LV_SYMBOL_AUDIO, "高增益",
+        s, y, 84, LV_SYMBOL_AUDIO, TR(STR_SET_SND_HIGH_GAIN),
         NULL,
         NULL, 0, NULL, NULL);
     int high = s->hooks.get_high_gain && s->hooks.get_high_gain(s->hooks.ctx);
@@ -348,8 +348,8 @@ void build_sound(SettingsUI *s) {
         s, &gain_row, high, high_gain_switch_cb);
     y += 84;
 
-    y = add_section(s, y + 16, "响度均衡");
-    SettingsRow loud = add_row(s, y, 84, LV_SYMBOL_AUDIO, "响度均衡",
+    y = add_section(s, y + 16, TR(STR_SET_SND_LOUDNESS));
+    SettingsRow loud = add_row(s, y, 84, LV_SYMBOL_AUDIO, TR(STR_SET_SND_LOUDNESS),
                                NULL, NULL, 0, NULL,
                                NULL);
     int loud_on = s->hooks.get_loudness && s->hooks.get_loudness(s->hooks.ctx);
@@ -363,17 +363,19 @@ void build_sound(SettingsUI *s) {
                        : 0;
         char value[24];
         loud_target_text(value, sizeof(value), lufs);
-        int rh = k_loud_route_sub[i] ? 96 : 84;
-        SettingsRow r = add_row(s, y, rh, LV_SYMBOL_AUDIO, k_loud_route_title[i],
-                                k_loud_route_sub[i], value, 1,
+        const char *sub = k_loud_route_sub[i] != STR_NONE ? TR(k_loud_route_sub[i]) : NULL;
+        int rh = sub ? 96 : 84;
+        SettingsRow r = add_row(s, y, rh, LV_SYMBOL_AUDIO,
+                                TR(k_loud_route_title[i]),
+                                sub, value, 1,
                                 loud_target_nav_cb, s);
         s->pg.sound.loud[i] = r;
         lv_obj_set_user_data(r.row, (void *)(intptr_t)i);
         y += rh;
     }
 
-    y = add_section(s, y + 16, "混音");
-    SettingsRow mix_row = add_row(s, y, 84, LV_SYMBOL_IMAGE, "与机内播放混音",
+    y = add_section(s, y + 16, TR(STR_SET_SEC_MIX));
+    SettingsRow mix_row = add_row(s, y, 84, LV_SYMBOL_IMAGE, TR(STR_SET_SND_MIX_LOCAL),
                                   NULL, NULL, 0, NULL,
                                   NULL);
     settings_make_switch(s, &mix_row, ui_audio_settings_mix(),
@@ -382,34 +384,34 @@ void build_sound(SettingsUI *s) {
     {
         char rate[16];
         snprintf(rate, sizeof(rate), "%d kHz", ui_audio_settings_mix_rate() / 1000);
-        SettingsRow rr = add_row(s, y, 96, NULL, "混音输出采样率",
-                                 "重进混音生效", rate, 1, option_nav_cb, s);
+        SettingsRow rr = add_row(s, y, 96, NULL, TR(STR_SET_OPT_MIX_RATE),
+                                 TR(STR_SET_OPT_MIX_REENTER), rate, 1, option_nav_cb, s);
         lv_obj_set_user_data(rr.row, (void *)(intptr_t)OPT_MIX_RATE);
         y += 96;
     }
     {
         char bits[16];
         snprintf(bits, sizeof(bits), "%d bit", ui_audio_settings_mix_bits());
-        SettingsRow br = add_row(s, y, 96, NULL, "混音输出位深",
-                                 "重进混音生效", bits, 1, option_nav_cb, s);
+        SettingsRow br = add_row(s, y, 96, NULL, TR(STR_SET_OPT_MIX_BITS),
+                                 TR(STR_SET_OPT_MIX_REENTER), bits, 1, option_nav_cb, s);
         lv_obj_set_user_data(br.row, (void *)(intptr_t)OPT_MIX_BITS);
         y += 96;
     }
 
-    y = add_section(s, y + 16, "声道");
+    y = add_section(s, y + 16, TR(STR_SET_SND_SEC_CHANNEL));
     {
         char bal_buf[24];
         int bal = s->hooks.get_balance ? s->hooks.get_balance(s->hooks.ctx) : 0;
         balance_format(bal_buf, sizeof(bal_buf), bal);
         SettingsRow br = add_row(s, y, 84, LV_SYMBOL_VOLUME_MID,
-                                 "左右声道平衡", NULL,
+                                 TR(STR_SET_PAGE_SOUND_BALANCE), NULL,
                                  bal_buf, 1, nav_row_cb, s);
         lv_obj_set_user_data(br.row, (void *)(intptr_t)PAGE_SOUND_BALANCE);
         s->pg.sound.balance_row = br;
         y += 84;
     }
     {
-        SettingsRow mr = add_row(s, y, 84, LV_SYMBOL_MUTE, "单声道模式",
+        SettingsRow mr = add_row(s, y, 84, LV_SYMBOL_MUTE, TR(STR_SET_SND_MONO),
                                  NULL, NULL, 0, NULL, NULL);
         int mono_on = s->hooks.get_mono && s->hooks.get_mono(s->hooks.ctx);
         s->pg.sound.mono = settings_make_switch(s, &mr, mono_on, mono_switch_cb);

@@ -11,6 +11,7 @@
  */
 #include "frontends/lvgl/page/volume.h"
 #include "frontends/lvgl/ui/ui_volume_types.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
@@ -63,7 +64,7 @@ static int pos_to_q20(int pos) {
 
 static void fader_text(char *buf, size_t cap, int q20) {
     if (q20 <= 1) {
-        snprintf(buf, cap, "静音");
+        snprintf(buf, cap, "%s", TR(STR_PAGE_VOL_MUTE));
         return;
     }
     double db = 20.0 * log10((double)q20 / (double)AUDIO_GAIN_UNITY_Q20);
@@ -104,10 +105,10 @@ static void refresh_master(VolumePop *v) {
     if (v->master_chip) {
         int db100 = v->hooks.trim_db_x100 ? v->hooks.trim_db_x100(v->hooks.ctx) : 0;
         if (db100 == 0) {
-            ui_label_set_if_changed(v->master_chip, "响度 关");
+            ui_label_set_if_changed(v->master_chip, TR(STR_PAGE_VOL_LOUD_OFF));
         } else {
             char t[24];
-            snprintf(t, sizeof(t), "响度 %+.1f dB", (double)db100 / 100.0);
+            snprintf(t, sizeof(t), TR(STR_PAGE_VOL_LOUD_FMT), (double)db100 / 100.0);
             ui_label_set_if_changed(v->master_chip, t);
         }
     }
@@ -137,7 +138,8 @@ static void refresh_sources(VolumePop *v) {
                 db100 = v->hooks.ext_trim_db_x100
                             ? v->hooks.ext_trim_db_x100(v->hooks.ctx) : 0;
             char t[24];
-            snprintf(t, sizeof(t), s == 0 ? "响度 %+.1f" : "路由 %+.1f",
+            snprintf(t, sizeof(t),
+                     TR(s == 0 ? STR_PAGE_VOL_SRC_LOUD_FMT : STR_PAGE_VOL_SRC_ROUTE_FMT),
                      (double)db100 / 100.0);
             ui_label_set_if_changed(v->src_chip[s], db100 == 0 ? "—" : t);
         }
@@ -297,7 +299,7 @@ VolumePop *volume_pop_create(lv_obj_t *parent, const UiFonts *fonts,
     ui_set_hidden(root, 1);
     v->root = root;
 
-    v->title = ui_label_new_overflow(root, "音量", fonts->text_lg, C_TEXT_STRONG,
+    v->title = ui_label_new_overflow(root, TR(STR_PAGE_VOL_TITLE), fonts->text_lg, C_TEXT_STRONG,
                                      24, 28);
     lv_obj_set_pos(v->title, 24, 26);
 
@@ -326,7 +328,7 @@ VolumePop *volume_pop_create(lv_obj_t *parent, const UiFonts *fonts,
     lv_obj_set_style_border_color(card, C_LINE, 0);
     lv_obj_set_style_radius(card, 8, 0);
     v->meter_card = card;
-    v->meter_name = ui_label_new_overflow(card, "输出电平", fonts->text_md,
+    v->meter_name = ui_label_new_overflow(card, TR(STR_PAGE_VOL_LEVEL), fonts->text_md,
                                           C_TEXT, 17, 20);
     lv_obj_set_pos(v->meter_name, 20, 14);
     v->meter_db = ui_label_new_overflow(card, "−∞", fonts->text_lg, C_TEXT_STRONG,
@@ -335,7 +337,7 @@ VolumePop *volume_pop_create(lv_obj_t *parent, const UiFonts *fonts,
     lv_obj_t *unit = ui_label_new_overflow(card, "dBFS", fonts->text_xs,
                                            C_DIM, 13, 16);
     lv_obj_set_pos(unit, 330, 20);
-    v->lamp = ui_label_new_overflow(card, "过载", fonts->text_xs, C_DIM,
+    v->lamp = ui_label_new_overflow(card, TR(STR_PAGE_VOL_CLIP), fonts->text_xs, C_DIM,
                                     13, 16);
     lv_obj_set_pos(v->lamp, 372, 12);
     lv_obj_set_style_bg_color(v->lamp, C_ELEV, 0);
@@ -358,7 +360,7 @@ VolumePop *volume_pop_create(lv_obj_t *parent, const UiFonts *fonts,
     lv_obj_t *mrow = row_new(v, root, "master");
     lv_obj_set_pos(mrow, 24, 214);
     v->master_row = mrow;
-    lv_obj_t *chip = ui_label_new_overflow(mrow, "响度 关", fonts->text_xs,
+    lv_obj_t *chip = ui_label_new_overflow(mrow, TR(STR_PAGE_VOL_LOUD_OFF), fonts->text_xs,
                                            C_DIM, 13, 16);
     lv_obj_set_pos(chip, 110, 18);
     lv_obj_add_flag(chip, LV_OBJ_FLAG_CLICKABLE);
@@ -380,7 +382,7 @@ VolumePop *volume_pop_create(lv_obj_t *parent, const UiFonts *fonts,
     lv_obj_add_event_cb(mrow, row_click_cb, LV_EVENT_CLICKED, v);
 
     /* Source rows (mix mode only) */
-    const char *names[2] = { "机内", "外部" };
+    const char *names[2] = { TR(STR_PAGE_VOL_LOCAL), TR(STR_PAGE_VOL_EXT) };
     for (int s = 0; s < 2; s++) {
         lv_obj_t *row = row_new(v, root, names[s]);
         lv_obj_set_pos(row, 24, 344 + (lv_coord_t)s * 130);

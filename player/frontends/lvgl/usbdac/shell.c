@@ -1,4 +1,5 @@
 #include "frontends/lvgl/usbdac/internal.h"
+#include "shared/i18n.h"
 
 const int BUF_PRESETS[5] = { 10, 20, 40, 80, 160 };
 const int SCOPE_PRESETS[6] = { 1, 5, 20, 50, 100, 200 };
@@ -114,9 +115,9 @@ void usbdac_settings_create(UsbDacUI *u, lv_obj_t *ov) {
     lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
     lv_obj_set_style_radius(card, 6, 0);
 
-    ui_label_new(card, "USB DAC 设置", u->fonts->text_lg, C_STRONG, 24, 20);
-    ui_label_new(card, "缓冲大小", u->fonts->text_sm, C_DIM, 24, 64);
-    ui_label_new(card, "示波器时长", u->fonts->text_sm, C_DIM, 24, 196);
+    ui_label_new(card, TR(STR_UAC_SETTINGS_TITLE), u->fonts->text_lg, C_STRONG, 24, 20);
+    ui_label_new(card, TR(STR_UAC_BUFFER_SIZE), u->fonts->text_sm, C_DIM, 24, 64);
+    ui_label_new(card, TR(STR_UAC_SCOPE_WINDOW), u->fonts->text_sm, C_DIM, 24, 196);
 
     for (int i = 0; i < 5; i++) {
         int col = i % 3, row = i / 3;
@@ -134,11 +135,11 @@ void usbdac_settings_create(UsbDacUI *u, lv_obj_t *ov) {
     }
 
     lv_obj_t *note = ui_label_new(card,
-        "极小缓冲可能造成欠载；缓冲修改会重开音频流。",
+        TR(STR_UAC_BUFFER_NOTE),
         u->fonts->text_xs, C_DIM, 24, 324);
     usbdac_label_wrap(note, 384, 28, LV_TEXT_ALIGN_CENTER);
 
-    ui_button(card, 120, 374, 192, 48, "完成",
+    ui_button(card, 120, 374, 192, 48, TR(STR_UAC_DONE),
               u->fonts->text_base, UI_BTN_OUTLINE, usbdac_settings_hide_cb, u);
     ui_set_hidden(shade, 1);
 }
@@ -196,9 +197,9 @@ void usbdac_make_shell(UsbDacUI *u, lv_obj_t *parent) {
     /* Modal exit confirmation: the shared card keeps both modes' dialogs in
      * step (geometry, scrim behaviour, button styles). */
     UiDialogParams dp = {
-        .title = "退出 USB DAC？",
-        .cancel_text = "取消",
-        .ok_text = "退出",
+        .title = TR(STR_UAC_EXIT_TITLE),
+        .cancel_text = TR(STR_CANCEL),
+        .ok_text = TR(STR_UAC_EXIT_BTN),
         .ok_danger = 1,
         .cancel_cb = usbdac_dialog_cancel_cb,
         .ok_cb = usbdac_dialog_ok_cb,
@@ -227,7 +228,7 @@ void usbdac_dialog_ok_cb(lv_event_t *e) {
     if (u->hooks.deactivate && u->state != USB_DAC_OFF) {
         int rc = u->hooks.deactivate(u->hooks.ctx);
         if (rc < 0 && u->hooks.on_toast) {
-            u->hooks.on_toast(u->hooks.ctx, "退出 USB DAC 失败，请重试");
+            u->hooks.on_toast(u->hooks.ctx, TR(STR_UAC_EXIT_FAILED));
         }
     }
     usbdac_close_page(u);
@@ -244,10 +245,10 @@ void usbdac_dialog_show(UsbDacUI *u, const char *title, const char *body) {
 void usbdac_ask_exit(UsbDacUI *u) {
     if (!u) return;
     if (u->state == USB_DAC_CONNECTING) {
-        usbdac_dialog_show(u, "取消切换？",
-                    "将停止切换并恢复原状态。");
+        usbdac_dialog_show(u, TR(STR_UAC_CANCEL_SWITCH_TITLE),
+                    TR(STR_UAC_CANCEL_SWITCH_BODY));
     } else {
-        usbdac_dialog_show(u, "退出 USB DAC？",
-                    "将停止 USB 音频并断开连接。");
+        usbdac_dialog_show(u, TR(STR_UAC_EXIT_TITLE),
+                    TR(STR_UAC_EXIT_BODY));
     }
 }

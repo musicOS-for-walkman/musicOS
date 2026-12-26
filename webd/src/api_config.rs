@@ -3,7 +3,7 @@
 //! All state remains owned by `musicosd` (single source of truth, ADR-0103 D1);
 //! `musicos-webd` enforces authentication, CSRF, and scope checks before forwarding
 //! strictly allowlisted `eq.*`, `settings.*`, `power.get`/`power.set_config`,
-//! and `display.get`/`display.set` calls over `/run/musicos/core.sock`.
+//! `display.get`/`display.set`, and `region.get`/`region.set` calls over `/run/musicos/core.sock`.
 
 use std::sync::Arc;
 
@@ -288,12 +288,14 @@ pub async fn get_settings(State(state): State<Arc<AppState>>, headers: HeaderMap
     };
     let power = rpc.call("power.get", json!({}), false).await.ok();
     let display = rpc.call("display.get", json!({}), false).await.ok();
+    let region = rpc.call("region.get", json!({}), false).await.ok();
     (
         StatusCode::OK,
         axum::Json(json!({
             "settings": schema.get("settings").cloned().unwrap_or_else(|| json!([])),
             "power": power,
             "display": display,
+            "region": region,
         })),
     )
         .into_response()
@@ -359,6 +361,25 @@ pub async fn patch_display_settings(
     match state
         .rpc_handle()
         .call("display.set", body, true)
+        .await
+    {
+        Ok(val) => (StatusCode::OK, axum::Json(val)).into_response(),
+        Err(e) => map_rpc_err(e),
+    }
+}
+
+pub async fn patch_region_settings(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    axum::Json(body): axum::Json<Value>,
+) -> Response {
+    if let Err(r) = authenticate_any_scope(&state, &headers, &[Scope::Write, Scope::Control], true)
+    {
+        return r;
+    }
+    match state
+        .rpc_handle()
+        .call("region.set", body, true)
         .await
     {
         Ok(val) => (StatusCode::OK, axum::Json(val)).into_response(),

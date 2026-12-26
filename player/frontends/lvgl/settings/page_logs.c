@@ -108,9 +108,9 @@ static void log_row_cb(lv_event_t *e) {
 void build_logs(SettingsUI *s) {
     collect_logs(s);
     int y = 12;
-    y = add_section(s, y, "日志文件");
+    y = add_section(s, y, TR(STR_SET_LOGS_SEC));
     if (s->log_count == 0) {
-        lv_obj_t *empty = ui_label_new(s->host, "暂无日志文件",
+        lv_obj_t *empty = ui_label_new(s->host, TR(STR_SET_LOGS_EMPTY),
             s->fonts->text_base, C_DIM, 24, y + 24);
         lv_obj_set_width(empty, 432);
         return;
@@ -171,7 +171,7 @@ void build_log_view(SettingsUI *s) {
     int truncated = 0;
     char *text = s->log_path[0] ? read_log_tail(s->log_path, &truncated) : NULL;
     if (!text) {
-        lv_obj_t *err = ui_label_new(s->host, "无法读取该日志文件。",
+        lv_obj_t *err = ui_label_new(s->host, TR(STR_SET_LOGS_READ_ERR),
                                      s->fonts->text_base, C_WARN, 24, y);
         lv_obj_set_width(err, 432);
         return;
@@ -179,9 +179,9 @@ void build_log_view(SettingsUI *s) {
 
     char hint[160];
     if (truncated)
-        snprintf(hint, sizeof(hint), "文件较大，仅显示末尾 %d KB", LOG_TAIL_MAX / 1024);
+        snprintf(hint, sizeof(hint), TR(STR_SET_LOGS_TAIL_FMT), LOG_TAIL_MAX / 1024);
     else
-        snprintf(hint, sizeof(hint), "共 %zu 字节", strlen(text));
+        snprintf(hint, sizeof(hint), TR(STR_SET_LOGS_BYTES_FMT), strlen(text));
     lv_obj_t *meta = ui_label_new(s->host, hint, s->fonts->text_sm, C_DIM, 24, y);
     lv_obj_set_width(meta, 432);
     y += 32;

@@ -330,6 +330,27 @@ MfError mf_cmd_region_set(MfClient *mf, const char *timezone, int clock_24h,
     return rc;
 }
 
+MfError mf_cmd_region_set_locale(MfClient *mf, const char *locale,
+                                 MfOpId *op_out) {
+    if (!mf || !locale || !locale[0]) return MF_ERR_INVALID_ARG;
+    char extra[64];
+    JsonWriter w;
+    json_init(&w, extra, sizeof(extra));
+    json_obj_open(&w, NULL);
+    json_str(&w, "locale", locale);
+    json_obj_close(&w);
+    const char *doc = json_done(&w);
+    if (!doc) return MF_ERR_PROTOCOL;
+    MfError rc = mf__command(mf, "region.set", doc, op_out);
+    if (rc == MF_OK) {
+        mf->view.region.present = true;
+        snprintf(mf->view.region.locale, sizeof(mf->view.region.locale), "%s",
+                 locale);
+        mf->view.dirty |= MF_DIRTY_REGION;
+    }
+    return rc;
+}
+
 MfError mf_cmd_region_set_time(MfClient *mf, int64_t epoch_s, MfOpId *op_out) {
     if (!mf || epoch_s <= 0) return MF_ERR_INVALID_ARG;
     char extra[64];

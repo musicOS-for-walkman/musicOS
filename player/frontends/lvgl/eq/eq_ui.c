@@ -7,6 +7,7 @@
  */
 #include "frontends/lvgl/eq/eq_internal.h"
 #include "frontends/lvgl/eq/eq_frontend.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "frontends/lvgl/ui/ui_transition.h"
 #include "shared/pathcfg.h"
@@ -226,14 +227,17 @@ static void eq_apply_poll_cb(lv_timer_t *t) {
             char perr[160] = "";
             if (eq_profile_store_update(&ui->st, ui->profile_dir,
                                         ui->active_id, perr,
-                                        sizeof(perr)) != 0)
+                                        sizeof(perr)) != 0) {
+                char ploc[160];
                 snprintf(save_warn, sizeof(save_warn),
-                         "已应用，但配置未保存：%s",
-                         perr[0] ? perr : "写入失败");
+                         TR(STR_EQ_APPLIED_UNSAVED_FMT),
+                         perr[0] ? i18n_localize(perr, ploc, sizeof(ploc))
+                                 : TR(STR_EQ_WRITE_FAILED));
+            }
         }
     } else {
         snprintf(ui->error, sizeof(ui->error), "%s",
-                 msg[0] ? msg : "硬件 EQ 应用失败");
+                 msg[0] ? msg : TR(STR_EQ_APPLY_FAILED));
     }
     lv_timer_delete(t);
     ui->apply_poll = NULL;
@@ -250,16 +254,16 @@ static void eq_apply_poll_cb(lv_timer_t *t) {
         if (actual_comp > 0.05) {
             if (actual_comp + 0.05 < ui->pending_comp_db)
                 snprintf(toast, sizeof(toast),
-                         "已应用 · 音量补偿 +%.1f dB（已到上限）", actual_comp);
+                         TR(STR_EQ_APPLIED_COMP_CAP_FMT), actual_comp);
             else
                 snprintf(toast, sizeof(toast),
-                         "已应用 · 音量补偿 +%.1f dB", actual_comp);
+                         TR(STR_EQ_APPLIED_COMP_FMT), actual_comp);
         } else {
-            snprintf(toast, sizeof(toast), "%s", msg[0] ? msg : "已应用");
+            snprintf(toast, sizeof(toast), "%s", msg[0] ? msg : TR(STR_EQ_APPLIED));
         }
         eq_toast(ui, save_warn[0] ? save_warn : toast);
     } else {
-        eq_toast(ui, "已应用上一份设置；当前仍有未应用的改动");
+        eq_toast(ui, TR(STR_EQ_APPLIED_STALE_WARN));
     }
 }
 
@@ -307,22 +311,22 @@ void eq_ui_apply(EqUI *ui) {
     char why[160];
     const char *err = eq_validate(&ui->st, &chain, why, sizeof(why));
     if (err) {
-        snprintf(ui->error, sizeof(ui->error), "%s", err);
-        eq_toast(ui, err);
+        i18n_localize(err, ui->error, sizeof(ui->error));
+        eq_toast(ui, ui->error);
         eq_ui_refresh(ui);
         return;
     }
     if (!ui->backend || !ui_eq_available(ui->backend)) {
         snprintf(ui->error, sizeof(ui->error), "%s",
                  ui->backend ? ui_eq_message(ui->backend)
-                             : "硬件 EQ 后端不可用");
+                             : TR(STR_EQ_BACKEND_UNAVAILABLE));
         eq_toast(ui, ui->error);
         eq_ui_refresh(ui);
         return;
     }
     if (!ui->backend_started) {
         if (ui_eq_start(ui->backend) != 0) {
-            snprintf(ui->error, sizeof(ui->error), "无法启动 EQ 控制线程");
+            snprintf(ui->error, sizeof(ui->error), "%s", TR(STR_EQ_ERR_START_THREAD));
             eq_toast(ui, ui->error);
             eq_ui_refresh(ui);
             return;
@@ -339,7 +343,7 @@ void eq_ui_apply(EqUI *ui) {
     if (ui->pending_comp_db < 0.0) ui->pending_comp_db = 0.0;
     if (ui_eq_submit(ui->backend, &ui->st) != 0) {
         ui->applying = 0;
-        snprintf(ui->error, sizeof(ui->error), "无法提交 EQ 应用请求");
+        snprintf(ui->error, sizeof(ui->error), "%s", TR(STR_EQ_ERR_SUBMIT_APPLY));
         eq_toast(ui, ui->error);
         eq_ui_refresh(ui);
         return;
@@ -353,7 +357,7 @@ void eq_ui_apply(EqUI *ui) {
         ui_eq_stop(ui->backend);
         ui->backend_started = 0;
         ui->applying = 0;
-        snprintf(ui->error, sizeof(ui->error), "无法创建 EQ 应用轮询");
+        snprintf(ui->error, sizeof(ui->error), "%s", TR(STR_EQ_ERR_POLL_TIMER));
         eq_toast(ui, ui->error);
         eq_ui_refresh(ui);
     }
@@ -368,8 +372,8 @@ static void seg_init(EqUI *ui, lv_obj_t *parent) {
     lv_obj_set_style_radius(ui->seg, LV_RADIUS_CIRCLE, 0);
     for (int i = 0; i < 2; i++) {
         ui->seg_btn[i] = eq_pill(ui->seg, i == 0 ? 2 : 80, 3, 76, 34,
-                                 i == 0 ? "通用" : "专业", ui->fonts->text_sm,
-                                 eq_view_cb, ui);
+                                 i == 0 ? TR(STR_EQ_VIEW_SIMPLE) : TR(STR_EQ_VIEW_PRO),
+                                 ui->fonts->text_sm, eq_view_cb, ui);
         lv_obj_set_user_data(ui->seg_btn[i], (void *)(intptr_t)i);
     }
 }
@@ -386,7 +390,7 @@ void eq_profile_header_update(EqUI *ui) {
         snprintf(text, sizeof(text), "%s%s", ui->active_name,
                  ui->st.dirty ? " *" : "");
     } else {
-        snprintf(text, sizeof(text), "未保存");
+        snprintf(text, sizeof(text), "%s", TR(STR_EQ_UNSAVED));
     }
     ui_label_set_if_changed(ui->profile_label, text);
     lv_color_t color = !ui->active_name[0]
@@ -445,7 +449,7 @@ EqUI *eq_ui_create(lv_obj_t *parent, const UiFonts *fonts,
                                         ui->fonts->icon_xl, C_MUTED, 0, 0);
     lv_obj_center(back_label);
 
-    ui->title = ui_label_new(ui->header, "均衡器", ui->fonts->text_lg,
+    ui->title = ui_label_new(ui->header, TR(STR_EQ_TITLE), ui->fonts->text_lg,
                              C_STRONG, 60, 22);
     ui_label_dot(ui->title, 80, 34, LV_TEXT_ALIGN_LEFT);
 
@@ -461,7 +465,7 @@ EqUI *eq_ui_create(lv_obj_t *parent, const UiFonts *fonts,
     ui_style_pressed(ui->profile_btn, C_HOVER);
     lv_obj_add_event_cb(ui->profile_btn, eq_profile_btn_cb, LV_EVENT_CLICKED,
                         ui);
-    ui->profile_label = ui_label_new(ui->profile_btn, "未保存",
+    ui->profile_label = ui_label_new(ui->profile_btn, TR(STR_EQ_UNSAVED),
                                      ui->fonts->text_sm, C_MUTED, 13, 9);
     lv_obj_set_size(ui->profile_label, 108, 24);
     ui_label_dot(ui->profile_label, 108, 24, LV_TEXT_ALIGN_LEFT);
@@ -538,14 +542,14 @@ void eq_ui_set_view(EqUI *ui, EqView view) {
 }
 
 const char *eq_apply_label(const EqUI *ui) {
-    if (!ui || ui->demo) return "已应用（界面预览）";
-    if (!ui->backend) return "硬件 EQ 不可用";
+    if (!ui || ui->demo) return TR(STR_EQ_APPLIED_PREVIEW);
+    if (!ui->backend) return TR(STR_EQ_HW_UNAVAILABLE);
     switch (ui_eq_state(ui->backend)) {
         case EQ_BACKEND_APPLIED: return ui_eq_message(ui->backend);
-        case EQ_BACKEND_UNAVAILABLE: return "硬件 EQ 不可用";
-        case EQ_BACKEND_ERROR: return "硬件 EQ 应用失败";
+        case EQ_BACKEND_UNAVAILABLE: return TR(STR_EQ_HW_UNAVAILABLE);
+        case EQ_BACKEND_ERROR: return TR(STR_EQ_APPLY_FAILED);
         case EQ_BACKEND_READY:
-        default: return "硬件 EQ 就绪";
+        default: return TR(STR_EQ_HW_READY);
     }
 }
 

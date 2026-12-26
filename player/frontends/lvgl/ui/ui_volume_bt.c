@@ -17,6 +17,7 @@
 
 #include "musicos_frontend/mf_client.h"
 #include "musicos_frontend/mf_commands.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "frontends/lvgl/settings/settings.h"
 #include "frontends/lvgl/btsink/btsink.h"
@@ -167,9 +168,9 @@ int volume_clip_cb(void *ctx) {
 
 const char *volume_ext_name_cb(void *ctx) {
     PlayerUI *ui = (PlayerUI *)ctx;
-    if (ui->usbdac && usbdac_ui_is_open(ui->usbdac)) return "外部 · USB DAC";
-    if (ui->btsink && btsink_ui_is_open(ui->btsink)) return "外部 · 蓝牙接收";
-    return "外部";
+    if (ui->usbdac && usbdac_ui_is_open(ui->usbdac)) return TR(STR_UI_EXT_USBDAC);
+    if (ui->btsink && btsink_ui_is_open(ui->btsink)) return TR(STR_UI_EXT_BTSINK);
+    return TR(STR_PAGE_VOL_EXT);
 }
 
 /* CORE_DIRTY_VOLUME: repaint the popup slider, the status-bar readout and any
@@ -226,13 +227,13 @@ void bt_prompt_confirm_cb(lv_event_t *e) {
     if (ui->mf) {
         MfOpId op = 0;
         if (mf_cmd_bt_power(ui->mf, true, &op) != MF_OK) {
-            ui_show_toast(ui, "无法打开蓝牙");
+            ui_show_toast(ui, TR(STR_UI_BT_ENABLE_ERR));
             return;
         }
         bt_open_target(ui, target);
         return;
     }
-    ui_show_toast(ui, "无法打开蓝牙");
+    ui_show_toast(ui, TR(STR_UI_BT_ENABLE_ERR));
 }
 
 void bt_prompt_cancel_cb(lv_event_t *e) {
@@ -260,19 +261,19 @@ void bt_prompt_show(PlayerUI *ui, int target) {
     lv_obj_set_style_border_color(card, C_LINE, 0);
     lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
 
-    ui_label_new(card, "蓝牙已关闭", ui->fonts.text_lg, C_STRONG, 24, 22);
+    ui_label_new(card, TR(STR_UI_BT_OFF_TITLE), ui->fonts.text_lg, C_STRONG, 24, 22);
     lv_obj_t *body = ui_label_new(card,
-        target == BT_TARGET_SINK
-            ? "打开蓝牙并进入蓝牙接收？"
-            : "打开蓝牙并进入配对界面？",
+        TR(target == BT_TARGET_SINK
+               ? STR_UI_BT_ENABLE_SINK_Q
+               : STR_UI_BT_ENABLE_PAIR_Q),
         ui->fonts.text_base, C_DIM, 24, 70);
     lv_obj_set_width(body, 352);
     lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_line_space(body, 6, 0);
 
-    ui_button(card, 24, 164, 160, 48, "取消", ui->fonts.text_base,
+    ui_button(card, 24, 164, 160, 48, TR(STR_CANCEL), ui->fonts.text_base,
               UI_BTN_OUTLINE, bt_prompt_cancel_cb, ui);
-    ui_button(card, 200, 164, 176, 48, "打开蓝牙", ui->fonts.text_base,
+    ui_button(card, 200, 164, 176, 48, TR(STR_UI_BT_ENABLE_BTN), ui->fonts.text_base,
               UI_BTN_ACCENT, bt_prompt_confirm_cb, ui);
 }
 

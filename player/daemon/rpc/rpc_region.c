@@ -18,6 +18,7 @@
 
 #include "daemon/rpc/rpc_internal.h"
 #include "shared/fsutil.h"
+#include "shared/i18n.h"
 #include "shared/log.h"
 #include "shared/pathcfg.h"
 #include "shared/region_config.h"
@@ -62,6 +63,7 @@ static void write_region(JsonWriter *out, const RegionConfig *c) {
 
     json_obj_open(out, NULL);
     json_str(out, "timezone", c->timezone);
+    json_str(out, "locale", c->locale);
     json_int(out, "clock_24h", c->clock_24h);
     json_int(out, "ntp_auto", c->ntp_auto);
     json_int(out, "epoch_s", (long long)time(NULL));
@@ -145,11 +147,11 @@ static void *ntp_worker(void *arg) {
         sync_hwclock();
         ok = 1;
     } else if (rc == -2) {
-        err = "未找到 ntpd 工具";
+        err = "@i18n:NTP_NO_TOOL";
     } else if (rc == -3) {
-        err = "NTP 对时超时，请检查网络";
+        err = "@i18n:NTP_TIMEOUT";
     } else {
-        err = "NTP 对时失败，请检查网络连接";
+        err = "@i18n:NTP_FAILED";
     }
 #endif
     pthread_mutex_lock(&g_ntp_mu);
@@ -184,7 +186,7 @@ static int start_ntp_sync(void) {
     if (rc != 0) {
         pthread_mutex_lock(&g_ntp_mu);
         g_ntp_syncing = 0;
-        snprintf(g_ntp_error, sizeof(g_ntp_error), "无法启动对时线程");
+        snprintf(g_ntp_error, sizeof(g_ntp_error), "@i18n:NTP_THREAD_ERR");
         pthread_mutex_unlock(&g_ntp_mu);
         return -1;
     }
@@ -230,6 +232,18 @@ static int rpc_m_region_set(RpcServer *srv, RpcClient *c, const JsonVal *params,
             return -1;
         }
         snprintf(cfg.timezone, sizeof(cfg.timezone), "%s", tz);
+    }
+
+    const JsonVal *locv = params ? json_get(params, "locale") : NULL;
+    if (locv) {
+        char loc[REGION_LOCALE_MAX];
+        I18nLang lang = I18N_LANG_ZH_CN;
+        if (!json_str_to(locv, loc, sizeof(loc)) ||
+            i18n_parse_lang(loc, &lang) != 0) {
+            fail(code, msg, "BAD_PARAMS", "invalid locale");
+            return -1;
+        }
+        snprintf(cfg.locale, sizeof(cfg.locale), "%s", i18n_lang_code(lang));
     }
 
     const JsonVal *c24 = params ? json_get(params, "clock_24h") : NULL;
