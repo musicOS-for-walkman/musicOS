@@ -305,6 +305,16 @@ MusicosDaemon *daemon_start(const DaemonOptions *opt) {
     storage_ums_recover();
     (void)storage_auto_mount_apply();
     library_init(music_db_path());
+#ifdef __EMSCRIPTEN__
+    /* Browser MEMFS starts with a fresh empty DB on every load while
+     * /contents/Music already holds the preloaded demo library; index it
+     * synchronously before the initial snapshot so tracks appear immediately. */
+    if (library_count() == 0 && library_rescan_sync() == 0) {
+        (void)library_take_scan_finished();
+        (void)library_reload();
+        library_finalize_scan();
+    }
+#endif
     int saved = volume_state_load();
     core_boot(&d->core, saved >= 0 ? saved : VOLUME_STATE_DEFAULT);
     core_queue_reset(&d->core);

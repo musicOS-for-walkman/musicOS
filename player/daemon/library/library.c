@@ -558,6 +558,11 @@ int library_rescan(void) {
     g_lib.scan_finished = 0;
     g_lib.scan_total = 0;
     __atomic_store_n(&g_lib.scanning, 1, __ATOMIC_RELEASE);
+#ifdef __EMSCRIPTEN__
+    /* Browser shadow SD FS lives on the main thread; scan synchronously. */
+    scanner_thread(NULL);
+    return 0;
+#else
     if (pthread_create(&g_lib.thread, NULL, scanner_thread, NULL) != 0) {
         __atomic_store_n(&g_lib.scanning, 0, __ATOMIC_RELEASE);
         LOG_I("library", "cannot start scanner thread\n");
@@ -565,24 +570,11 @@ int library_rescan(void) {
     }
     g_lib.thread_started = 1;
     return 0;
+#endif
 }
 
 #ifdef __EMSCRIPTEN__
-int library_rescan_sync(void) {
-    if (!g_lib.inited) return -1;
-    if (__atomic_load_n(&g_lib.scanning, __ATOMIC_ACQUIRE)) return -1;
-    if (g_lib.thread_started) {
-        pthread_join(g_lib.thread, NULL);
-        g_lib.thread_started = 0;
-    }
-    g_lib.stop = 0;
-    g_lib.scan_done = 0;
-    g_lib.scan_finished = 0;
-    g_lib.scan_total = 0;
-    __atomic_store_n(&g_lib.scanning, 1, __ATOMIC_RELEASE);
-    scanner_thread(NULL);
-    return 0;
-}
+int library_rescan_sync(void) { return library_rescan(); }
 #endif
 
 void library_shutdown(void) {

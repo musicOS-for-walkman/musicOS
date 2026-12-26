@@ -529,11 +529,9 @@ void mf__apply_event(MfClient *mf, const JsonVal *root, const char *name,
         ev.u.library.library = mf->view.library;
         mf__emit(mf, &ev);
         long long gen = json_int_or(json_get(data, "generation"), -1);
-        if (gen >= 0 &&
-            (uint32_t)gen != mf->view.commit.library_generation) {
-            mf__enter_resync(mf, MF_SYNC_REASON_SEQUENCE_GAP,
-                             "library generation changed");
-        }
+        /* Compare against the replica: apply_commit() already advanced view.commit. */
+        if (gen >= 0 && (!mf->lib || (uint32_t)gen != mf->lib->commit.library_generation))
+            mf__enter_resync(mf, MF_SYNC_REASON_SEQUENCE_GAP, "library generation changed");
     } else if (!strcmp(name, "bt.changed")) {
         mf->view.bt.present = true;
         mf->view.bt.powered = json_boolv(data, "on", mf->view.bt.powered);

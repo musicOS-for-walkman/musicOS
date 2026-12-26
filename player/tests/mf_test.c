@@ -2188,6 +2188,55 @@ static void review_regression_suite(void) {
         }
         peer_stop(&peer);
     }
+
+    /* 7. library.changed after a scan: apply_commit() (and preceding
+     * playback.state/queue.changed events) advance view.commit.library_generation
+     * before library.changed is inspected.  The SDK must compare against the
+     * committed replica's generation and resync the new tracks. */
+    {
+        static Peer peer;
+        int sv[2];
+        CHECK(open_peer_pair(sv, &peer, "5555444433332222", 1, 1, 1) == 0);
+        peer.lib_total = 0;
+        MfConfig cfg;
+        memset(&cfg, 0, sizeof(cfg));
+        cfg.client_name = "mf-test-lib-rescan";
+        cfg.role = MF_ROLE_OBSERVER;
+        cfg.transport = mf_transport_fd(sv[0], true);
+        MfErrorInfo err;
+        MfClient *mf = mf_open(&cfg, &err);
+        CHECK(mf != NULL);
+        if (mf) {
+            CHECK(mf_lib_track_count(mf) == 0);
+            CHECK(mf_lib_generation(mf) == 1);
+            peer.lib_gen = 2;
+            peer.lib_total = 3;
+            peer.snapshot_seq = 3;
+            /* Contiguous sequence numbers (no gap): playback.state first,
+             * then library.changed — exact daemon_library_poll() order. */
+            peer_send_event(&peer, "playback.state", 2,
+                            "{\"playback\":{\"song\":0,\"state\":\"paused\"}}");
+            peer_send_event(&peer, "library.changed", 3,
+                            "{\"tracks\":3,\"visible\":3,\"scanning\":0,"
+                            "\"scan_done\":3,\"scan_total\":3,\"generation\":2}");
+            int synced = 0;
+            for (int i = 0; i < 400; i++) {
+                (void)mf_tick(mf);
+                if (mf_sync_state(mf) == MF_SYNC_ONLINE &&
+                    mf_lib_generation(mf) == 2) {
+                    synced = 1;
+                    break;
+                }
+                sleep_ms(5);
+            }
+            CHECK(synced);
+            CHECK(mf_lib_track_count(mf) == 3);
+            MfTrackInfo ti;
+            CHECK(mf_lib_track_at(mf, 2, &ti));
+            mf_close(mf);
+        }
+        peer_stop(&peer);
+    }
 }
 
 /* ---- main ------------------------------------------------------------- */
