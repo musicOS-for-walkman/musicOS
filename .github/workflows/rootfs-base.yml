@@ -32,7 +32,7 @@ jobs:
   build-base-image:
     name: Build & Push Buildroot Base Image
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 180
 
     steps:
       - name: Free runner disk space
@@ -59,8 +59,9 @@ jobs:
           echo "tag=br2-$h" >> "$GITHUB_OUTPUT"
           echo "Base image tag: br2-$h"
 
-      - name: Cache Buildroot downloads
-        uses: actions/cache@v4
+      - name: Restore Buildroot downloads cache
+        id: br2-dl-cache
+        uses: actions/cache/restore@v4
         with:
           path: |
             build/dl
@@ -71,7 +72,7 @@ jobs:
 
       - name: Build Buildroot base tree inside Ubuntu 24.04
         run: |
-          mkdir -p /tmp/musicos-br2-ctx "$PWD/build/dl" "$PWD/build/download" "$PWD/build/tmp"
+          mkdir -p /tmp/musicos-br2-work /tmp/musicos-br2-pkg "$PWD/build/dl" "$PWD/build/download" "$PWD/build/tmp"
           docker run --rm \
             -e DEBIAN_FRONTEND=noninteractive \
             -e FORCE_UNSAFE_CONFIGURE=1 \
@@ -80,7 +81,8 @@ jobs:
             -e HOST_UID="$(id -u)" \
             -e HOST_GID="$(id -g)" \
             -v "$PWD:/workspace" \
-            -v /tmp/musicos-br2-ctx:/opt/musicos-br2 \
+            -v /tmp/musicos-br2-work:/opt/musicos-br2 \
+            -v /tmp/musicos-br2-pkg:/pkg \
             -v "$PWD/build/dl:/dl" \
             -v "$PWD/build/download:/download" \
             -v "$PWD/build/tmp:/br2-tmp" \
@@ -144,8 +146,24 @@ jobs:
               "$OUT/host/bin/arm-buildroot-linux-gnueabihf-gcc" --version | head -n1
               du -sh /opt/musicos-br2/* "$OUT"/*
 
+              # Pack as a root-read tarball so Docker build context can read
+              # 0700 directories (e.g. var/lib/bluetooth) while preserving modes.
+              tar -cf /pkg/musicos-br2.tar -C /opt/musicos-br2 .
+              chown "$HOST_UID:$HOST_GID" /pkg/musicos-br2.tar
+              chmod 0644 /pkg/musicos-br2.tar
+              rm -rf /opt/musicos-br2/*
               chown -R "$HOST_UID:$HOST_GID" /dl /download /br2-tmp
             '
+          ls -lh /tmp/musicos-br2-pkg/musicos-br2.tar
+
+      - name: Save Buildroot downloads cache
+        if: ${{ steps.br2-dl-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            build/dl
+            build/download
+          key: ${{ steps.br2-dl-cache.outputs.cache-primary-key }}
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@v3
@@ -160,7 +178,7 @@ jobs:
             -f .github/docker/br2-base.Dockerfile \
             -t "${IMAGE_NAME}:latest" \
             -t "${IMAGE_NAME}:${{ steps.hash.outputs.tag }}" \
-            /tmp/musicos-br2-ctx
+            /tmp/musicos-br2-pkg
           docker push "${IMAGE_NAME}:latest"
           docker push "${IMAGE_NAME}:${{ steps.hash.outputs.tag }}"
           docker images "${IMAGE_NAME}"

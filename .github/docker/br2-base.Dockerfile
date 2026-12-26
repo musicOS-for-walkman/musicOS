@@ -26,6 +26,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Prebuilt Buildroot source tree + pruned output tree (host/, target/, staging,
 # .config, Makefile, buildroot-config/, and per-package .stamp_* / .files-list*).
-COPY . /opt/musicos-br2/
+# Packed as a tar archive inside the root build container so 0700 directories
+# (such as var/lib/bluetooth) preserve exact modes across the Docker build context.
+ADD musicos-br2.tar /opt/musicos-br2/
 
 WORKDIR /workspace
