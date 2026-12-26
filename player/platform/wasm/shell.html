@@ -13,20 +13,19 @@
   :root {
     color-scheme: light;
     --fit: 1;
-    --bg: #f7f7f9;
-    --ink: #17171c;
-    --muted: #5c5c68;
-    --faint: #8e8e9a;
-    --line: #dcdce4;
-    --stroke: #24242c;
-    --stroke-soft: #c5c5d0;
-    --card: #ffffff;
-    --accent: #c98f4d;
+    --bg: #f5f1e8;
+    --ink: #1f1d1a;
+    --muted: #5c574f;
+    --faint: #8c8579;
+    --line: #d9d1c3;
+    --stroke: #1f1d1a;
+    --card: #fcfaf5;
+    --accent: #b8843f;
   }
   html, body {
     margin: 0; height: 100%; color: var(--ink);
     background:
-      radial-gradient(circle at 1px 1px, rgba(23,23,28,.06) 1px, transparent 0) 0 0 / 22px 22px,
+      radial-gradient(circle at 1px 1px, rgba(31,29,26,.05) 1px, transparent 0) 0 0 / 24px 24px,
       var(--bg);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter",
                  "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
@@ -41,38 +40,38 @@
   .top-pill {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 6px 12px; border-radius: 999px;
-    border: 1px solid var(--line); background: rgba(255,255,255,.92);
+    border: 1px solid var(--line); background: rgba(252,250,245,.92);
     backdrop-filter: blur(8px);
     color: var(--muted); font: inherit; font-size: 12px; font-weight: 500;
     text-decoration: none; cursor: pointer;
-    box-shadow: 0 2px 10px rgba(23,23,28,.05);
+    box-shadow: 0 2px 10px rgba(31,29,26,.05);
     transition: border-color .15s ease, color .15s ease, background .15s ease;
   }
-  .top-pill:hover { border-color: #b8b8c6; color: var(--ink); background: #fff; }
+  .top-pill:hover { border-color: #b7ad9c; color: var(--ink); background: #fffdf8; }
 
   #stage {
     position: fixed; inset: 0; display: flex; align-items: center;
-    justify-content: center; gap: 52px; padding: 24px; box-sizing: border-box;
+    justify-content: center; gap: 52px; padding: 20px; box-sizing: border-box;
   }
 
-  /* Cropped technical wireframe bezel (500x768) around an enlarged 420x700
-   * screen (exact 480:800 = 3:5 aspect ratio).  Scales smoothly via --fit. */
+  /* Pencil-and-ink Walkman NW-ZX300A front sketch (540x848) with a large
+   * 408x680 screen (exact 480:800 = 3:5 aspect ratio). Scales via --fit. */
   #device {
-    position: relative; flex: 0 0 auto; width: 500px; height: 768px;
+    position: relative; flex: 0 0 auto; width: 540px; height: 848px;
     transform: scale(var(--fit)); transform-origin: center center;
   }
   #wireframe {
-    display: block; width: 500px; height: 768px;
+    display: block; width: 540px; height: 848px;
     pointer-events: none; user-select: none;
   }
   #screen {
-    position: absolute; left: 22px; top: 28px; width: 420px; height: 700px;
-    overflow: hidden; background: #070709; border-radius: 6px;
-    box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
+    position: absolute; left: 44px; top: 68px; width: 408px; height: 680px;
+    overflow: hidden; background: #070709; border-radius: 3px;
+    box-shadow: inset 0 0 0 1px rgba(255,255,255,.05);
   }
   /* SDL writes inline width/height on the canvas element; pin the CSS box. */
   #screen canvas {
-    display: block !important; width: 420px !important; height: 700px !important;
+    display: block !important; width: 408px !important; height: 680px !important;
     image-rendering: auto;
   }
 
@@ -89,7 +88,7 @@
   #boot .boot-track { width: 176px; height: 3px; border-radius: 2px;
                       background: rgba(255,255,255,.12); overflow: hidden; }
   #boot .boot-fill { display: block; width: 0; height: 100%; border-radius: inherit;
-                     background: var(--accent); transition: width .18s ease; }
+                     background: #d9ac78; transition: width .18s ease; }
   #boot.pulse .boot-fill { width: 34% !important; animation: boot-pulse 1.4s ease-in-out infinite; }
   @keyframes boot-pulse { 0%, 100% { opacity: .35; transform: translateX(-40%); }
                           50% { opacity: 1; transform: translateX(120%); } }
@@ -97,43 +96,43 @@
                      font-variant-numeric: tabular-nums; }
 
   /* ---- side panel ------------------------------------------------------ */
-  #side { max-width: 340px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+  #side { max-width: 336px; font-size: 13px; line-height: 1.72; color: var(--muted); }
   #side h1 { margin: 0 0 8px; font-size: 22px; font-weight: 650; color: var(--ink);
              letter-spacing: -.01em; }
   #side p { margin: 0 0 14px; }
   #side kbd {
     display: inline-block; padding: 1px 6px; margin: 0 2px; border-radius: 5px;
-    background: #fff; border: 1px solid var(--line); color: #3a3a44;
-    box-shadow: 0 1px 0 rgba(0,0,0,.04); font: inherit; font-size: 11.5px;
+    background: var(--card); border: 1px solid var(--line); color: #3a3630;
+    box-shadow: 0 1px 0 rgba(31,29,26,.05); font: inherit; font-size: 11.5px;
   }
   #side ul { margin: 0; padding-left: 18px; }
   #side li { margin: 6px 0; }
   #side .note { margin-top: 16px; color: var(--faint); font-size: 12px; }
-  @media (max-width: 960px) { #side { display: none; } }
+  @media (max-width: 980px) { #side { display: none; } }
 
-  /* ---- wireframe hardware buttons -------------------------------------- */
+  /* ---- hand-sketched right-edge hardware buttons ----------------------- */
   .hw {
     position: absolute; padding: 0;
-    border-radius: 0 9px 9px 0;
-    border: 1.5px solid var(--stroke);
+    border-radius: 0 7px 7px 0;
+    border: 1.7px solid var(--stroke);
     border-left: none;
-    background: #ffffff;
+    background: #fbf9f3;
     color: var(--stroke);
-    font-size: 14px; font-weight: 600; line-height: 1;
+    font-size: 13px; font-weight: 600; line-height: 1;
     display: flex; align-items: center; justify-content: center;
     cursor: pointer; user-select: none; -webkit-user-select: none;
-    box-shadow: 2px 2px 0 rgba(23,23,28,.06);
+    box-shadow: 2px 2px 0 rgba(31,29,26,.08), inset -3px 0 6px rgba(31,29,26,.06);
     transition: background .12s ease, transform .06s ease, color .12s ease, border-color .12s ease;
   }
   .hw:hover {
-    background: #fdf7ef;
+    background: #f5ebd8;
     border-color: var(--accent);
-    color: #8f5c22;
+    color: #7c511c;
   }
   .hw:active, .hw.pressed {
     background: var(--accent);
     border-color: var(--accent);
-    color: #fff;
+    color: #fffdf8;
     transform: translateX(-2px);
   }
 
@@ -141,9 +140,9 @@
   #sim {
     position: fixed; left: 18px; bottom: 18px; z-index: 20;
     width: 242px; padding: 10px 14px;
-    background: rgba(255,255,255,.95); backdrop-filter: blur(8px);
+    background: rgba(252,250,245,.95); backdrop-filter: blur(8px);
     border: 1px solid var(--line); border-radius: 14px;
-    box-shadow: 0 8px 28px rgba(23,23,30,.09); font-size: 12px; color: var(--muted);
+    box-shadow: 0 8px 28px rgba(31,29,26,.09); font-size: 12px; color: var(--muted);
     user-select: none; transition: padding .15s ease, border-radius .15s ease;
   }
   #sim .sim-head { display: flex; align-items: center; justify-content: space-between;
@@ -152,27 +151,27 @@
                     text-transform: uppercase; font-weight: 600; }
   #sim .sim-toggle {
     flex: 0 0 auto; width: 22px; height: 22px; margin: 0; padding: 0; border-radius: 7px;
-    border: 1px solid var(--line); background: #fafafc; color: #6f6f7a;
+    border: 1px solid var(--line); background: #f8f5ee; color: #6e685e;
     font-size: 12px; line-height: 1; display: flex; align-items: center;
     justify-content: center; cursor: pointer;
   }
-  #sim .sim-toggle:hover { background: #f2f2f6; }
+  #sim .sim-toggle:hover { background: #efe9dc; }
   #sim.collapsed { width: auto; padding: 7px 7px 7px 12px; border-radius: 999px; }
   #sim.collapsed .sim-head { margin: 0; }
   #sim.collapsed .sim-body { display: none; }
   #sim .sim-row { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
   #sim .sim-group { margin: 10px 0 2px; font-size: 10px; letter-spacing: .14em;
-                    color: #a6a6b2; text-transform: uppercase; font-weight: 600; }
+                    color: #9e9689; text-transform: uppercase; font-weight: 600; }
   #sim input[type=range] { flex: 1; accent-color: var(--accent); height: 3px; }
   #sim b { font-weight: 600; color: var(--ink); min-width: 38px; text-align: right;
            font-variant-numeric: tabular-nums; }
   #sim input[type=checkbox] { accent-color: var(--accent); }
   #sim .sim-body button {
     width: 100%; margin-top: 6px; padding: 6px 8px; border-radius: 8px;
-    border: 1px solid var(--line); background: #fafafc; color: #3a3a44; font: inherit;
+    border: 1px solid var(--line); background: #f8f5ee; color: #3a3630; font: inherit;
     cursor: pointer;
   }
-  #sim .sim-body button:hover { background: #f2f2f6; }
+  #sim .sim-body button:hover { background: #efe9dc; }
 
   /* ---- powered off / isolation warning --------------------------------- */
   #screen .blackout {
@@ -201,39 +200,143 @@
 
 <div id="stage">
   <div id="device">
-    <!-- Custom architectural SVG wireframe cropped tightly around the 420x700 viewport -->
-    <svg id="wireframe" viewBox="0 0 500 768" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <!-- Hand-drawn pencil-and-ink Walkman NW-ZX300A front sketch (540x848) -->
+    <svg id="wireframe" viewBox="0 0 540 848" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <defs>
-        <filter id="chassis-shadow" x="0" y="0" width="474" height="768" filterUnits="userSpaceOnUse">
-          <feDropShadow dx="0" dy="14" stdDeviation="12" flood-color="#17171c" flood-opacity="0.09"/>
+        <filter id="pencil" x="-3%" y="-3%" width="106%" height="106%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.035" numOctaves="3" seed="7" result="noise"/>
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="1.4" xChannelSelector="R" yChannelSelector="G"/>
         </filter>
+        <filter id="pencil-rough" x="-4%" y="-4%" width="108%" height="108%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="19" result="noise"/>
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.0" xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+        <pattern id="hatch-left" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(-32)">
+          <line x1="0" y1="0" x2="0" y2="7" stroke="#2a2723" stroke-width="0.85" stroke-opacity="0.28"/>
+        </pattern>
+        <pattern id="hatch-right" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+          <line x1="0" y1="0" x2="0" y2="7" stroke="#2a2723" stroke-width="0.95" stroke-opacity="0.34"/>
+        </pattern>
+        <pattern id="hatch-shadow" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(-40)">
+          <line x1="0" y1="0" x2="0" y2="6" stroke="#2a2723" stroke-width="0.8" stroke-opacity="0.16"/>
+        </pattern>
+        <linearGradient id="brass-sketch" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#c9a25e" stop-opacity="0.55"/>
+          <stop offset="35%" stop-color="#ecd59b" stop-opacity="0.72"/>
+          <stop offset="70%" stop-color="#b88940" stop-opacity="0.62"/>
+          <stop offset="100%" stop-color="#8c6326" stop-opacity="0.5"/>
+        </linearGradient>
+        <linearGradient id="flank-l" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#2a2723" stop-opacity="0.17"/>
+          <stop offset="55%" stop-color="#2a2723" stop-opacity="0.06"/>
+          <stop offset="100%" stop-color="#2a2723" stop-opacity="0"/>
+        </linearGradient>
+        <linearGradient id="flank-r" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stop-color="#2a2723" stop-opacity="0"/>
+          <stop offset="45%" stop-color="#2a2723" stop-opacity="0.07"/>
+          <stop offset="100%" stop-color="#2a2723" stop-opacity="0.22"/>
+        </linearGradient>
       </defs>
 
-      <!-- Subtle cropped top headphone jack schematic markers -->
-      <path d="M98 6V2h36v4M176 6V2h48v4" stroke="#b5b5c2" stroke-width="1.2" stroke-linecap="round"/>
-
-      <!-- Main cropped wireframe body (452x756) -->
-      <g filter="url(#chassis-shadow)">
-        <rect x="6" y="6" width="452" height="756" rx="22" fill="#ffffff" stroke="#24242c" stroke-width="1.8"/>
+      <!-- Pencil-hatched cast shadow on sketchbook paper -->
+      <g filter="url(#pencil-rough)">
+        <path d="M482 38 C492 42 496 54 496 72 L496 822 C496 838 484 845 466 845 L42 845 C28 845 22 840 20 834 L468 834 C478 834 482 826 482 814 Z"
+              fill="url(#hatch-shadow)"/>
+        <path d="M36 839 L472 839" stroke="#2a2723" stroke-width="0.9" stroke-opacity="0.22" stroke-linecap="round"/>
+        <path d="M52 843 L462 843" stroke="#2a2723" stroke-width="0.65" stroke-opacity="0.15" stroke-linecap="round"/>
       </g>
-      <!-- Inner architectural chamfer line -->
-      <rect x="12" y="12" width="440" height="744" rx="17" stroke="#e4e4ec" stroke-width="1"/>
 
-      <!-- Screen recessed aperture border (matches #screen: 22,28 420x700) -->
-      <rect x="20.5" y="26.5" width="423" height="703" rx="7.5" stroke="#24242c" stroke-width="1.4"/>
+      <!-- Top protruding brass headphone jacks (left 3.5mm + right 4.4mm balanced) -->
+      <g filter="url(#pencil)">
+        <path d="M40 17 L42 10.5 C42.5 8.5 44.5 7.5 47 7.5 L99 7.5 C101.5 7.5 103.5 8.5 104 10.5 L106 17 Z"
+              fill="url(#brass-sketch)" stroke="#24211d" stroke-width="1.6" stroke-linejoin="round"/>
+        <line x1="50" y1="12" x2="96" y2="12" stroke="#24211d" stroke-width="0.85" stroke-opacity="0.55"/>
+        <path d="M364 17 L367 7.5 C367.8 5.2 370 4 373 4 L445 4 C448 4 450.2 5.2 451 7.5 L454 17 Z"
+              fill="url(#brass-sketch)" stroke="#24211d" stroke-width="1.75" stroke-linejoin="round"/>
+        <line x1="376" y1="9.5" x2="442" y2="9.5" stroke="#24211d" stroke-width="0.9" stroke-opacity="0.6"/>
+        <line x1="386" y1="13" x2="432" y2="13" stroke="#24211d" stroke-width="0.7" stroke-opacity="0.4"/>
+      </g>
 
-      <!-- Right-side button rail guide ticks -->
-      <path d="M458 52h4M458 116h4M458 164h4M458 228h4M458 244h4M458 308h4M458 364h4M458 424h4M458 440h4M458 504h4M458 520h4M458 580h4"
-            stroke="#c5c5d0" stroke-width="1"/>
-      <!-- Tactile separator line between Volume and Transport groups -->
-      <line x1="448" y1="336" x2="466" y2="336" stroke="#d0d0da" stroke-width="1" stroke-dasharray="2 2"/>
+      <!-- Subtle industrial-sketch construction ticks -->
+      <g stroke="#2a2723" stroke-width="0.65" stroke-opacity="0.2" stroke-linecap="round">
+        <line x1="8" y1="17" x2="26" y2="17"/>
+        <line x1="470" y1="17" x2="492" y2="17"/>
+        <line x1="8" y1="834" x2="26" y2="834"/>
+        <line x1="470" y1="834" x2="492" y2="834"/>
+        <line x1="16" y1="8" x2="16" y2="28"/>
+        <line x1="480" y1="8" x2="480" y2="28"/>
+      </g>
 
-      <!-- Minimal bottom chin schematic baseline (cropped, no full lower chassis) -->
-      <line x1="34" y1="744" x2="152" y2="744" stroke="#e2e2ea" stroke-width="1"/>
-      <text x="232" y="747.5" text-anchor="middle" fill="#8e8e9a"
-            font-family="ui-monospace, SFMono-Regular, Menlo, monospace"
-            font-size="9.5" letter-spacing="1.6">MUSICOS · 480×800</text>
-      <line x1="312" y1="744" x2="430" y2="744" stroke="#e2e2ea" stroke-width="1"/>
+      <!-- Main rounded-aluminum Walkman chassis -->
+      <g filter="url(#pencil)">
+        <path d="M32 17 L464 17 C474 17 480 25 480 38 L480 813 C480 826 474 834 464 834 L32 834 C22 834 16 826 16 813 L16 38 C16 25 22 17 32 17 Z"
+              fill="#fbf9f3"/>
+        <path d="M32 17 L40 17 L40 834 L32 834 C22 834 16 826 16 813 L16 38 C16 25 22 17 32 17 Z"
+              fill="url(#flank-l)"/>
+        <path d="M30 22 L38 22 L38 829 L30 829 C21 829 17 822 17 811 L17 40 C17 29 21 22 30 22 Z"
+              fill="url(#hatch-left)"/>
+        <path d="M456 17 L464 17 C474 17 480 25 480 38 L480 813 C480 826 474 834 464 834 L456 834 Z"
+              fill="url(#flank-r)"/>
+        <path d="M458 22 L466 22 C475 22 479 29 479 40 L479 811 C479 822 475 829 466 829 L458 829 Z"
+              fill="url(#hatch-right)"/>
+        <path d="M32 17 L464 17 C474 17 480 25 480 38 L480 813 C480 826 474 834 464 834 L32 834 C22 834 16 826 16 813 L16 38 C16 25 22 17 32 17 Z"
+              stroke="#1f1d1a" stroke-width="2.1" stroke-linejoin="round"/>
+      </g>
+
+      <!-- Secondary sketchy overdraw contour & chassis details (SD door + HOLD ridge) -->
+      <g filter="url(#pencil-rough)">
+        <path d="M34 18.5 L462 18.2 C472 18.5 478.8 26 478.6 39 L478.9 812 C478.6 824.5 472.5 832.5 462.5 832.8 L33.5 832.6 C23.5 832.2 17.4 824.5 17.2 812 L17.5 39 C17.8 26.5 24 18.8 34 18.5 Z"
+              stroke="#2a2723" stroke-width="0.75" stroke-opacity="0.38"/>
+        <line x1="34" y1="22" x2="34" y2="829" stroke="#24211d" stroke-width="0.9" stroke-opacity="0.32"/>
+        <line x1="462" y1="22" x2="462" y2="829" stroke="#24211d" stroke-width="0.9" stroke-opacity="0.35"/>
+        <path d="M16 658 L20.5 662 L20.5 764 L16 768" stroke="#24211d" stroke-width="1.2" stroke-opacity="0.6" stroke-linejoin="round"/>
+        <path d="M480 658 L486 662 L486 726 L480 730" fill="#efeae0" stroke="#24211d" stroke-width="1.35" stroke-linejoin="round"/>
+        <path d="M482 674 L486 677 M482 683 L486 686 M482 692 L486 695 M482 701 L486 704 M482 710 L486 713"
+              stroke="#24211d" stroke-width="0.95" stroke-opacity="0.65"/>
+      </g>
+
+      <!-- Top brand wordmark: SONY -->
+      <g filter="url(#pencil)" transform="translate(248, 46.5) scale(1.22, 0.96)">
+        <text x="0" y="0" text-anchor="middle" fill="#1e1c19"
+              font-family="Georgia, 'Times New Roman', 'Liberation Serif', serif"
+              font-size="22" font-weight="700" letter-spacing="4.2">SONY</text>
+      </g>
+
+      <!-- Continuous frosted-glass faceplate enclosing LCD (44,68 408x680) + compact chin -->
+      <g filter="url(#pencil)">
+        <rect x="38" y="60" width="420" height="760" rx="13" fill="#f7f4ec" stroke="#221f1c" stroke-width="1.5"/>
+        <rect x="41" y="63" width="414" height="754" rx="10.5" stroke="#2a2723" stroke-width="0.6" stroke-opacity="0.24"/>
+        <rect x="43" y="67" width="410" height="682" rx="4" stroke="#1f1d1a" stroke-width="1.4"/>
+      </g>
+
+      <!-- Subtle glass sheen sketch lines on lower chin -->
+      <g stroke="#2a2723" stroke-width="0.7" stroke-opacity="0.16" stroke-linecap="round">
+        <line x1="255" y1="812" x2="305" y2="758"/>
+        <line x1="268" y1="812" x2="318" y2="758"/>
+        <line x1="278" y1="812" x2="302" y2="786"/>
+      </g>
+
+      <!-- Bottom chin branding: WALKMAN wordmark + solid W. Walkman wave logo -->
+      <g filter="url(#pencil)">
+        <text x="58" y="791" fill="#24211d"
+              font-family="-apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif"
+              font-size="13.5" font-weight="700" letter-spacing="4.2">WALKMAN</text>
+        <line x1="58" y1="798" x2="178" y2="798" stroke="#2a2723" stroke-width="0.7" stroke-opacity="0.32"/>
+
+        <g transform="translate(360, 764) scale(0.96)">
+          <path d="M6 19.5
+                   L13.5 31
+                   C15.5 34.2 19.8 34.2 21.8 30.8
+                   L28.5 18.8
+                   C30.4 15.2 35.2 15.2 37.1 18.8
+                   L43.8 30.8
+                   C45.8 34.2 50.2 34.2 52.2 30.6
+                   L62.2 12.2"
+                stroke="#1e1c19" stroke-width="9.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <circle cx="62.2" cy="12.2" r="8.0" fill="#1e1c19"/>
+          <circle cx="76.5" cy="31.5" r="7.4" fill="#1e1c19"/>
+        </g>
+      </g>
     </svg>
 
     <div id="screen">
@@ -262,7 +365,7 @@
       <li data-i18n-html="liTracks">Includes 3 CC0 synthetic tracks — open <b>Library</b> or <b>Files</b> to play</li>
       <li data-i18n="liTouch">Click/drag or touch directly on the 480×800 viewport</li>
       <li data-i18n-html="liWheel"><b>Mouse wheel / trackpad scroll</b> drags lists smoothly</li>
-      <li data-i18n="liButtons">Right-edge wireframe keys work live: Power, Vol ±, Prev / Play / Next</li>
+      <li data-i18n="liButtons">Right-edge side keys work live: Power, Vol ±, Prev / Play / Next</li>
       <li data-i18n-html="liKeys"><kbd>Space</kbd> play/pause, <kbd>←</kbd><kbd>→</kbd> prev/next, <kbd>↑</kbd><kbd>↓</kbd> volume</li>
     </ul>
     <p class="note" data-i18n="simNote">Open the Simulator pill in the bottom-left corner to test power off/reboot, battery drain &amp; charging, USB DAC host streaming, or mount a local music folder as the virtual SD card.</p>
@@ -320,7 +423,7 @@
         liTracks: 'Includes 3 CC0 synthetic tracks — open <b>Library</b> or <b>Files</b> to play',
         liTouch: 'Click/drag or touch directly on the 480×800 viewport',
         liWheel: '<b>Mouse wheel / trackpad scroll</b> drags lists smoothly',
-        liButtons: 'Right-edge wireframe keys work live: Power, Vol ±, Prev / Play / Next',
+        liButtons: 'Right-edge side keys work live: Power, Vol ±, Prev / Play / Next',
         liKeys: '<kbd>Space</kbd> play/pause, <kbd>←</kbd><kbd>→</kbd> prev/next, <kbd>↑</kbd><kbd>↓</kbd> volume',
         simNote: 'Open the Simulator pill in the bottom-left corner to test power off/reboot, battery drain & charging, USB DAC host streaming, or mount a local music folder as the virtual SD card.',
         isoTitle: 'Unable to Start',
@@ -367,7 +470,7 @@
         liTracks: '内置 3 首免版权演示曲目，进入后从 <b>音乐库</b> 或 <b>文件</b> 开始播放',
         liTouch: '点击 / 拖动或触摸即可直接操作 480×800 屏幕',
         liWheel: '<b>滚轮 / 触控板滑动</b> = 顺滑拖动列表',
-        liButtons: '右侧线稿按键均可点击：电源、音量 ±、上一首 / 播放暂停 / 下一首',
+        liButtons: '机身右侧按键均可直接点击：电源、音量 ±、上一首 / 播放暂停 / 下一首',
         liKeys: '<kbd>空格</kbd> 播放暂停，<kbd>←</kbd><kbd>→</kbd> 上下曲，<kbd>↑</kbd><kbd>↓</kbd> 音量',
         simNote: '左下角「模拟设备」可测试关机/重启、电量消耗与充电、USB 声卡主机推流，或直接挂载本地音乐目录作为虚拟 SD 卡。',
         isoTitle: '无法启动',
@@ -464,8 +567,7 @@
     applyLang(current, false);
   })();
 
-  // SharedArrayBuffer (the pthread build, the audio ring and the worker pool)
-  // needs cross-origin isolation. Say so instead of failing with a blank page.
+  // Cross-origin isolation check for SharedArrayBuffer.
   (function () {
     if (window.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined') return;
     console.error('[shell] crossOriginIsolated=' + window.crossOriginIsolated +
@@ -477,15 +579,15 @@
     }, 2500);
   })();
 
-  // Fit the cropped 500x768 wireframe tightly to the viewport and pick a
-  // backing-store scale matching device pixels so the 480x800 UI stays crisp.
+  // Fit the 540x848 Walkman sketch cleanly into the viewport and size the
+  // backing store for sharp HiDPI rendering.
   (function () {
-    var FIT_W = 500, FIT_H = 768, SCREEN_W = 420;
+    var FIT_W = 540, FIT_H = 848, SCREEN_W = 408;
     function updateFit(initScale) {
-      var padW = window.innerWidth > 960 ? 440 : 32;
-      var padH = 44;
+      var padW = window.innerWidth > 980 ? 430 : 28;
+      var padH = 36;
       var fit = Math.min((window.innerWidth - padW) / FIT_W,
-                         (window.innerHeight - padH) / FIT_H, 1.15);
+                         (window.innerHeight - padH) / FIT_H, 1.08);
       fit = Math.max(0.35, fit);
       document.documentElement.style.setProperty('--fit', fit.toFixed(4));
       if (initScale) {
@@ -648,15 +750,15 @@
     }
   };
 
-  // ---- physical side buttons along the right wireframe edge ------------
+  // ---- tactile right-edge side buttons aligned with the 540x848 sketch --
   (function () {
     var HW = [
-      { id: 'power', label: '⏻',  key: 'hwPower', code: 116, x: 458, y: 52,  w: 34, h: 64 },
-      { id: 'volup', label: '+',  key: 'hwVolUp', code: 115, x: 458, y: 164, w: 34, h: 64 },
-      { id: 'voldn', label: '−',  key: 'hwVolDn', code: 114, x: 458, y: 244, w: 34, h: 64 },
-      { id: 'prev',  label: '⏮',  key: 'hwPrev',  code: 165, x: 458, y: 364, w: 34, h: 60 },
-      { id: 'play',  label: '⏯',  key: 'hwPlay',  code: 164, x: 458, y: 440, w: 34, h: 64 },
-      { id: 'next',  label: '⏭',  key: 'hwNext',  code: 163, x: 458, y: 520, w: 34, h: 60 }
+      { id: 'power', label: '⏻', key: 'hwPower', code: 116, x: 480, y: 74,  w: 30, h: 64 },
+      { id: 'volup', label: '+', key: 'hwVolUp', code: 115, x: 480, y: 192, w: 30, h: 66 },
+      { id: 'voldn', label: '−', key: 'hwVolDn', code: 114, x: 480, y: 274, w: 30, h: 66 },
+      { id: 'prev',  label: '⏮', key: 'hwPrev',  code: 165, x: 480, y: 400, w: 30, h: 60 },
+      { id: 'play',  label: '⏯', key: 'hwPlay',  code: 164, x: 480, y: 476, w: 30, h: 66 },
+      { id: 'next',  label: '⏭', key: 'hwNext',  code: 163, x: 480, y: 558, w: 30, h: 60 }
     ];
     var host = document.getElementById('hw-buttons');
     if (!host) return;
