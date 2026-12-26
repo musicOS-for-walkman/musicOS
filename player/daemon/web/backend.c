@@ -468,8 +468,12 @@ void web_backend_quiesce_sync(RpcServer *srv, int timeout_ms) {
     uint32_t deadline = mono_ms() + (uint32_t)(timeout_ms > 0 ? timeout_ms : 2000);
     while ((int32_t)(deadline - mono_ms()) > 0) {
         if (g_web.quiesce_acked_id == qid || !child_is_alive()) break;
+#ifndef MUSICOS_WASM
         if (srv) rpc_server_poll(srv, 50);
         else usleep(50000);
+#else
+        usleep(50000);
+#endif
     }
     if (g_web.quiesce_acked_id != qid && child_is_alive()) {
         LOG_I("web", "quiesce timeout (%d ms); force-stopping musicos-webd\n",

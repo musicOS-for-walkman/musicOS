@@ -428,7 +428,9 @@ void daemon_tick_once(MusicosDaemon *d) {
     if (!d) return;
     rpc_media_async_tick(d->rpc);
     rpc_eq_async_tick(d->rpc);
+#ifndef MUSICOS_WASM
     rpc_server_poll(d->rpc, 0);
+#endif
     int acked = 0;
     if (rpc_server_ack_tick(d->rpc, &acked))
         LOG_I("daemon", "screen handshake finished acked=%d\n", acked);
