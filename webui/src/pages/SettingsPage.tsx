@@ -65,7 +65,7 @@ const DEMO_SETTINGS: DeviceSettingsResponse = {
   },
   region: {
     timezone: "Asia/Shanghai",
-    locale: "zh-CN",
+    locale: "en-US",
     clock_24h: 1,
     ntp_auto: 1,
   },
@@ -283,7 +283,7 @@ export function SettingsPage() {
     }
   }
 
-  const deviceLocale: Lang = normalizeLang(data?.region?.locale) ?? "zh-CN";
+  const deviceLocale: Lang = normalizeLang(data?.region?.locale) ?? "en-US";
 
   return (
     <div className="page-stack">
@@ -327,8 +327,8 @@ export function SettingsPage() {
                     setLang(next);
                   }}
                 >
-                  <option value="zh-CN">{t("lang.zhName")}</option>
                   <option value="en-US">{t("lang.enName")}</option>
+                  <option value="zh-CN">{t("lang.zhName")}</option>
                 </select>
               </div>
 
@@ -346,8 +346,8 @@ export function SettingsPage() {
                         void updateRegion({ locale: next });
                       }}
                     >
-                      <option value="zh-CN">{t("lang.zhName")}</option>
                       <option value="en-US">{t("lang.enName")}</option>
+                      <option value="zh-CN">{t("lang.zhName")}</option>
                     </select>
                   </div>
 

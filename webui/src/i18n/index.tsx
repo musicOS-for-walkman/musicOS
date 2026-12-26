@@ -43,10 +43,10 @@ function detectInitialLang(): Lang {
     // Ignore restricted storage environments.
   }
   const navLang = typeof navigator !== "undefined" ? navigator.language : "";
-  if (/^en\b/i.test(navLang)) {
-    return "en-US";
+  if (/^zh\b/i.test(navLang)) {
+    return "zh-CN";
   }
-  return "zh-CN";
+  return "en-US";
 }
 
 export function translate(

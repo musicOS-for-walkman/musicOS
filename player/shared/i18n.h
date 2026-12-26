@@ -39,7 +39,7 @@ const char *i18n_lang_code(I18nLang lang);
 const char *i18n_lang_native_name(I18nLang lang);
 
 /* Initialize active language with priority:
- *   cli_lang > getenv("MUSICOS_LANG") > cfg_locale > default (zh_CN).
+ *   cli_lang > getenv("MUSICOS_LANG") > cfg_locale > default (en_US).
  * Sets i18n_has_override() when cli_lang or MUSICOS_LANG is explicitly given. */
 void        i18n_init_from_env(const char *cli_lang, const char *cfg_locale);
 int         i18n_has_override(void);

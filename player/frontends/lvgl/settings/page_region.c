@@ -271,8 +271,8 @@ void build_region_lang(SettingsUI *s) {
         I18nLang lang;
         const char *sub;
     } k_langs[I18N_LANG_COUNT] = {
-        { I18N_LANG_ZH_CN, "zh_CN · Simplified Chinese" },
         { I18N_LANG_EN_US, "en_US · 英文" },
+        { I18N_LANG_ZH_CN, "zh_CN · Simplified Chinese" },
     };
     for (int i = 0; i < I18N_LANG_COUNT; i++) {
         int active = (cur == k_langs[i].lang);

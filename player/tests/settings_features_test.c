@@ -134,9 +134,9 @@ static void test_region_config(const char *dir) {
     snprintf(path, sizeof(path), "%s/test-region.conf", dir);
     RegionConfig w;
     region_config_defaults(&w);
-    CHECK(strcmp(w.locale, "zh_CN") == 0);
+    CHECK(strcmp(w.locale, "en_US") == 0);
     snprintf(w.timezone, sizeof(w.timezone), "%s", "Asia/Tokyo");
-    snprintf(w.locale, sizeof(w.locale), "%s", "en_US");
+    snprintf(w.locale, sizeof(w.locale), "%s", "zh_CN");
     w.clock_24h = 0;
     w.ntp_auto = 0;
     CHECK(region_config_save(path, &w) == 0);
@@ -145,12 +145,14 @@ static void test_region_config(const char *dir) {
     region_config_defaults(&r);
     CHECK(region_config_load(path, &r) == 0);
     CHECK(strcmp(r.timezone, "Asia/Tokyo") == 0);
-    CHECK(strcmp(r.locale, "en_US") == 0);
+    CHECK(strcmp(r.locale, "zh_CN") == 0);
     CHECK(r.clock_24h == 0);
     CHECK(r.ntp_auto == 0);
 
     /* i18n runtime + @i18n: token expansion */
-    I18nLang parsed = I18N_LANG_ZH_CN;
+    i18n_init_from_env(NULL, NULL);
+    CHECK(i18n_lang() == I18N_LANG_EN_US);
+    I18nLang parsed = I18N_LANG_EN_US;
     CHECK(i18n_parse_lang("zh-CN", &parsed) == 0 && parsed == I18N_LANG_ZH_CN);
     CHECK(i18n_parse_lang("en_US", &parsed) == 0 && parsed == I18N_LANG_EN_US);
     CHECK(i18n_parse_lang("fr_FR", &parsed) != 0);
@@ -174,7 +176,6 @@ static void test_region_config(const char *dir) {
                  "Failed to write tct_sg; config not saved") == 0);
     CHECK(strcmp(i18n_localize("plain text", loc, sizeof(loc)),
                  "plain text") == 0);
-    i18n_set_lang(I18N_LANG_ZH_CN);
 
     region_config_set_active(&r);
     CHECK(region_config_clock_24h() == 0);

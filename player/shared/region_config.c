@@ -63,7 +63,7 @@ int region_config_tz_valid(const char *tz) {
 void region_config_defaults(RegionConfig *cfg) {
     if (!cfg) return;
     snprintf(cfg->timezone, sizeof(cfg->timezone), "%s", "Asia/Shanghai");
-    snprintf(cfg->locale, sizeof(cfg->locale), "%s", "zh_CN");
+    snprintf(cfg->locale, sizeof(cfg->locale), "%s", "en_US");
     cfg->clock_24h = 1;
     cfg->ntp_auto = 1;
 }
@@ -72,11 +72,11 @@ void region_config_clamp(RegionConfig *cfg) {
     if (!cfg) return;
     if (!region_config_tz_valid(cfg->timezone))
         snprintf(cfg->timezone, sizeof(cfg->timezone), "%s", "Asia/Shanghai");
-    I18nLang lang = I18N_LANG_ZH_CN;
+    I18nLang lang = I18N_LANG_EN_US;
     if (i18n_parse_lang(cfg->locale, &lang) == 0)
         snprintf(cfg->locale, sizeof(cfg->locale), "%s", i18n_lang_code(lang));
     else
-        snprintf(cfg->locale, sizeof(cfg->locale), "%s", "zh_CN");
+        snprintf(cfg->locale, sizeof(cfg->locale), "%s", "en_US");
     cfg->clock_24h = cfg->clock_24h ? 1 : 0;
     cfg->ntp_auto = cfg->ntp_auto ? 1 : 0;
 }

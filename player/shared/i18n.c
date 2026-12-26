@@ -38,12 +38,12 @@ static const I18nTokenMap k_tokens[] = {
 #undef I18N_TOKEN
 };
 
-static volatile int g_lang = I18N_LANG_ZH_CN;
+static volatile int g_lang = I18N_LANG_EN_US;
 static int g_has_override = 0;
 
 I18nLang i18n_lang(void) {
     int v = g_lang;
-    return (v >= 0 && v < I18N_LANG_COUNT) ? (I18nLang)v : I18N_LANG_ZH_CN;
+    return (v >= 0 && v < I18N_LANG_COUNT) ? (I18nLang)v : I18N_LANG_EN_US;
 }
 
 void i18n_set_lang(I18nLang lang) {
@@ -105,7 +105,7 @@ void i18n_init_from_env(const char *cli_lang, const char *cfg_locale) {
         i18n_set_lang(parsed);
         return;
     }
-    i18n_set_lang(I18N_LANG_ZH_CN);
+    i18n_set_lang(I18N_LANG_EN_US);
 }
 
 int i18n_has_override(void) {

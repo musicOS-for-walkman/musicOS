@@ -29,7 +29,7 @@ export function formatHours(seconds: number): string {
   return `${(seconds / 3600).toFixed(1)} h`;
 }
 
-export function formatEpoch(ts: number, lang: Lang = "zh-CN"): string {
+export function formatEpoch(ts: number, lang: Lang = "en-US"): string {
   if (!ts || ts <= 0) return "—";
   const d = new Date(ts * 1000);
   const now = Date.now();

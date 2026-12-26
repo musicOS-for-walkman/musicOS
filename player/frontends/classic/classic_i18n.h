@@ -40,17 +40,17 @@ const char *classic_localize_unknown(const char *s);
 #include <string.h>
 #include <strings.h>
 
-static ClassicLang g_classic_lang = CLASSIC_LANG_ZH_CN;
+static ClassicLang g_classic_lang = CLASSIC_LANG_EN_US;
 static bool        g_classic_lang_override = false;
 
 ClassicLang classic_i18n_lang(void) {
-    return g_classic_lang == CLASSIC_LANG_EN_US ? CLASSIC_LANG_EN_US
-                                                : CLASSIC_LANG_ZH_CN;
+    return g_classic_lang == CLASSIC_LANG_ZH_CN ? CLASSIC_LANG_ZH_CN
+                                                : CLASSIC_LANG_EN_US;
 }
 
 void classic_i18n_set_lang(ClassicLang lang) {
-    g_classic_lang = (lang == CLASSIC_LANG_EN_US) ? CLASSIC_LANG_EN_US
-                                                  : CLASSIC_LANG_ZH_CN;
+    g_classic_lang = (lang == CLASSIC_LANG_ZH_CN) ? CLASSIC_LANG_ZH_CN
+                                                  : CLASSIC_LANG_EN_US;
 }
 
 int classic_i18n_parse(const char *name, ClassicLang *out) {
@@ -100,7 +100,7 @@ void classic_i18n_init(const char *cli_lang, const char *cfg_locale) {
         classic_i18n_set_lang(parsed);
         return;
     }
-    classic_i18n_set_lang(CLASSIC_LANG_ZH_CN);
+    classic_i18n_set_lang(CLASSIC_LANG_EN_US);
 }
 
 const char *classic_i18n_code(ClassicLang lang) {
