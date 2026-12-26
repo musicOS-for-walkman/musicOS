@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Minimal ed(1) replacement used only to build GNU bc on hosts without ed.
+
+GNU bc 1.07.1 generates `bc/libmath.h` by piping fbc output through
+`bc/fix-libmath_h`, an ed script. This shim implements exactly the subset of
+ed that script uses (line ranges, `s/pat/rep/`, `$`, `d`, `w`, `q`) so the
+host `bc` can be bootstrapped without root and without installing ed.
+
+It is NOT a general ed implementation.
+"""
+import re
+import sys
+
+
+def parse_addr(tok, nlines):
+    if tok == "$":
+        return nlines - 1
+    return int(tok) - 1
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: ed FILE (musicOS minimal shim)")
+    path = sys.argv[1]
+    try:
+        with open(path, encoding="utf-8", errors="surrogateescape") as f:
+            lines = f.read().splitlines()
+    except FileNotFoundError:
+        lines = []
+
+    for raw in sys.stdin.read().splitlines():
+        cmd = raw.strip()
+        if not cmd:
+            continue
+        if cmd == "q":
+            break
+        if cmd == "w":
+            with open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
+                f.write("\n".join(lines) + "\n")
+            continue
+        if cmd in ("wq", "x"):
+            with open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
+                f.write("\n".join(lines) + "\n")
+            break
+
+        m = re.match(r"^(\$|\d+)(?:,(\$|\d+))?([sdp])", cmd)
+        if not m:
+            sys.exit(f"ed shim: unsupported command: {cmd}")
+        start = parse_addr(m.group(1), len(lines))
+        end = parse_addr(m.group(2), len(lines)) if m.group(2) else start
+        op = m.group(3)
+        if op == "d":
+            del lines[start:end + 1]
+            continue
+        if op != "s":
+            sys.exit(f"ed shim: unsupported command: {cmd}")
+
+        # Substitute commands look like: 1,$s/^/{"/
+        subs = cmd[m.end():].split("/")
+        if len(subs) < 3:
+            sys.exit(f"ed shim: bad substitute: {cmd}")
+        pattern, repl = subs[1], subs[2]
+        for i in range(start, min(end, len(lines) - 1) + 1):
+            lines[i] = re.sub(pattern, repl, lines[i], count=1)
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

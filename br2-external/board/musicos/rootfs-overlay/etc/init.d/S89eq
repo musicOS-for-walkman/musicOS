@@ -1,0 +1,83 @@
+#!/bin/sh
+#
+# Load the CXD3778GF tone-RAM helper and restore the stock "sg" table before
+# the player starts.  The Sony audio service is not part of musicOS, so the
+# driver's tone_control_table[] is zero after boot; applying zero would be
+# wrong.  The stock table is read from p19 at runtime, never copied into the
+# rootfs.
+#
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+MODULE=/usr/lib/musicos/cxd3778gf_tone_apply.ko
+TOOL=/usr/bin/musicos-eq-stock
+STOCK=/system/usr/share/audio_dac/tc_1290.tbl
+LOG=/var/log/eq-boot.log
+
+log() {
+	echo "eq: $*" >>"$LOG" 2>/dev/null
+	echo "musicos-eq: $*" >/dev/kmsg 2>/dev/null || true
+}
+
+do_start() {
+	mkdir -p /var/log
+	: >>"$LOG" 2>/dev/null || true
+
+	if ! mountpoint -q /system; then
+		log "/system not mounted; skipping stock table"
+		return 0
+	fi
+
+	# Load the helper first.  It is what turns the memory-only tct_sg write
+	# into a tone-RAM apply; the stock table is optional and must not gate it.
+	if [ -f "$MODULE" ] && [ ! -e /proc/cxd3778gf_tone_apply ]; then
+		if insmod "$MODULE"; then
+			log "helper loaded"
+		else
+			log "helper insmod failed"
+		fi
+	fi
+
+	if [ ! -e /proc/cxd3778gf_tone_apply ]; then
+		log "helper unavailable; tone apply disabled"
+	fi
+
+	# Board-specific stock table.  WM1A ships tc_1280.tbl; ZX300A uses
+	# tc_1290.tbl.  Keep fallbacks for other CXD3778GF boards.
+	BOARD="$(sed -n 's/^board=//p' /etc/musicos-release 2>/dev/null)"
+	case "$BOARD" in
+		*WM1A*) STOCK=/system/usr/share/audio_dac/tc_1280.tbl ;;
+		*ZX300A*) STOCK=/system/usr/share/audio_dac/tc_1290.tbl ;;
+		*) STOCK=/system/usr/share/audio_dac/tc_1288.tbl ;;
+	esac
+	if [ ! -f "$STOCK" ]; then
+		for cand in tc_1288.tbl tc_1280.tbl tc_1290.tbl tc_127x.tbl; do
+			if [ -f "/system/usr/share/audio_dac/$cand" ]; then
+				STOCK="/system/usr/share/audio_dac/$cand"
+				break
+			fi
+		done
+	fi
+	if [ ! -f "$STOCK" ]; then
+		log "no stock tc table under /system/usr/share/audio_dac"
+		return 0
+	fi
+	if [ ! -x "$TOOL" ]; then
+		log "missing $TOOL"
+		return 0
+	fi
+
+	if [ -e /proc/cxd3778gf_tone_apply ]; then
+		"$TOOL" --stock "$STOCK" --quiet && log "stock slot 5 applied"
+	else
+		"$TOOL" --stock "$STOCK" --no-apply --quiet && \
+			log "stock slot 5 written (helper unavailable)"
+	fi
+}
+
+case "$1" in
+	start) do_start ;;
+	stop) ;;
+	restart) do_start ;;
+	*) echo "Usage: $0 {start|stop|restart}"; exit 1 ;;
+esac

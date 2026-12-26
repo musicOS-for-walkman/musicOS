@@ -1,0 +1,45 @@
+--- a/include/net/bluetooth/l2cap.h
++++ b/include/net/bluetooth/l2cap.h
+@@ -30,7 +30,12 @@
+ #include <asm/unaligned.h>
+ 
+ /* L2CAP defaults */
+-#define L2CAP_DEFAULT_MTU		672
++/* A2DP LDAC sink: Sony's LDAC emits RTP/L2CAP PDUs of 673 bytes (and up to
++ * 679 at 990 kbps).  The upstream 672-byte default makes l2cap_data_channel()
++ * silently drop every LDAC packet (`if (chan->imtu < skb->len) goto drop;`),
++ * while SBC/AAC (smaller PDUs) work.  Advertise the common A2DP media MTU
++ * (895, still below the 1021-byte ACL MTU) so LDAC can be received. */
++#define L2CAP_DEFAULT_MTU		895
+ #define L2CAP_DEFAULT_MIN_MTU		48
+ #define L2CAP_DEFAULT_FLUSH_TO		0xFFFF
+ #define L2CAP_EFS_DEFAULT_FLUSH_TO	0xFFFFFFFF
+--- a/net/bluetooth/l2cap_core.c
++++ b/net/bluetooth/l2cap_core.c
+@@ -3171,7 +3171,11 @@
+ 	}
+ 
+ done:
+-	if (chan->imtu != L2CAP_DEFAULT_MTU)
++	/* The L2CAP spec default is 672; anything else (e.g. the 895 chosen for
++	 * A2DP/LDAC) must be advertised explicitly.  Comparing against
++	 * L2CAP_DEFAULT_MTU would silently omit the option after the default
++	 * was raised, and the peer would fall back to 672. */
++	if (chan->imtu != 672)
+ 		l2cap_add_conf_opt(&ptr, L2CAP_CONF_MTU, 2, chan->imtu);
+ 
+ 	switch (chan->mode) {
+@@ -3495,8 +3499,12 @@
+ 			if (val < L2CAP_DEFAULT_MIN_MTU) {
+ 				*result = L2CAP_CONF_UNACCEPT;
+ 				chan->imtu = L2CAP_DEFAULT_MIN_MTU;
+-			} else
++			} else if (val > chan->imtu) {
++				/* Never shrink below what we advertised: that
++				 * value is the peer's send limit (A2DP/LDAC
++				 * uses 673-byte PDUs). */
+ 				chan->imtu = val;
++			}
+ 			l2cap_add_conf_opt(&ptr, L2CAP_CONF_MTU, 2, chan->imtu);
+ 			break;
+ 

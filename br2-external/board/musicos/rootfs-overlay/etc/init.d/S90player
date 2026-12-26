@@ -1,0 +1,149 @@
+#!/bin/sh
+#
+# Start the musicOS player when it is installed. Kept as a separate rc script
+# so an image without the player still boots cleanly.
+#
+# This is the "legacy" half of the boot-stack switch (ADR-0098).  Both stacks
+# are installed in the same rootfs, so exactly one of them may run: the old
+# single-process musicos-player here, or musicosd + musicos-launcher/shell in
+# S90musicosd / S91musicos-ui.  /etc/musicos/frontend.mode decides, and it
+# holds one line, either
+#
+#	legacy  - this script starts /usr/bin/musicos-player (if installed)
+#	split   - this script does nothing; S90musicosd/S91musicos-ui own the box
+#
+# Blank lines and lines starting with "#" are skipped; the first other line
+# must match exactly, and anything else - including a missing or unreadable
+# file - falls back to "split" via /etc/musicos/boot-mode.sh so two stacks can
+# never start simultaneously.  To switch a running device, remount the
+# read-only rootfs first (it boots ro) and reboot:
+#
+#	mount -o remount,rw / && printf 'split\n' > /etc/musicos/frontend.mode \
+#	    && mount -o remount,ro / && reboot
+#
+# To change the shipped default, edit this line in the overlay:
+# br2-external/board/musicos/rootfs-overlay/etc/musicos/frontend.mode
+
+DAEMON="musicos-player"
+PIDFILE="/run/musicos-player.pid"
+# The log follows the state root on p27 (ADR-0096); /data is only scratch
+# space now.  Test the directory, not just "is /data mounted": the old check
+# pointed LOG at /opt3 while the image/initramfs had no /opt3 mount point, so
+# start-stop-daemon could not open it and the player never started at all
+# (the watchdog then rebooted the device after three misses, 2026-12-01).
+# Every fallback must be writable, or -O fails and the player never runs.
+if [ -d /opt3/musicOS/data ] && [ -w /opt3/musicOS/data ]; then
+	LOG="/opt3/musicOS/data/player.log"
+elif [ -d /data/musicos ] && [ -w /data/musicos ]; then
+	LOG="/data/musicos/player.log"
+elif [ -d /contents/musicOS/player ] && [ -w /contents/musicOS/player ]; then
+	LOG="/contents/musicOS/player/player.log"
+else
+	LOG="/tmp/musicos-player.log"
+fi
+# Written for the whole of "stop" and cleared once "start" has the player up.
+# player-watchdog polls every 3 s and a stop takes up to 5 s, so without this
+# sentinel the watchdog treats an intentional stop as a crash and restarts the
+# player underneath us (2026-11-24 review SYS-05).
+STOP_SENTINEL="/run/musicos/player-stop"
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+# libEGL/libGLESv2 -> libMali_linux.so are not shipped in the rootfs; they are
+# loaded from p19 /system (mounted by S15nvp).  Keep /usr/lib first: the stock
+# /system/lib also contains glibc 2.23 and must never override the rootfs libc.
+LD_LIBRARY_PATH=/usr/lib:/system/lib
+export PATH LD_LIBRARY_PATH
+
+# Boot-stack selector shared across all init scripts (unified fallback: split).
+MODE=split
+if [ -r /etc/musicos/boot-mode.sh ]; then
+	. /etc/musicos/boot-mode.sh
+	MODE=$(musicos_boot_mode)
+fi
+
+case "$1" in
+start)
+	# Split mode owns the device through S90musicosd + S91musicos-ui; starting
+	# the old player as well would have both stacks fight over /dev/fb0, Mali,
+	# ALSA, evdev and the library DB.  stop/restart keep working in every mode
+	# (restart just stops a stray legacy player and starts nothing here).
+	if [ "$MODE" = split ]; then
+		exit 0
+	fi
+	[ -x /usr/bin/musicos-player ] || exit 0
+	mkdir -p /run/musicos
+	# start-stop-daemon -O cannot create the log parent, so create it first.
+	mkdir -p "$(dirname "$LOG")" 2>/dev/null || true
+	mkdir -p /contents/musicOS/player 2>/dev/null || true
+	# FreeType mmaps the face for the whole session, so the font must not live
+	# on p29: that mapping pins /contents and blocks the writable internal UMS
+	# LUN.  Keep a copy on the state root and refresh it when the source moves.
+	FONT=/opt3/musicOS/data/font.otf
+	if [ -d /opt3/musicOS/data ] && [ -w /opt3/musicOS/data ]; then
+		if [ ! -s "$FONT" ] || [ /contents/musicOS/player/font.otf -nt "$FONT" ]; then
+			cp /contents/musicOS/player/font.otf "$FONT" 2>/dev/null || rm -f "$FONT"
+		fi
+	fi
+	[ -s "$FONT" ] || FONT=/contents/musicOS/player/font.otf
+	# Bounded log: player.log is opened with -O (append) and the debug build
+	# can produce MBs/day.  Rotate once at start, keeping the tail.
+	if [ -f "$LOG" ]; then
+		size=$(wc -c < "$LOG" 2>/dev/null || echo 0)
+		if [ "$size" -gt 1048576 ]; then
+			tail -c 524288 "$LOG" > "$LOG.rotate" 2>/dev/null &&
+				mv "$LOG.rotate" "$LOG"
+		fi
+	fi
+	echo -n "Starting $DAEMON... "
+	# MusicOSLogLevel=debug turns the per-frame chatter back on for a session;
+	# the shipped default is info (2026-11-26 review P1-04).
+	MUSICOS_LOG="${MusicOSLogLevel:-info}"
+	export MUSICOS_LOG
+	start-stop-daemon -S -b -m -p "$PIDFILE" -x /usr/bin/musicos-player \
+		-O "$LOG" -- --display 0 \
+		--font "$FONT"
+	rc=$?
+	# Clear the sentinel only after the pidfile exists: while it is set the
+	# watchdog stays out of the way, so there is no window for it to start a
+	# second instance between "stop" and "start".
+	rm -f "$STOP_SENTINEL"
+	[ $rc -eq 0 ] && echo "OK" || echo "ERROR"
+	;;
+stop)
+	echo -n "Stopping $DAEMON... "
+	mkdir -p /run/musicos
+	: >"$STOP_SENTINEL"
+	pid="$(cat "$PIDFILE" 2>/dev/null || true)"
+	if [ -n "$pid" ]; then
+		kill "$pid" 2>/dev/null || true
+		# The player's SIGTERM handler only sets g_quit; it still has to run
+		# its cleanup loop.  Wait for it to actually exit so restart cannot
+		# race and end up with no player.
+		i=0
+		while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 5 ]; do
+			sleep 1
+			i=$((i + 1))
+		done
+		if kill -0 "$pid" 2>/dev/null; then
+			echo "TIMEOUT"
+			exit 1
+		fi
+		rm -f "$PIDFILE"
+		echo "OK"
+	else
+		start-stop-daemon -K -p "$PIDFILE" 2>/dev/null || true
+		rm -f "$PIDFILE"
+		echo "OK"
+	fi
+	;;
+restart)
+	"$0" stop || exit 1
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac
+
+exit $?

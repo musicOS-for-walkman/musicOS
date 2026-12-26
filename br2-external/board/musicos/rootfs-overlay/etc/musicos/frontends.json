@@ -1,0 +1,8 @@
+{
+  "_comment": "ADR-0098 D5: frontends the supervisor may run, in preference order. The launcher reads this when no --frontend flag is given; /run/musicos/frontend.target still overrides it at runtime (system.switch_frontend).",
+  "frontends": [
+    { "id": "shell", "name": "musicOS", "path": "/usr/bin/musicos-shell" },
+    { "id": "classic", "name": "Classic", "path": "/usr/bin/musicos-ui-classic" }
+  ],
+  "default": "shell"
+}

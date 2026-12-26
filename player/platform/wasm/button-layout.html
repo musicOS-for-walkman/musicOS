@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>musicOS · 按键布局工具</title>
+<style>
+  :root { color-scheme: dark; --accent: #d9ac78; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0a0a0c; color: #e6e6ea;
+    font: 13px/1.5 -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  #app { display: flex; height: 100%; }
+
+  #viewport { flex: 1; overflow: auto; position: relative;
+    background:
+      linear-gradient(45deg, #141417 25%, transparent 25%) 0 0/24px 24px,
+      linear-gradient(-45deg, #141417 25%, transparent 25%) 0 12px/24px 24px,
+      linear-gradient(45deg, transparent 75%, #141417 75%) 12px -12px/24px 24px,
+      linear-gradient(-45deg, transparent 75%, #141417 75%) -12px 0/24px 24px,
+      #0e0e11; }
+  #stage { position: relative; margin: 40px auto; width: max-content; }
+  #photo { display: block; user-select: none; -webkit-user-drag: none;
+    box-shadow: 0 8px 40px rgba(0,0,0,.7); }
+
+  .hw {
+    position: absolute; border: 1px solid rgba(217,172,120,.75);
+    background: rgba(217,172,120,.16); border-radius: 6px;
+    cursor: move; color: #f5e4cc; font-size: 11px;
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    overflow: hidden; white-space: nowrap; letter-spacing: .02em;
+  }
+  .hw.sel { border-color: #ffd9a6; background: rgba(217,172,120,.34);
+            box-shadow: 0 0 0 1px #ffd9a6, 0 0 18px rgba(217,172,120,.45); z-index: 2; }
+  .hw .grip { position: absolute; right: -5px; bottom: -5px; width: 10px; height: 10px;
+              border-radius: 2px; background: #0a0a0c; border: 1px solid #ffd9a6;
+              cursor: nwse-resize; }
+  .hw .tl { position: absolute; left: 2px; top: 1px; font-size: 9px; opacity: .8; }
+
+  #panel { width: 340px; flex: 0 0 auto; border-left: 1px solid #23232a;
+    padding: 14px; overflow: auto; background: #0d0d10; }
+  h1 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+  .muted { color: #7c7c88; font-size: 12px; }
+  .list { margin: 10px 0; border: 1px solid #23232a; border-radius: 8px; overflow: hidden; }
+  .item { display: flex; align-items: center; gap: 8px; padding: 6px 9px; cursor: pointer;
+          border-bottom: 1px solid #1b1b21; font-size: 12px; }
+  .item:last-child { border-bottom: none; }
+  .item:hover { background: #17171c; }
+  .item.sel { background: #241d15; color: #f3dcc0; }
+  .item .k { width: 54px; color: #8c8c98; font-size: 11px; }
+  .item .n { flex: 1; }
+  .item .p { font: 11px ui-monospace, monospace; color: #8c8c98; }
+
+  .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0; }
+  label { font-size: 11px; color: #8c8c98; display: block; margin-bottom: 2px; }
+  input[type=number] { width: 100%; background: #17171c; color: #e8e8ee;
+    border: 1px solid #2b2b33; border-radius: 6px; padding: 5px 7px; font: inherit; }
+  button { background: #1b1b21; color: #dedee6; border: 1px solid #2f2f38;
+    border-radius: 7px; padding: 6px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #23232b; }
+  button.primary { background: #2a2118; border-color: #6b563b; color: #f0d9bb; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+  textarea { width: 100%; height: 150px; background: #101014; color: #cfcfd8;
+    border: 1px solid #2b2b33; border-radius: 7px; padding: 8px;
+    font: 11px/1.55 ui-monospace, monospace; resize: vertical; }
+  hr { border: none; border-top: 1px solid #23232a; margin: 12px 0; }
+  kbd { background: #1c1c22; border: 1px solid #2f2f38; border-radius: 4px;
+    padding: 0 4px; font: 11px ui-monospace, monospace; }
+  .ok { color: #8fd18f; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="viewport">
+    <div id="stage">
+      <img id="photo" alt="frame">
+    </div>
+  </div>
+
+  <div id="panel">
+    <h1>按键布局</h1>
+    <div class="muted">
+      拖动方块对准机身按键，右下角小方块改宽高。<br>
+      方向键 1px、<kbd>Shift</kbd> 10px；<kbd>[</kbd> <kbd>]</kbd> 改高度。
+    </div>
+
+    <div class="list" id="list"></div>
+
+    <div class="grid">
+      <div><label>X</label><input type="number" id="ix" step="1"></div>
+      <div><label>Y</label><input type="number" id="iy" step="1"></div>
+      <div><label>W</label><input type="number" id="iw" step="1"></div>
+      <div><label>H</label><input type="number" id="ih" step="1"></div>
+    </div>
+
+    <div class="row">
+      <button id="btn-fit">适配窗口</button>
+      <button id="btn-100">1:1</button>
+      <button id="btn-out">－</button>
+      <button id="btn-in">＋</button>
+      <span class="muted" id="zoomlbl"></span>
+    </div>
+    <div class="row">
+      <button id="btn-reset">恢复默认</button>
+      <button id="btn-load">换图片…</button>
+    </div>
+
+    <hr>
+    <label>结果（复制给我）</label>
+    <textarea id="out" readonly></textarea>
+    <div class="row"><button class="primary" id="btn-copy">复制</button>
+      <span class="muted" id="copied"></span></div>
+  </div>
+</div>
+
+<input type="file" id="file" accept="image/*" hidden>
+
+<script>
+(function () {
+  var PHOTO_W = 442, PHOTO_H = 917;
+  // Defaults mirror shell.html's HW_BUTTONS (x/y/w/h in photo pixels).
+  var DEFAULTS = [
+    { id: 'power', label: '⏻',  title: '电源',      code: 116, x: 412, y: 85,  w: 30, h: 58 },
+    { id: 'volup', label: '+',  title: '音量 +',    code: 115, x: 412, y: 206, w: 30, h: 54 },
+    { id: 'voldn', label: '−',  title: '音量 −',    code: 114, x: 412, y: 293, w: 30, h: 54 },
+    { id: 'prev',  label: '⏮', title: '上一首',    code: 165, x: 412, y: 399, w: 30, h: 54 },
+    { id: 'play',  label: '⏯', title: '播放/暂停', code: 164, x: 412, y: 476, w: 30, h: 54 },
+    { id: 'next',  label: '⏭', title: '下一首',    code: 163, x: 412, y: 552, w: 30, h: 54 },
+    { id: 'hold',  label: 'HOLD', title: 'HOLD',   code: 0,   x: 416, y: 632, w: 26, h: 110 }
+  ];
+
+  var photo = document.getElementById('photo');
+  var stage = document.getElementById('stage');
+  var viewport = document.getElementById('viewport');
+  var listEl = document.getElementById('list');
+  var zoom = 1, nat = { w: PHOTO_W, h: PHOTO_H };
+  var items = load() || JSON.parse(JSON.stringify(DEFAULTS));
+  var sel = 0, els = [];
+
+  function load() {
+    try { var v = localStorage.getItem('musicos.hw'); return v ? JSON.parse(v) : null; }
+    catch (e) { return null; }
+  }
+  function save() {
+    try { localStorage.setItem('musicos.hw', JSON.stringify(items)); } catch (e) {}
+  }
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+  function r(v) { return Math.round(v); }
+
+  function render() {
+    stage.style.width = (nat.w * zoom) + 'px';
+    stage.style.height = (nat.h * zoom) + 'px';
+    photo.style.width = (nat.w * zoom) + 'px';
+    photo.style.height = (nat.h * zoom) + 'px';
+    items.forEach(function (it, i) {
+      var el = els[i];
+      el.style.left = (it.x * zoom) + 'px';
+      el.style.top = (it.y * zoom) + 'px';
+      el.style.width = (it.w * zoom) + 'px';
+      el.style.height = (it.h * zoom) + 'px';
+      el.style.fontSize = Math.max(8, Math.min(13, it.w * zoom * 0.42)) + 'px';
+      el.classList.toggle('sel', i === sel);
+      el.firstChild.textContent = it.label;
+    });
+    document.getElementById('zoomlbl').textContent = Math.round(zoom * 100) + '%';
+    renderList();
+    syncInputs();
+    save();
+  }
+
+  function renderList() {
+    listEl.innerHTML = '';
+    items.forEach(function (it, i) {
+      var row = document.createElement('div');
+      row.className = 'item' + (i === sel ? ' sel' : '');
+      row.innerHTML = '<span class="k">' + it.label + '</span>' +
+                      '<span class="n">' + it.title + '</span>' +
+                      '<span class="p">' + r(it.x) + ',' + r(it.y) + ' · ' +
+                      r(it.w) + '×' + r(it.h) + '</span>';
+      row.addEventListener('click', function () { sel = i; render(); });
+      listEl.appendChild(row);
+    });
+  }
+
+  function syncInputs() {
+    var it = items[sel];
+    ['x', 'y', 'w', 'h'].forEach(function (k) {
+      var el = document.getElementById('i' + k);
+      if (document.activeElement !== el) el.value = r(it[k]);
+    });
+    var lines = items.map(function (it) {
+      return "      { id: '" + it.id + "', label: '" + it.label + "', title: '" +
+             it.title + "', code: " + it.code + ', x: ' + r(it.x) + ', y: ' + r(it.y) +
+             ', w: ' + r(it.w) + ', h: ' + r(it.h) + ' },';
+    });
+    document.getElementById('out').value =
+      'var HW = [\n' + lines.join('\n') + '\n    ];';
+  }
+
+  function build() {
+    els.forEach(function (el) { el.remove(); });
+    els = items.map(function (it, i) {
+      var el = document.createElement('div');
+      el.className = 'hw';
+      el.innerHTML = '<span>' + it.label + '</span><span class="grip"></span>';
+      el.addEventListener('pointerdown', function (e) {
+        e.preventDefault();
+        sel = i;
+        var mode = e.target.classList.contains('grip') ? 'resize' : 'move';
+        var sx = e.clientX, sy = e.clientY;
+        var start = { x: items[i].x, y: items[i].y, w: items[i].w, h: items[i].h };
+        el.setPointerCapture(e.pointerId);
+        function move(ev) {
+          var dx = (ev.clientX - sx) / zoom, dy = (ev.clientY - sy) / zoom;
+          if (mode === 'move') {
+            items[i].x = clamp(start.x + dx, 0, nat.w - items[i].w);
+            items[i].y = clamp(start.y + dy, 0, nat.h - items[i].h);
+          } else {
+            items[i].w = clamp(start.w + dx, 8, 120);
+            items[i].h = clamp(start.h + dy, 8, 400);
+          }
+          render();
+        }
+        function up() {
+          el.removeEventListener('pointermove', move);
+          el.removeEventListener('pointerup', up);
+        }
+        el.addEventListener('pointermove', move);
+        el.addEventListener('pointerup', up);
+        render();
+      });
+      stage.appendChild(el);
+      return el;
+    });
+    render();
+  }
+
+  function applyZoom(z) { zoom = clamp(z, 0.2, 6); render(); }
+
+  document.getElementById('btn-fit').addEventListener('click', function () {
+    applyZoom(Math.min((viewport.clientWidth - 80) / nat.w,
+                       (viewport.clientHeight - 80) / nat.h, 2));
+  });
+  document.getElementById('btn-100').addEventListener('click', function () { applyZoom(1); });
+  document.getElementById('btn-in').addEventListener('click', function () { applyZoom(zoom * 1.25); });
+  document.getElementById('btn-out').addEventListener('click', function () { applyZoom(zoom / 1.25); });
+  document.getElementById('btn-reset').addEventListener('click', function () {
+    items = JSON.parse(JSON.stringify(DEFAULTS));
+    sel = 0;
+    build();
+  });
+  document.getElementById('btn-load').addEventListener('click', function () {
+    document.getElementById('file').click();
+  });
+  document.getElementById('file').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (!f) return;
+    var url = URL.createObjectURL(f);
+    var img = new Image();
+    img.onload = function () {
+      photo.src = url;
+      nat = { w: img.naturalWidth, h: img.naturalHeight };
+      // The photo should be the same frame; only rescale if the size differs.
+      if (nat.w !== PHOTO_W || nat.h !== PHOTO_H) {
+        var k = nat.w / PHOTO_W;
+        items.forEach(function (it) { it.x *= k; it.y *= k; it.w *= k; it.h *= k; });
+      }
+      build();
+      document.getElementById('btn-fit').click();
+    };
+    img.src = url;
+  });
+  document.getElementById('btn-copy').addEventListener('click', function () {
+    var out = document.getElementById('out');
+    var done = function () {
+      var el = document.getElementById('copied');
+      el.textContent = '已复制';
+      el.className = 'ok';
+      setTimeout(function () { el.textContent = ''; }, 1400);
+    };
+    out.select();
+    if (navigator.clipboard) navigator.clipboard.writeText(out.value).then(done, function () {
+      document.execCommand('copy'); done();
+    });
+    else { document.execCommand('copy'); done(); }
+  });
+  ['x', 'y', 'w', 'h'].forEach(function (k) {
+    document.getElementById('i' + k).addEventListener('input', function (e) {
+      var v = parseFloat(e.target.value);
+      if (isNaN(v)) return;
+      items[sel][k] = v;
+      render();
+    });
+  });
+  window.addEventListener('keydown', function (e) {
+    var step = e.shiftKey ? 10 : 1;
+    var it = items[sel];
+    var k = e.key;
+    if (k === 'ArrowLeft') it.x = clamp(it.x - step, 0, nat.w - it.w);
+    else if (k === 'ArrowRight') it.x = clamp(it.x + step, 0, nat.w - it.w);
+    else if (k === 'ArrowUp') it.y = clamp(it.y - step, 0, nat.h - it.h);
+    else if (k === 'ArrowDown') it.y = clamp(it.y + step, 0, nat.h - it.h);
+    else if (k === '[') it.h = clamp(it.h - step, 8, 400);
+    else if (k === ']') it.h = clamp(it.h + step, 8, 400);
+    else if (k === 'Tab') { sel = (sel + 1) % items.length; e.preventDefault(); }
+    else return;
+    e.preventDefault();
+    render();
+  });
+
+  // Default photo: the untouched product shot next to this file.
+  photo.addEventListener('load', function () {
+    if (!photo.naturalWidth) return;
+    nat = { w: photo.naturalWidth, h: photo.naturalHeight };
+    if (nat.w !== PHOTO_W) {
+      var k = nat.w / PHOTO_W;
+      items.forEach(function (it) { it.x *= k; it.y *= k; it.w *= k; it.h *= k; });
+    }
+    build();
+    document.getElementById('btn-fit').click();
+  });
+  photo.src = 'frame-original.jpg';
+})();
+</script>
+</body>
+</html>

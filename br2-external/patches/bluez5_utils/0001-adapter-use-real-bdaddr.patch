@@ -1,0 +1,33 @@
+--- a/src/adapter.c
++++ b/src/adapter.c
+@@ -10217,6 +10217,30 @@
+ 		}
+ 
+ 		bacpy(&adapter->bdaddr, &rp->bdaddr);
++
++		/*
++		 * musicOS: the controller's real public address is programmed by
++		 * userspace from Sony's p28 BT_Addr, while the kernel/mgmt cache
++		 * still reports the chip default.  Use the real address for SDP
++		 * and the L2CAP listening sockets, otherwise a phone connects to
++		 * the address it sees on air and gets an empty SDP response /
++		 * "PSM not supported" for AVDTP.
++		 */
++		{
++			gchar *contents = NULL;
++			gsize len = 0;
++
++			if (g_file_get_contents("/run/p28/BT_Addr", &contents,
++						&len, NULL) && len >= 6) {
++				guint8 *raw = (guint8 *)contents;
++				int i;
++
++				for (i = 0; i < 6; i++)
++					adapter->bdaddr.b[i] = raw[5 - i];
++			}
++			g_free(contents);
++		}
++
+ 		if (!(adapter->supported_settings & MGMT_SETTING_LE))
+ 			adapter->bdaddr_type = BDADDR_BREDR;
+ 		else

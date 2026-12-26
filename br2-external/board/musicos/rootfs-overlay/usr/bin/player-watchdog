@@ -1,0 +1,171 @@
+#!/bin/sh
+# Keep the player alive.  A player that exits is restarted; three short-lived
+# exits inside a two-minute window are treated as a wedged/broken system and
+# force a reboot instead of looping forever.
+#
+# It also snapshots the machine when the player is gone (before restarting, so
+# the crashed state is what gets captured) or when its main loop stops moving
+# while the process still exists - the case where nothing on screen answers and
+# the player cannot dump anything itself.
+#
+# Policy note (OBS-01): a stalled-but-alive player is observed, not recovered.
+# The dump captures the scene and the watchdog keeps watching; it deliberately
+# does not kill/restart a process stuck in an unknown kernel state - turning
+# one hang into two helps nobody.  Recovery stays with the human unless a
+# future change says otherwise.
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+PIDFILE=/run/musicos-player.pid
+LOG_DIR=/opt3/musicOS/data
+LOG="$LOG_DIR/watchdog.log"
+INIT=/etc/init.d/S90player
+HANG_DUMP=/usr/bin/hang-dump
+
+# The player stamps this once per main loop iteration.  A stale file while the
+# process still exists means the loop stopped moving (blocked in the kernel or
+# spinning).  An autosleep freezes both the loop and this watchdog, so a resume
+# does not look stale: the player writes the next beat within one iteration.
+PLAYER_HB=/run/musicos/player.heartbeat
+DUMP_MARK=/run/musicos/hang-dump.mark
+# An intentional stop (S90player stop, musicos-shutdown) must not be read as a
+# crash: restarting the player mid-stop produced two instances and lost the
+# shutdown flush (2026-11-24 review SYS-05).
+STOP_SENTINEL=/run/musicos/player-stop
+# ADR-0098: in split mode S95player-watchdog does not start at all (it is
+# gated by /etc/musicos/frontend.mode in the init script), so this supervisor
+# only ever manages the legacy single-process player.
+SHUTDOWN_MARK=/run/musicos/shutdown
+STALL_SECS=15
+DUMP_QUIET_SECS=120
+
+mkdir -p "$LOG_DIR" /run/musicos 2>/dev/null || true
+
+log() {
+	ts="$(date '+%Y-%m-%d %H:%M:%S')"
+	echo "$ts $*" >>"$LOG" 2>/dev/null || true
+	echo "musicos-watchdog: $*" >/dev/kmsg 2>/dev/null || true
+}
+
+# One snapshot per DUMP_QUIET_SECS at most: a stuck player stays stuck, and
+# re-dumping every poll would fill the card and make the first dump slower.
+dump() { # dump <reason> [detail]
+	[ -x "$HANG_DUMP" ] || return 1
+	if [ -f "$DUMP_MARK" ]; then
+		last="$(date -r "$DUMP_MARK" +%s 2>/dev/null || echo 0)"
+		[ $((now - last)) -lt "$DUMP_QUIET_SECS" ] && return 1
+	fi
+	: >"$DUMP_MARK" 2>/dev/null || true
+	log "hang dump: $1${2:+ ($2)}"
+	"$HANG_DUMP" "$1" >/dev/null 2>&1 &
+	return 0
+}
+
+# 0 when the player is expected to be absent on purpose.
+stop_requested() {
+	[ -e "$STOP_SENTINEL" ] && return 0
+	[ -e "$SHUTDOWN_MARK" ] && return 0
+	return 1
+}
+
+player_alive() {
+	pid="$(cat "$PIDFILE" 2>/dev/null)" || return 1
+	[ -n "$pid" ] || return 1
+	[ -r "/proc/$pid/comm" ] || return 1
+	# Prefix match: a debug build copied to /tmp shows up as
+	# "musicos-player-t" (comm is truncated to 15 chars) and must not be
+	# mistaken for a dead player, or the watchdog would start a second one.
+	case "$(cat "/proc/$pid/comm" 2>/dev/null)" in
+	musicos-player*) return 0 ;;
+	esac
+	return 1
+}
+
+last_start=0
+fails=0
+first_fail=0
+stall=0
+stop_logged=0
+log "watchdog start"
+
+while :; do
+	sleep 3
+	now="$(date +%s)"
+	if player_alive; then
+		if [ "$last_start" -eq 0 ]; then
+			last_start="$now"
+		fi
+		if [ $((now - last_start)) -ge 60 ]; then
+			fails=0
+			first_fail=0
+		fi
+		# Main loop liveness.  Two consecutive stale polls (6 s apart)
+		# keep a resume race from looking like a stall.
+		if [ "$last_start" -gt 0 ] && [ $((now - last_start)) -ge 30 ] &&
+		   [ -f "$PLAYER_HB" ]; then
+			hb="$(date -r "$PLAYER_HB" +%s 2>/dev/null || echo 0)"
+			if [ "$hb" -gt 0 ] && [ $((now - hb)) -ge "$STALL_SECS" ]; then
+				stall=$((stall + 1))
+				if [ "$stall" -ge 2 ]; then
+					dump "player-loop-stalled" "pid $pid, ${now}s - ${hb}s"
+				fi
+			else
+				stall=0
+			fi
+		else
+			stall=0
+		fi
+		continue
+	fi
+
+	if stop_requested; then
+		# Counters must not keep ageing while the player is intentionally
+		# down, or the first real crash after a stop would trip the reboot
+		# threshold immediately.
+		if [ "$stop_logged" -eq 0 ]; then
+			log "stop sentinel present; not restarting the player"
+			stop_logged=1
+		fi
+		fails=0
+		first_fail=0
+		last_start=0
+		stall=0
+		rm -f "$DUMP_MARK"
+		continue
+	fi
+	if [ "$stop_logged" -eq 1 ]; then
+		log "stop sentinel cleared; watching again"
+		stop_logged=0
+	fi
+	if [ "$last_start" -eq 0 ] || [ $((now - last_start)) -ge 60 ]; then
+		fails=0
+		first_fail="$now"
+	fi
+	if [ "$fails" -eq 0 ]; then
+		first_fail="$now"
+	fi
+	fails=$((fails + 1))
+	age=0
+	[ "$last_start" -gt 0 ] && age=$((now - last_start))
+	log "player missing (count=$fails after ${age}s)"
+	# Snapshot before the restart overwrites the crashed process state.
+	dump "player-missing" "count $fails after ${age}s"
+	if [ "$fails" -ge 3 ] && [ $((now - first_fail)) -le 120 ]; then
+		log "player died 3 times in 120s; controlled reboot"
+		# reboot -f skips the umount/remount path and cuts /data while it is
+		# still writable.  The helper stops the writers first and only then
+		# asks the kernel to cycle power (2026-11-26 review P2-04).
+		if [ -x /usr/bin/musicos-shutdown ]; then
+			/usr/bin/musicos-shutdown reboot --force >/dev/null 2>&1
+		else
+			sync
+			reboot -f
+		fi
+		sleep 5
+		continue
+	fi
+	rm -f "$PIDFILE"
+	"$INIT" start >/dev/null 2>&1 || true
+	last_start="$now"
+	stall=0
+done

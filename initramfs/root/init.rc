@@ -1,0 +1,43 @@
+on early-init
+    start ueventd
+    loglevel 3
+
+on init
+    export PATH /system/bin:/bin:/sbin:/xbin:/usr/bin
+    export LD_LIBRARY_PATH /system/lib:/lib:/usr/lib
+    # Stock Sony init.usbcfgdmp.rc sets these before enabling the gadget.
+    # Without MaxPower=500 Android USB defaults to 2 mA, the BQ24262 charger
+    # sees a suspended/unconfigured port and refuses to charge from a PC USB
+    # port (or a weak charger).  Keep this in sync with the stock init.
+    write /sys/class/android_usb/android0/MaxPower 500
+    write /sys/class/android_usb/android0/SelfPowered 0
+
+on fs
+    mount ext4 /dev/block/mmcblk0p19 /system ro
+    exec /system/bin/wdt_ctrl 0
+    setprop sys.sony.config adb
+    start adbd
+    exec /sbin/busybox sh /fallback.sh
+
+on property:sys.sony.config=adb
+    stop adbd
+    setprop sys.usb.config adb
+    write /sys/class/android_usb/android0/enable 0
+    write /sys/class/android_usb/android0/idVendor 054C
+    write /sys/class/android_usb/android0/idProduct 0B8B
+    write /sys/class/android_usb/android0/functions adb
+    write /sys/class/android_usb/android0/MaxPower 500
+    write /sys/class/android_usb/android0/SelfPowered 0
+    write /sys/class/android_usb/android0/enable 1
+    start adbd
+    setprop sys.usb.state adb
+
+service adbd /sbin/adbd --root_seclabel=u:r:su:s0
+    class core
+    socket adbd stream 660 system system
+    disabled
+    seclabel u:r:adbd:s0
+
+service ueventd /sbin/ueventd
+    class onboot
+    critical

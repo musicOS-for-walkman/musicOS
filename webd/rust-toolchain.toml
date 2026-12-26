@@ -1,0 +1,5 @@
+[toolchain]
+# Tested on rustc 1.99.1 (Linux 3.10.26 + glibc 2.42 target).
+# Keep armv7-unknown-linux-gnueabihf installed for Buildroot cross-builds.
+channel = "stable"
+targets = ["armv7-unknown-linux-gnueabihf"]

@@ -1,0 +1,39 @@
+#!/bin/sh
+#
+# usb-mode-busy - who owns the USB gadget right now?
+#
+# The player takes an exclusive flock on /run/musicos/usb-mode.lock while UMS
+# (mass storage) or the USB DAC owns the gadget, and writes the owner name into
+# the file.  Every other USB helper (S91adbd, usb-watch, the USB DAC guard)
+# must stay away while that flock is held: reconfiguring android_usb would
+# overwrite functions=mass_storage / functions=uac2 and kill the running mode.
+#
+# The owner name matters to the guard: a *wedged* player still holds the lock,
+# so "lock is held" alone must not stop the recovery path from running.
+#
+#   usb-mode-busy            exit 0 = busy, 1 = free
+#   usb-mode-busy --owner    print the owner name (empty when free)
+#
+# No fork per probe: `flock -n 9` on a pre-opened fd is the same lock the player
+# takes, and the old `flock -n "$LOCK" -c true` spawned a shell twice a second
+# for the whole session (2026-11-26 review P1-04).
+
+LOCK=/run/musicos/usb-mode.lock
+
+owner() {
+	# The player writes "ums" / "usbdac" (+ newline) and truncates on release.
+	cat "$LOCK" 2>/dev/null | tr -d '\r\n'
+}
+
+if [ "${1:-}" = "--owner" ]; then
+	owner
+	echo
+	exit 0
+fi
+
+[ -e "$LOCK" ] || exit 1
+exec 9<"$LOCK" || exit 1
+if flock -n 9; then
+	exit 1        # we got the lock: nobody owns the gadget
+fi
+exit 0

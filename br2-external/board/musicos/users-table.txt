@@ -1,0 +1,19 @@
+# musicOS Buildroot users & groups table (ADR-0102 / ADR-0103).
+# Format: <username> <uid> <group> <gid> <password> <home> <shell> <groups> <comment>
+
+# Sony 3.10.26 kernel enables CONFIG_ANDROID_PARANOID_NETWORK=y:
+# non-root processes MUST hold GID 3003 (AID_INET) to open AF_INET/AF_INET6 sockets.
+- - inet 3003 - - - - -
+
+# Shared media group for writable VFAT/exFAT media mounts (/contents, /contents_ext).
+- - musicos-media 3010 - - - - -
+
+# Shared control-plane socket group (/run/musicos/core.sock 0660).
+- - musicos-rpc 3011 - - - - -
+
+# Avahi mDNS/DNS-SD daemon: supplementary group `inet` (3003) for UDP 5353.
+avahi -1 avahi -1 * - - inet Avahi mDNS/DNS-SD daemon
+
+# Independent Rust HTTP/REST + Web UI + MCP daemon (ADR-0103).
+# Fixed UID 3020 is verified via SO_PEERCRED by musicosd for the restricted `webd` RPC role.
+musicos-web 3020 musicos-web 3020 * - /bin/false inet,musicos-media,musicos-rpc musicOS Web/MCP daemon

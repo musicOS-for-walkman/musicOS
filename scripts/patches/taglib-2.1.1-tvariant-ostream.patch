@@ -1,0 +1,36 @@
+--- a/taglib/toolkit/tvariant.cpp
++++ b/taglib/toolkit/tvariant.cpp
+@@ -27,6 +27,7 @@
+ 
+ #include <variant>
+ #include <iomanip>
++#include <ostream>
+ 
+ #include "tstring.h"
+ #include "tstringlist.h"
+@@ -72,16 +73,21 @@
+ 
+ void printStringToStream(std::ostream &s, const String &v)
+ {
+-  s << '"';
++  // Newer libc++ makes `s << char` ambiguous against TagLib's own
++  // operator<<(std::ostream &, const String &) because String is constructible
++  // from char.  ostream::put() has the same output with no overload set to
++  // resolve; it also needs <ostream> (iosfwd alone does not declare put()).
++  s.put('"');
+   for(char c : v.to8Bit(true)) {
+     if(c == '"') {
+-      s << "\\\"";
++      s.put('\\');
++      s.put('"');
+     }
+     else {
+-      s << c;
++      s.put(c);
+     }
+   }
+-  s << '"';
++  s.put('"');
+ }
+ 
+ void printByteVectorToStream(std::ostream &s, const String &v)

@@ -1,0 +1,10 @@
+menu "musicOS"
+
+source "$BR2_EXTERNAL_MUSICOS_PATH/package/libldac/Config.in"
+source "$BR2_EXTERNAL_MUSICOS_PATH/package/musicos-bluez-alsa/Config.in"
+source "$BR2_EXTERNAL_MUSICOS_PATH/package/musicos-player/Config.in"
+source "$BR2_EXTERNAL_MUSICOS_PATH/package/musicos-webd/Config.in"
+source "$BR2_EXTERNAL_MUSICOS_PATH/package/mali-blob/Config.in"
+source "$BR2_EXTERNAL_MUSICOS_PATH/package/sony-adbd/Config.in"
+
+endmenu

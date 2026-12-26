@@ -1,0 +1,47 @@
+#!/bin/sh
+# Start the player supervisor after S90player (and after USB/adb recovery).
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+PID=/run/player-watchdog.pid
+BIN=/usr/bin/player-watchdog
+
+# The watchdog supervises the single-process player by calling
+# `S90player start` and rebooting after three misses.  In split mode S90player
+# is gated off, so an ungated watchdog would count "player missing" and reset
+# the device ~10 s after boot.  The split stack supervises itself instead
+# (musicos-launcher restarts and falls back), so stay out of the way.
+# Boot-stack selector shared across all init scripts (unified fallback: split).
+MODE=split
+if [ -r /etc/musicos/boot-mode.sh ]; then
+	. /etc/musicos/boot-mode.sh
+	MODE=$(musicos_boot_mode)
+fi
+
+case "$1" in
+start)
+	[ "$MODE" = split ] && exit 0
+	# ADR-0100 Phase 4: the single-process player is no longer built.
+	[ -x /usr/bin/musicos-player ] || exit 0
+	[ -x "$BIN" ] || exit 0
+	start-stop-daemon -S -b -m -p "$PID" -x "$BIN"
+	;;
+stop)
+	# player-watchdog is a shell script; start-stop-daemon -x matches
+	# /proc/PID/exe, which is /bin/sh for a shebang script, so -K alone is a
+	# no-op.  Kill the recorded PID first (same workaround as S92usb).
+	if [ -f "$PID" ]; then
+		kill "$(cat "$PID")" 2>/dev/null || true
+	fi
+	start-stop-daemon -K -p "$PID" -x "$BIN" 2>/dev/null || true
+	rm -f "$PID"
+	;;
+restart)
+	"$0" stop
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac

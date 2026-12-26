@@ -1,0 +1,55 @@
+From: musicOS Wi-Fi bring-up <musicos@local>
+Subject: [PATCH 2/2] wifi: restore 30s cfg80211 scan expiry and disable NVRAM fake AP
+
+1. MediaTek shortened IEEE80211_SCAN_RESULT_EXPIRE in net/wireless/scan.c from
+   mainline (30 * HZ) to (3 * HZ), causing scan results to vanish before
+   userspace finishes reading them. Restore (30 * HZ).
+2. Disable CFG_NVRAM_EXISTENCE_CHECK and CFG_SW_NVRAM_VERSION_CHECK in
+   mt_wifi/wlan/include/config.h and guard the remaining body of
+   wlanCheckSystemConfiguration() in wlan_lib.c so missing
+   /data/nvram/APCFG/APRDEB/WIFI does not inject a bogus
+   "00:00:00:00:00:00 NVRAM WARNING: Err = 0x01" BSS into scan results.
+
+---
+--- a/net/wireless/scan.c
++++ b/net/wireless/scan.c
+@@ -55,7 +55,7 @@
+  * also linked into the probe response struct.
+  */
+ 
+-#define IEEE80211_SCAN_RESULT_EXPIRE	(3 * HZ)
++#define IEEE80211_SCAN_RESULT_EXPIRE	(30 * HZ)
+ 
+ static void bss_free(struct cfg80211_internal_bss *bss)
+ {
+--- a/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/include/config.h
++++ b/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/include/config.h
+@@ -1459,8 +1459,8 @@
+  *------------------------------------------------------------------------------
+  */
+ #define CFG_SUPPORT_NVRAM                       1
+-#define CFG_NVRAM_EXISTENCE_CHECK               1
+-#define CFG_SW_NVRAM_VERSION_CHECK              1
++#define CFG_NVRAM_EXISTENCE_CHECK               0
++#define CFG_SW_NVRAM_VERSION_CHECK              0
+ #define CFG_SUPPORT_NIC_CAPABILITY              1
+ 
+ 
+--- a/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/common/wlan_lib.c
++++ b/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/common/wlan_lib.c
+@@ -5868,6 +5868,7 @@
+     }
+ #endif
+ 
++#if (CFG_NVRAM_EXISTENCE_CHECK == 1) || (CFG_SW_NVRAM_VERSION_CHECK == 1)
+     if(fgGenErrMsg == TRUE) {
+         prBeacon = cnmMemAlloc(prAdapter, RAM_TYPE_BUF, sizeof(WLAN_BEACON_FRAME_T) + sizeof(IE_SSID_T));
+ 
+@@ -5979,6 +5980,7 @@
+     if(fgGenErrMsg == TRUE) {
+         cnmMemFree(prAdapter, prBeacon);
+     }
++#endif
+ 
+     return WLAN_STATUS_SUCCESS;
+ }

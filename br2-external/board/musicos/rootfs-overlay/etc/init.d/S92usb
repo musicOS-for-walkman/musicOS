@@ -1,0 +1,34 @@
+#!/bin/sh
+#
+# Start the USB recovery watcher after S91adbd (PWR-20/27).
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+PID=/run/s92usb.pid
+WATCH=/usr/bin/usb-watch
+
+case "$1" in
+start)
+    [ -x "$WATCH" ] || exit 0
+    mkdir -p /run
+    start-stop-daemon -S -b -m -p "$PID" -x "$WATCH"
+    ;;
+stop)
+    # The watcher is a shell script, so -x "$WATCH" does not match its comm;
+    # kill the recorded PID first and keep the old path as a fallback.
+    if [ -f "$PID" ]; then
+        kill "$(cat "$PID")" 2>/dev/null || true
+    fi
+    start-stop-daemon -K -p "$PID" -x "$WATCH" 2>/dev/null || true
+    rm -f "$PID"
+    ;;
+restart)
+    "$0" stop
+    "$0" start
+    ;;
+*)
+    echo "Usage: $0 {start|stop|restart}"
+    exit 1
+    ;;
+esac

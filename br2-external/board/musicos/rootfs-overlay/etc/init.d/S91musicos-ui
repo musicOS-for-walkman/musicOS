@@ -1,0 +1,181 @@
+#!/bin/sh
+#
+# S91musicos-ui - start the frontend supervisor (ADR-0098 Phase 2 D1).
+#
+# musicos-launcher forks the frontend (`musicos-shell` by default), switches on
+# SIGUSR1, restarts a crashed frontend with backoff and falls back to the
+# built-in frontend after repeated crashes.  The audio stack lives in
+# S90musicosd and is untouched by a frontend crash.
+#
+# Exits 0 when the launcher is not installed.
+#
+# This is the "split" half of the boot-stack switch: the launcher only starts
+# when /etc/musicos/frontend.mode selects it.  That file holds one line,
+# either
+#
+#	legacy  - S90player runs /usr/bin/musicos-player; this script does nothing
+#	split   - the launcher forks musicos-shell; S90player does nothing (both
+#	          stacks are installed in the same rootfs and would otherwise both
+#	          drive /dev/fb0, Mali EGL, evdev and the library DB)
+#
+# Blank lines and lines starting with "#" are skipped; the first other line
+# must match exactly, and anything else - including a missing or unreadable
+# file - falls back to "split" (shared via /etc/musicos/boot-mode.sh).  To
+# switch a running device, remount the read-only rootfs first (it boots ro) and
+# reboot:
+#
+#	mount -o remount,rw / && printf 'split\n' > /etc/musicos/frontend.mode \
+#	    && mount -o remount,ro / && reboot
+#
+# To change the shipped default, edit this line in the overlay:
+# br2-external/board/musicos/rootfs-overlay/etc/musicos/frontend.mode
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+LD_LIBRARY_PATH=/usr/lib:/system/lib
+export PATH LD_LIBRARY_PATH
+
+if [ -r /opt3/musicOS/data/region.conf ]; then
+	_tz="$(sed -n 's/^timezone=//p' /opt3/musicOS/data/region.conf | head -n 1)"
+	[ -n "$_tz" ] && TZ="$_tz" && export TZ
+fi
+
+PIDFILE="/run/musicos/ui-launcher.pid"
+STOP_SENTINEL="/run/musicos/ui-stop"
+
+# Boot-stack selector shared across all init scripts (unified fallback: split).
+MODE=split
+if [ -r /etc/musicos/boot-mode.sh ]; then
+	. /etc/musicos/boot-mode.sh
+	MODE=$(musicos_boot_mode)
+fi
+
+case "$1" in
+start)
+	# Serialize concurrent start attempts: a second S90/S91 must not race the
+	# first into launching a second frontend (spec P01).
+	exec 9>/run/musicos/boot.lock
+	flock -n 9 || {
+		echo "$0: another start is in progress" >&2
+		exit 0
+	}
+	# Legacy mode: the single-process player draws the UI itself, a second
+	# frontend would grab /dev/fb0 and the Mali context underneath it.
+	if [ "$MODE" != split ]; then
+		exit 0
+	fi
+	[ -x /usr/bin/musicos-launcher ] || exit 0
+	mkdir -p /run/musicos
+	# Single instance: an old launcher that is still alive would fight the
+	# new one for /dev/fb0 (fix review P0-02).
+	if [ -f "$PIDFILE" ]; then
+		old="$(cat "$PIDFILE" 2>/dev/null)"
+		if [ -n "$old" ] && kill -0 "$old" 2>/dev/null; then
+			echo "S91musicos-ui: already running (pid $old)" >&2
+			exit 1
+		fi
+	fi
+	rm -f "$PIDFILE" "$STOP_SENTINEL"
+	# The font must live on p27 (ADR-0097): a live mmap of p29 blocks the UMS
+	# writable unmount.  S90player used to do this copy; in split mode it never
+	# runs, so do it here before the frontend starts.
+	FONT=/opt3/musicOS/data/font.otf
+	mkdir -p /opt3/musicOS/data
+	if [ ! -s "$FONT" ] || [ /contents/musicOS/player/font.otf -nt "$FONT" ]; then
+		cp /contents/musicOS/player/font.otf "$FONT" 2>/dev/null || rm -f "$FONT"
+	fi
+
+	# The frontend needs the Mali libs from p19; the launcher passes the same
+	# LD_LIBRARY_PATH down to the child.
+	# Keep the frontend's stdout/stderr: without it a hang leaves no trace on
+	# the device (the launcher forwards the shell's output).  A fixed p27
+	# path used to make the whole start command fail when p27 was not mounted
+	# yet, so fall back exactly like S90musicosd (2026-12-03 review P2-17).
+	if [ -d /opt3/musicOS/data ] && [ -w /opt3/musicOS/data ]; then
+		LOG=/opt3/musicOS/data/shell.log
+	elif [ -d /data/musicos ] && [ -w /data/musicos ]; then
+		LOG=/data/musicos/shell.log
+	else
+		LOG=/tmp/shell.log
+	fi
+	# Apply the 60 Hz touch driver opt-in before the frontend opens
+	# /dev/input/event1 (previously run by the legacy player's touch60.c).
+	TOUCH60_CONF=""
+	if [ -r /opt3/musicOS/data/touch60.conf ]; then
+		TOUCH60_CONF=/opt3/musicOS/data/touch60.conf
+	elif [ -r /data/musicos/touch60.conf ]; then
+		TOUCH60_CONF=/data/musicos/touch60.conf
+	fi
+	if [ -n "$TOUCH60_CONF" ] && grep -q '^enabled=1' "$TOUCH60_CONF" 2>/dev/null && \
+	   [ -x /data/touch60-apply.sh ] && [ ! -d /sys/bus/i2c/drivers/touch60 ]; then
+		# Keep /data/musicos/touch60.conf in sync for older deployed apply.sh copies.
+		if [ "$TOUCH60_CONF" != /data/musicos/touch60.conf ] && \
+		   [ -d /data/musicos ] && [ -w /data/musicos ]; then
+			cp "$TOUCH60_CONF" /data/musicos/touch60.conf 2>/dev/null || true
+		fi
+		/data/touch60-apply.sh >>"$LOG" 2>&1 || true
+	fi
+	start-stop-daemon -S -b -m -p "$PIDFILE" -x /bin/sh -- -c \
+		"exec /usr/bin/musicos-launcher --socket /run/musicos/core.sock \
+		   --ld-path /usr/lib:/system/lib \
+		   >>$LOG 2>&1" 9>&-
+	;;
+stop)
+	touch "$STOP_SENTINEL" 2>/dev/null || true
+	pid=""
+	if [ -f "$PIDFILE" ]; then
+		pid="$(cat "$PIDFILE" 2>/dev/null)"
+	fi
+	if [ -n "$pid" ]; then
+		kill "$pid" 2>/dev/null || true
+		# The launcher stops the frontend (TERM, then KILL after 2 s) and only
+		# then exits; returning earlier would let a new frontend grab
+		# /dev/fb0 while the old one still owns it (P0-02).
+		i=0
+		while [ "$i" -lt 50 ] && kill -0 "$pid" 2>/dev/null; do
+			i=$((i + 1))
+			sleep 0.1 2>/dev/null || sleep 1
+		done
+		if kill -0 "$pid" 2>/dev/null; then
+			kill -9 "$pid" 2>/dev/null || true
+			i=0
+			while [ "$i" -lt 20 ] && kill -0 "$pid" 2>/dev/null; do
+				i=$((i + 1))
+				sleep 0.1 2>/dev/null || sleep 1
+			done
+		fi
+	fi
+	start-stop-daemon -K -p "$PIDFILE" -x /usr/bin/musicos-launcher 2>/dev/null || true
+	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+		echo "S91musicos-ui: pid $pid did not exit; leaving pid in place" >&2
+		exit 1
+	fi
+	# The launcher only supervises its direct child; a wedged frontend may
+	# survive it.  Wait for the shell/legacy player itself before reporting
+	# success, then force it down if needed (spec P02).
+	for prog in musicos-shell musicos-ui-classic musicos-player; do
+		i=0
+		while pidof "$prog" >/dev/null 2>&1 && [ "$i" -lt 50 ]; do
+			killall -TERM "$prog" 2>/dev/null || true
+			sleep 0.1
+			i=$((i + 1))
+		done
+		if pidof "$prog" >/dev/null 2>&1; then
+			killall -KILL "$prog" 2>/dev/null || true
+			sleep 0.2
+		fi
+		if pidof "$prog" >/dev/null 2>&1; then
+			echo "S91musicos-ui: $prog survived stop" >&2
+			exit 1
+		fi
+	done
+	rm -f "$PIDFILE"
+	;;
+restart)
+	"$0" stop || exit 1
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac

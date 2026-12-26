@@ -1,0 +1,75 @@
+#!/bin/sh
+# ums-guard - hand the USB gadget and the state volumes back if the player
+# dies while U 盘模式 is active.
+#
+# The player spawns this detached when it enters UMS and stops it on a clean
+# exit; when the player dies the heartbeat goes stale and this script restores
+# adb, the SD card and (since the internal LUN can be writable) the /contents
+# and /data mounts.  It used to be generated as /tmp/ums-guard.sh from
+# storage.c; keeping it in the image makes it reviewable and keeps the C file
+# under its line ratchet.
+set -u
+
+mkdir -p /run/musicos 2>/dev/null
+echo $$ >/run/musicos/ums-guard.pid 2>/dev/null
+ACTIVE=/run/musicos/ums.active
+HB=/run/musicos/ums.heartbeat
+USB=/sys/class/android_usb/android0
+FM=$USB/f_mass_storage
+
+restore() {
+	# Own the same lock as the player before touching any gadget file: taking
+	# it after the writes would race a start that has already begun (U01).
+	exec 8>/run/musicos/usb-mode.lock
+	flock -n 8 || { echo 1 >/run/musicos/ums.fault; return 1; }
+	ok=1
+	echo 0 >"$USB/enable" 2>/dev/null || ok=0
+	echo "" >"$FM/lun/file" 2>/dev/null || ok=0
+	echo "" >"$FM/lun1/file" 2>/dev/null || ok=0
+	echo adb >"$USB/functions" 2>/dev/null || ok=0
+	echo 1 >"$USB/enable" 2>/dev/null || ok=0
+	funcs=$(cat "$USB/functions" 2>/dev/null)
+	if [ "$ok" -ne 1 ] || [ "$funcs" != "adb" ]; then
+		# The LUN may still be writable by the host: never remount now.
+		echo 1 >/run/musicos/ums.fault 2>/dev/null
+		echo "ums-guard: restore failed (ok=$ok functions=$funcs)" >&2
+		return 1
+	fi
+	# Keep ACTIVE held until every volume is back: a new player must not start
+	# sharing the medium while recovery is remounting it (final review P0).
+	pidof adbd >/dev/null 2>&1 || /etc/init.d/S91adbd start >/dev/null 2>&1
+	/etc/init.d/S92usb start >/dev/null 2>&1
+	if ! mountpoint -q /contents; then
+		/bin/mount -t vfat -o rw,fmask=0022,dmask=0022,codepage=437,\
+iocharset=iso8859-1,shortname=mixed,utf8,errors=remount-ro \
+			/dev/block/mmcblk0p29 /contents 2>/dev/null ||
+		/bin/mount -t vfat -o rw,umask=0000 \
+			/dev/block/mmcblk0p29 /contents 2>/dev/null
+	fi
+	if [ -f /contents/musicOS/data.ext4 ] && ! mountpoint -q /data; then
+		/sbin/losetup /dev/loop1 /contents/musicOS/data.ext4 2>/dev/null
+		/bin/mount -t ext4 /dev/loop1 /data 2>/dev/null
+	fi
+	if ! mountpoint -q /contents; then
+		echo 1 >/run/musicos/ums.fault 2>/dev/null
+		echo "ums-guard: /contents remount failed" >&2
+		return 1
+	fi
+	if [ -f /contents/musicOS/data.ext4 ] && ! mountpoint -q /data; then
+		echo 1 >/run/musicos/ums.fault 2>/dev/null
+		echo "ums-guard: /data remount failed" >&2
+		return 1
+	fi
+	rm -f "$ACTIVE" "$HB" /run/musicos/ums.fault
+	return 0
+}
+
+while [ -e "$ACTIVE" ]; do
+	now=$(date +%s)
+	last=$(date -r "$HB" +%s 2>/dev/null || echo 0)
+	if [ $((now - last)) -gt 15 ]; then
+		restore
+		exit 0
+	fi
+	sleep 2
+done

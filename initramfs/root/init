@@ -1,0 +1,144 @@
+#!/sbin/busybox sh
+# Minimal PID1 selector.  Sony runs on the ORIGINAL initramfs root via
+# exec /init.real; only musicOS uses switch_root.
+BB=/sbin/busybox
+export PATH=/sbin:/system/bin:/bin
+export LD_LIBRARY_PATH=/lib:/system/lib
+
+logi() { echo "init: $*" >> /tmp/boot.log; }
+
+# The stock kernel modules and the proprietary Mali userspace are not part of
+# the musicOS repository.  p19 (/system) is mounted read-only and supplies
+# lcd.ko, wm_key.ko and libEGL/libGLESv2 -> libMali_linux.so at runtime.
+mount_system() {
+    $BB mkdir -p /system
+    $BB grep -q ' /system ' /proc/mounts 2>/dev/null && return 0
+    $BB mount -t ext4 -o ro /dev/block/mmcblk0p19 /system 2>/dev/null
+}
+
+# Prefer /system; keep a fallback for older images that still embed the blob,
+# so a p8 built before this change can be used as BASE_ROOT during migration.
+load_module() {
+    name=$1
+    shift
+    if [ -f "/system/lib/modules/$name" ]; then
+        $BB insmod "/system/lib/modules/$name" "$@" 2>/dev/null
+    elif [ -f "/$name" ]; then
+        $BB insmod "/$name" "$@" 2>/dev/null
+    fi
+}
+
+$BB mkdir -p /proc /sys /dev /dev/pts /dev/socket /tmp /contents /newroot /system
+
+# No devtmpfs on this kernel.  Make a real tmpfs and the nodes PID1 needs
+# before any command can redirect to /dev/null.
+$BB mount -t tmpfs -o size=16m tmpfs /dev 2>/dev/null
+$BB mknod /dev/null c 1 3 2>/dev/null
+$BB mknod /dev/zero c 1 5 2>/dev/null
+$BB mknod /dev/full c 1 7 2>/dev/null
+$BB mknod /dev/random c 1 8 2>/dev/null
+$BB mknod /dev/urandom c 1 9 2>/dev/null
+$BB mknod /dev/kmsg c 1 11 2>/dev/null
+$BB mknod /dev/tty c 5 0 2>/dev/null
+$BB mknod /dev/console c 5 1 2>/dev/null
+$BB mknod /dev/ptmx c 5 2 2>/dev/null
+$BB chmod 666 /dev/null /dev/zero /dev/full /dev/random /dev/urandom /dev/tty /dev/ptmx 2>/dev/null
+$BB chmod 600 /dev/kmsg /dev/console 2>/dev/null
+$BB mount -t devpts devpts /dev/pts 2>/dev/null
+$BB mkdir -p /dev/socket /dev/graphics /dev/block /dev/input /dev/snd /dev/shm
+$BB mknod /dev/mali c 10 63 2>/dev/null
+$BB mknod /dev/graphics/fb0 c 29 0 2>/dev/null
+$BB chmod 666 /dev/mali /dev/graphics/fb0 2>/dev/null
+for n in 19 20 23 24 25 26 27 28 29; do
+    $BB mknod /dev/block/mmcblk0p$n b 179 $n 2>/dev/null
+    $BB chmod 660 /dev/block/mmcblk0p$n 2>/dev/null
+done
+$BB mount -t proc proc /proc 2>/dev/null
+$BB mount -t sysfs sysfs /sys 2>/dev/null
+$BB mount -t tmpfs tmpfs /tmp 2>/dev/null
+
+# ADR-0103: mount /contents with musicos-media group (GID 3010) so non-root
+# musicos-webd can write /contents/Music without world-writable 0777.
+mount_contents() {
+    $BB mount -t vfat -o rw,gid=3010,fmask=0002,dmask=0002,utf8,shortname=mixed /dev/block/mmcblk0p29 /contents 2>/dev/null || \
+        $BB mount -t vfat -o rw,utf8,shortname=mixed /dev/block/mmcblk0p29 /contents 2>/dev/null
+}
+
+# Read the one-shot selector from contents before ueventd/lcd/bootui.
+mount_contents
+ONCE=$($BB cat /contents/musicOS/boot.once 2>/dev/null | $BB tr -d '\r\n')
+if [ "$ONCE" = "sony" ]; then
+    echo "$($BB date) sony original-root handoff" >> /contents/musicOS/boot.log 2>/dev/null
+    $BB rm -f /contents/musicOS/boot.once
+    $BB sync
+    cd /
+    # Give Sony init the stock root: empty /dev, /proc, /sys, no old mounts.
+    $BB umount /contents 2>/dev/null
+    $BB umount /tmp 2>/dev/null
+    $BB umount /dev/pts 2>/dev/null
+    $BB umount /dev 2>/dev/null
+    $BB umount /proc 2>/dev/null
+    $BB umount /sys 2>/dev/null
+    exec /init.real
+fi
+
+# Interactive/menu path: now bring up the real environment.
+mount_system
+load_module lcd.ko
+logi "start"
+/sbin/ueventd &
+UPID=$!
+i=0
+while [ ! -e /dev/block/mmcblk0p29 ] && [ $i -lt 30 ]; do
+    $BB sleep 1
+    i=$((i+1))
+done
+logi "block nodes ready (${i}s)"
+if [ ! -d /contents/musicOS ]; then
+    mount_contents
+fi
+if [ ! -d /contents/musicOS ]; then
+    # Never run fsck on a device that is still mounted: Sony's fsck_msdos may
+    # repair in place while the kernel has dirty FAT cache, which can destroy
+    # music/rootfs/data.  Only repair after verifying that /contents is not in
+    # /proc/mounts (i.e. the mount above really failed).
+    if $BB grep -q ' /contents ' /proc/mounts; then
+        logi "contents mounted but musicOS dir missing; skip fsck on mounted p29"
+    else
+        mount_system
+        /system/bin/fsck_msdos -y /dev/block/mmcblk0p29 >/dev/null 2>&1
+        mount_contents
+    fi
+fi
+logi "contents mounted"
+# p27 (stock option3) is the ADR-0095 home of the musicOS slots.  Mount it
+# read-only for the menu and for the loop-backed rootfs; a missing or foreign
+# option3 must not break boot, so failures are logged only.
+$BB mkdir -p /opt3
+if ! $BB grep -q ' /opt3 ' /proc/mounts 2>/dev/null; then
+    if $BB mount -t ext4 -o ro /dev/block/mmcblk0p27 /opt3 2>/dev/null; then
+        logi "opt3 mounted"
+    else
+        logi "opt3 mount failed"
+    fi
+fi
+load_module wm_key.ko eint_num_key_wake=6
+$BB sleep 1
+{
+  echo "== lsmod"
+  $BB lsmod | $BB grep -E 'wm_key|lcd'
+  echo "== params"
+  for f in /sys/module/wm_key/parameters/*; do echo "${f##*/}=$($BB cat $f 2>/dev/null)"; done
+  echo "== dmesg"
+  $BB dmesg | $BB grep -iE 'wm_key|icx|key|eint|kpd' | $BB tail -100
+  echo "== interrupts"
+  $BB cat /proc/interrupts
+  echo "== input devices"
+  $BB cat /proc/bus/input/devices
+} > /contents/musicOS/keydiag.txt 2>&1
+logi "launching bootui"
+/bootui
+RC=$?
+$BB kill $UPID 2>/dev/null
+[ $RC -ne 0 ] && $BB mkdir -p /dev/graphics && LD_LIBRARY_PATH=/lib:/system/lib /bootshow 1 1 1 2 2>/dev/null
+exec $BB sh /boot.sh

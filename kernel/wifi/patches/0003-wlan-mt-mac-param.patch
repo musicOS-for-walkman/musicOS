@@ -1,0 +1,44 @@
+From: musicOS Wi-Fi bring-up <musicos@local>
+Subject: [PATCH 3/3] wlan_mt: add wlan_mac module parameter for deterministic LAA MAC
+
+MTK wlan_mt does not implement ndo_set_mac_address and falls back to a
+timestamp-randomized 00:08:22:xx:xx:xx MAC when /data/nvram/APCFG/APRDEB/WIFI
+is absent. Add a writable wlan_mac module parameter (mode 0644) consumed in
+kalRetrieveNetworkAddress() before firmware BASIC_CONFIG so S36wifi / musicosd
+can supply a deterministic locally-administered MAC derived from read-only
+/run/p28/BT_Addr without writing to Sony NVRAM.
+
+---
+--- a/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/os/linux/gl_kal.c
++++ b/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/os/linux/gl_kal.c
+@@ -3246,6 +3246,10 @@
+  *         FALSE
+  */
+ /*----------------------------------------------------------------------------*/
++static char *wlan_mac = "";
++module_param(wlan_mac, charp, 0644);
++MODULE_PARM_DESC(wlan_mac, "Override Wi-Fi MAC address (xx:xx:xx:xx:xx:xx)");
++
+ BOOLEAN
+ kalRetrieveNetworkAddress(
+     IN P_GLUE_INFO_T prGlueInfo,
+@@ -3254,6 +3258,19 @@
+ {
+     ASSERT(prGlueInfo);
+ 
++    if (wlan_mac && wlan_mac[0]) {
++        unsigned int m[MAC_ADDR_LEN];
++        if (sscanf(wlan_mac, "%02x:%02x:%02x:%02x:%02x:%02x",
++                   &m[0], &m[1], &m[2], &m[3], &m[4], &m[5]) == MAC_ADDR_LEN &&
++            (m[0] & 0x01) == 0 &&
++            (m[0] | m[1] | m[2] | m[3] | m[4] | m[5]) != 0) {
++            UINT_32 idx;
++            for (idx = 0; idx < MAC_ADDR_LEN; idx++)
++                (*prMacAddr)[idx] = (UINT_8)m[idx];
++            return TRUE;
++        }
++    }
++
+     if(prGlueInfo->fgIsMacAddrOverride == FALSE) {
+     #if !defined(CONFIG_X86)
+         UINT_32 i;

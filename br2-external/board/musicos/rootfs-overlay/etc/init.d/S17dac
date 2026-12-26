@@ -1,0 +1,58 @@
+#!/bin/sh
+#
+# Install the stock CXD3778GF output-volume table on first boot.
+#
+# Without /contents/musicOS/dac/ovt.bin the codec's 'master volume' control
+# accepts writes but has no gain curve, so the player falls back to software
+# PCM gain.  Sony keeps the real table in p19; it is device-private data and
+# is not shipped in the repository.  Copy the model-appropriate table to p29
+# once, before S90player starts.
+#
+# The stock table names are per board family (dacdat picks them from the NVP
+# model id): ZX300A ships ov_1290/ov_1288, WM1A ships ov_127x/ov_1280.  A
+# missing name must not leave the device on software gain, so the board's own
+# family is tried first and the other families after it.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+DEST=/opt3/musicOS/data/dac/ovt.bin
+BOARD=$(sed -n 's/^board=//p' /etc/musicos-release 2>/dev/null)
+LOG=/var/log/dac.log
+
+log() {
+	echo "dac: $*" >>"$LOG" 2>/dev/null
+	echo "musicos-dac: $*" >/dev/kmsg 2>/dev/null || true
+}
+
+[ -s "$DEST" ] && exit 0
+mountpoint -q /opt3 || { log "no /opt3"; exit 0; }
+mountpoint -q /system || \
+	mount -t ext4 -o ro /dev/block/mmcblk0p19 /system 2>/dev/null || {
+		log "no /system"
+		exit 0
+	}
+
+case "$BOARD" in
+	*WM1A*)   CANDIDATES="ov_127x.tbl ov_1280.tbl ov_1290.tbl ov_1288.tbl" ;;
+	*ZX300A*) CANDIDATES="ov_1290.tbl ov_1288.tbl ov_127x.tbl ov_1280.tbl" ;;
+	*)        CANDIDATES="ov_1290.tbl ov_1288.tbl ov_127x.tbl ov_1280.tbl" ;;
+esac
+TABLE=
+SRC=
+for cand in $CANDIDATES; do
+	if [ -f "/system/usr/share/audio_dac/$cand" ]; then
+		TABLE=$cand
+		SRC=/system/usr/share/audio_dac/$cand
+		break
+	fi
+done
+[ -n "$SRC" ] || { log "no stock ov_*.tbl under /system/usr/share/audio_dac"; exit 0; }
+
+mkdir -p /opt3/musicOS/data/dac
+if cp "$SRC" "$DEST"; then
+	chmod 644 "$DEST"
+	log "installed $TABLE ($(wc -c <"$DEST") bytes)"
+else
+	log "copy $SRC failed"
+fi

@@ -1,0 +1,20 @@
+config BR2_PACKAGE_MUSICOS_PLAYER
+	bool "musicos-player"
+	depends on BR2_PACKAGE_FFMPEG
+	depends on BR2_PACKAGE_ALSA_LIB
+	depends on BR2_PACKAGE_JPEG
+	depends on BR2_PACKAGE_SQLITE
+	depends on BR2_PACKAGE_TAGLIB
+	depends on BR2_PACKAGE_LIBUNISTRING
+	depends on BR2_PACKAGE_LIBGLIB2
+	depends on BR2_PACKAGE_FREETYPE
+	help
+	  The musicOS split stack (daemon, launcher, LVGL shell, debug CLI).
+
+	  It is built by player/Makefile against this Buildroot tree's
+	  staging libraries and installed to /usr/bin/{musicosd,
+	  musicos-launcher,musicos-shell,musicos-ctl}, so a clean build
+	  produces a complete rootfs in one step.  ADR-0100 Phase 4
+	  removed the legacy single-process musicos-player build; the
+	  standalone developer flow (`make -C player`, `make -C player
+	  host`) keeps working and does not go through Buildroot.

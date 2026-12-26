@@ -1,0 +1,105 @@
+/* Design tokens mirrored directly from musicOS player/frontends/lvgl/ui/ui_theme.c
+ * Dark:  warm cream on OLED black (Walkman default)
+ * Light: espresso ink on warm paper
+ * Zero external fonts or CDNs (ADR-0103 D3 strict offline & CSP policy).
+ */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --c-bg: #000000;
+  --c-panel: #0b0b0d;
+  --c-panel-deep: #08080a;
+  --c-elev: #161719;
+  --c-elev-strong: #202123;
+  --c-hover: #242527;
+
+  --c-text: #e4e0d7;
+  --c-strong: #f2eee5;
+  --c-muted: #c7c3ba;
+  --c-dim: #aca79f;
+  --c-passed: #8b867f;
+
+  --c-accent: #d9ac78;
+  --c-accent-hi: #e6c59b;
+  --c-accent-row: #c8a46a;
+  --c-accent-edge: #5a4a33;
+  --c-accent-soft: rgba(217, 172, 120, 0.12);
+  --c-accent-ink: #120e09;
+
+  --c-scope: #88bac4;
+  --c-scope-soft: rgba(136, 186, 196, 0.13);
+
+  --c-warn: #d88f7c;
+  --c-warn-soft: rgba(216, 143, 124, 0.14);
+
+  --c-ok: #90b892;
+  --c-ok-soft: rgba(144, 184, 146, 0.13);
+
+  --c-line: #2e2f32;
+  --c-line-soft: #232427;
+  --c-track: #323336;
+  --c-divider: #4b4c50;
+  --c-scrim: rgba(0, 0, 0, 0.72);
+
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03) inset;
+  --shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.6);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --c-bg: #f7f4ee;
+  --c-panel: #ffffff;
+  --c-panel-deep: #f1ede4;
+  --c-elev: #ffffff;
+  --c-elev-strong: #faf8f4;
+  --c-hover: #ebe7de;
+
+  --c-text: #1c1a17;
+  --c-strong: #0e0d0b;
+  --c-muted: #55524b;
+  --c-dim: #7c7870;
+  --c-passed: #a6a199;
+
+  --c-accent: #8a5a24;
+  --c-accent-hi: #a06b30;
+  --c-accent-row: #a06a2c;
+  --c-accent-edge: #c9a06a;
+  --c-accent-soft: rgba(138, 90, 36, 0.1);
+  --c-accent-ink: #ffffff;
+
+  --c-scope: #2f7d8a;
+  --c-scope-soft: rgba(47, 125, 138, 0.1);
+
+  --c-warn: #a44a34;
+  --c-warn-soft: rgba(164, 74, 52, 0.1);
+
+  --c-ok: #3a7547;
+  --c-ok-soft: rgba(58, 117, 71, 0.1);
+
+  --c-line: #ddd8cd;
+  --c-line-soft: #e8e3d9;
+  --c-track: #e0dbd0;
+  --c-divider: #b9b4a9;
+  --c-scrim: rgba(28, 26, 22, 0.45);
+
+  --shadow-card: 0 1px 2px rgba(28, 26, 23, 0.04);
+  --shadow-popover: 0 12px 28px rgba(28, 26, 23, 0.12);
+}
+
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Hiragino Sans GB", "Noto Sans CJK SC", "Microsoft YaHei", sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Monaco,
+    Consolas, monospace;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+
+  --sidebar-w: 252px;
+  --header-h: 56px;
+}

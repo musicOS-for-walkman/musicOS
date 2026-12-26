@@ -1,0 +1,86 @@
+#!/bin/sh
+#
+# Start Buildroot's adbd inside the musicOS rootfs.
+#
+# switch_root disconnects the android_usb gadget held by the initramfs/Sony
+# adbd. Reconfigure it for adb, then let Buildroot adbd open /dev/android_adb.
+# No Sony blob or property service is involved.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+DAEMON="adbd"
+USB=/sys/class/android_usb/android0
+
+usb_log() {
+	[ -d /contents/musicOS ] || return 0
+	printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" \
+		>> /contents/musicOS/adbd.log 2>/dev/null
+}
+
+device_serial() {
+	# androidboot.serialno is the per-unit serial passed by the bootloader.
+	# Do not use the stock set_iserial.sh: it reads ro.serialno, which stays
+	# 0123456789ABCDEF on this rootfs and makes every player look identical.
+	tr ' ' '\n' < /proc/cmdline 2>/dev/null |
+		sed -n 's/^androidboot\.serialno=//p' | head -n 1
+}
+
+configure_usb() {
+	[ -d "$USB" ] || { usb_log "android_usb missing"; return 1; }
+	# Order matters: disable, set identity/functions, then enable.
+	echo 0 > "$USB/enable" 2>/dev/null
+	echo 054C > "$USB/idVendor" 2>/dev/null
+	echo 0B8B > "$USB/idProduct" 2>/dev/null
+	echo 0 > "$USB/SelfPowered" 2>/dev/null
+	echo 500 > "$USB/MaxPower" 2>/dev/null
+	serial="$(device_serial)"
+	if [ -n "$serial" ]; then
+		echo "$serial" > "$USB/iSerial" 2>/dev/null
+		usb_log "iSerial=$serial"
+	else
+		usb_log "iSerial: androidboot.serialno missing; keeping $(cat "$USB/iSerial" 2>/dev/null)"
+	fi
+	echo adb > "$USB/functions" 2>/dev/null
+	echo 1 > "$USB/enable" 2>/dev/null
+	sleep 1
+	usb_log "gadget state=$(cat "$USB/state" 2>/dev/null) functions=$(cat "$USB/functions" 2>/dev/null)"
+}
+
+case "$1" in
+start)
+	# UMS owns the gadget while /run/musicos/ums.active exists.  Starting
+	# adbd now would overwrite functions=mass_storage and break the LUN.
+	[ -e /run/musicos/ums.active ] && { usb_log "ums active; skip adbd start"; exit 0; }
+	# The USB DAC takes the same gadget but has no ums.active marker, so the
+	# flock is the only reliable owner signal (2026-11-24 review SYS-05).
+	if [ -x /usr/bin/usb-mode-busy ] && /usr/bin/usb-mode-busy; then
+		usb_log "usb mode lock held; skip adbd start"
+		exit 0
+	fi
+	[ -x /usr/bin/adbd ] || exit 0
+	mkdir -p /dev/socket /run
+	# Some boot paths hand over /dev without this legacy char node.
+	[ -e /dev/android_adb ] || mknod /dev/android_adb c 10 26 2>/dev/null
+	configure_usb || usb_log "configure_usb failed, trying adbd anyway"
+	echo -n "Starting $DAEMON... "
+	# Do not block rcS if adbd's legacy USB setup fails.
+	/usr/bin/adbd >/dev/null 2>&1 &
+	[ $? -eq 0 ] && echo "OK" || echo "ERROR"
+	;;
+stop)
+	echo -n "Stopping $DAEMON... "
+	killall adbd 2>/dev/null
+	[ $? -eq 0 ] && echo "OK" || echo "ERROR"
+	;;
+restart)
+	"$0" stop
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac
+
+exit $?

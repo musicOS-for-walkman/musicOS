@@ -1,0 +1,101 @@
+#!/bin/sh
+#
+# musicos-battd - last-resort low-battery cutoff, independent of the player.
+#
+# The player owns the user-facing policy: it warns at 10% and powers off at 3%
+# (or 3.40 V) after a short countdown.  This daemon is deliberately dumber and
+# lower: at 1% or 3.35 V for three consecutive samples (about 20 s at the 10 s poll), it syncs and
+# powers off even if the player crashed, hung or was never started.
+#
+# It is NOT a kernel module and cannot help if the kernel or init is dead; the
+# PMIC UVLO remains the only hardware backstop.  See docs/power-management.md
+# and ADR-0028 for the layering decision.
+#
+# External power (USB/DC online, or Charging/Full) suppresses the cutoff.  This
+# mirrors Sony's app ("kPowerChargeLevelLow && AcInStatus::kOffline"); a
+# data-only USB cable may therefore run the battery down to the PMIC limit.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+# Production paths; the MUSICOS_BATTD_* overrides exist so the logic can be
+# exercised on a host with fake sysfs (see docs/power-management.md §10.4).
+BATT=${MUSICOS_BATT_DIR:-/sys/class/power_supply/battery}
+USB_ONLINE=${MUSICOS_USB_ONLINE:-/sys/class/power_supply/usb/online}
+DC_ONLINE=${MUSICOS_DC_ONLINE:-/sys/class/power_supply/dc/online}
+LOG=${MUSICOS_BATTD_LOG:-/contents/musicOS/battd.log}
+[ -d /contents/musicOS ] || [ -n "${MUSICOS_BATTD_LOG:-}" ] || LOG=/tmp/musicos-battd.log
+
+POLL_SECONDS=${MUSICOS_BATTD_POLL:-10}
+OFF_PCT=${MUSICOS_BATTD_OFF_PCT:-1}
+OFF_UV=${MUSICOS_BATTD_OFF_UV:-3350000}
+NEED_HITS=${MUSICOS_BATTD_HITS:-3}
+# The hard cutoff must still unmount /data and remount /contents read-only:
+# poweroff(1) went straight to the kernel and left both dirty.  --force skips
+# the service stop because the battery may be about to brown out.
+POWEROFF_CMD=${MUSICOS_BATTD_POWEROFF:-/usr/bin/musicos-shutdown}
+
+log() {
+	echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >>"$LOG" 2>/dev/null
+	# Keep the breadcrumb small; this file lives on vfat.
+	if [ -f "$LOG" ] && [ "$(wc -c <"$LOG" 2>/dev/null || echo 0)" -gt 65536 ]; then
+		mv "$LOG" "$LOG.1" 2>/dev/null || :
+	fi
+}
+
+read_value() {
+	cat "$1" 2>/dev/null
+}
+
+is_external() {
+	status="$(read_value "$BATT/status")"
+	case "$status" in
+	Charging|Full) return 0 ;;
+	esac
+	[ "$(read_value "$USB_ONLINE")" = "1" ] && return 0
+	[ "$(read_value "$DC_ONLINE")" = "1" ] && return 0
+	return 1
+}
+
+log "start pid=$$ off=${OFF_PCT}%/${OFF_UV}uV need=${NEED_HITS}"
+hits=0
+while :; do
+	if is_external; then
+		hits=0
+		sleep "$POLL_SECONDS"
+		continue
+	fi
+
+	capacity="$(read_value "$BATT/capacity")"
+	voltage="$(read_value "$BATT/voltage_now")"
+	low=0
+	if [ -n "$capacity" ] && [ "$capacity" -le "$OFF_PCT" ] 2>/dev/null; then
+		low=1
+	fi
+	if [ -n "$voltage" ] && [ "$voltage" -le "$OFF_UV" ] 2>/dev/null; then
+		low=1
+	fi
+
+	if [ "$low" -eq 1 ]; then
+		hits=$((hits + 1))
+		log "low sample hit=$hits capacity=${capacity:-?}% voltage=${voltage:-?}uV"
+	else
+		hits=0
+	fi
+
+	if [ "$hits" -ge "$NEED_HITS" ]; then
+		log "HARD CUTOFF capacity=${capacity:-?}% voltage=${voltage:-?}uV"
+		sync
+		if [ -x "$POWEROFF_CMD" ]; then
+			"$POWEROFF_CMD" poweroff --force
+		elif command -v "$POWEROFF_CMD" >/dev/null 2>&1; then
+			"$POWEROFF_CMD" -f
+		fi
+		# Fallback for rootfs images without BusyBox poweroff.
+		echo 1 >/sys/devices/platform/icx_pm_helper/force_power_off 2>/dev/null
+		# If the writes failed, do not spin at full speed.
+		sleep 30
+		hits=0
+	fi
+	sleep "$POLL_SECONDS"
+done

@@ -1,0 +1,210 @@
+#!/bin/sh
+#
+# musicos-shutdown - controlled poweroff/reboot.
+#
+# `poweroff -f` skips /etc/inittab rcK and umount(8), so /data (the ext4 image
+# loop-mounted from /contents/musicOS/data.ext4) and the VFAT /contents were
+# written by a running system and cut in the same instant: every boot replayed
+# the ext4 journal and FAT never saw its final flush (2026-11-24 review
+# SYS-02).  This helper stops the writers, unmounts what it can, remounts the
+# rest read-only and only then asks the kernel to cut power.
+#
+#   musicos-shutdown poweroff|reboot [--force]
+#
+# --force skips the service stop.  The battery hard cutoff uses it: at 1% the
+# machine may be about to brown out, and hanging for a shell script is worse
+# than a dirty unmount.
+#
+# Every step is bounded.  A global 12 s cap and per-step retries keep a wedged
+# process from leaving the device alive with a frozen screen.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+# Detach the standard streams before doing anything else.  Whoever launched us
+# (the player, a shell, an init script) may hold /opt3/musicOS/data/*.log or
+# /contents open; inheriting those handles makes `umount /data` and
+# `mount -o remount,ro /contents` fail with -EBUSY for the whole shutdown
+# (2026-11-26 review P0-01).  Diagnostics go to /dev/kmsg only.
+exec </dev/null >/dev/null 2>&1
+
+MODE=${1:-poweroff}
+REBOOT=0
+[ "$MODE" = "reboot" ] && REBOOT=1
+FORCE=0
+[ "${2:-}" = "--force" ] && FORCE=1
+
+RUN=/run/musicos
+mkdir -p "$RUN" 2>/dev/null
+
+kmsg() { echo "musicos-shutdown: $*" >/dev/kmsg 2>/dev/null; }
+
+# Sentinel: player-watchdog and the rc scripts must not restart anything while
+# the machine is being torn down.
+: >"$RUN/shutdown" 2>/dev/null
+echo stopping >"$RUN/shutdown-phase" 2>/dev/null
+
+kernel_off() {
+	if [ "$REBOOT" -eq 1 ]; then
+		/sbin/reboot -f 2>/dev/null || /bin/reboot -f 2>/dev/null || \
+			echo b > /proc/sysrq-trigger 2>/dev/null
+	else
+		/sbin/poweroff -f 2>/dev/null || /bin/poweroff -f 2>/dev/null || \
+			echo o > /proc/sysrq-trigger 2>/dev/null
+	fi
+}
+
+# Global cap.  Started in the background so no single step can hold the
+# machine hostage; killed just before the final shutdown.
+if [ "$FORCE" -eq 0 ]; then
+	( sleep 12
+	  # Never cut power while services are still being stopped: that is the
+	  # exact barrier this script exists to enforce (spec P03).  A stuck
+	  # stop leaves the device on and the caller reports failure.
+	  if [ "$(cat "$RUN/shutdown-phase" 2>/dev/null)" = stopping ]; then
+		kmsg "timeout after 12 s while services are still stopping; aborting power-off"
+		exit 0
+	  fi
+	  kmsg "timeout after 12 s, forcing $MODE"
+	  kernel_off ) &
+	CAP=$!
+fi
+
+kmsg "begin $MODE (force=$FORCE pid=$$)"
+
+# 1. Stop the processes that own the writable layers.  The watchdog goes first,
+#    or it would restart the player as soon as we stop it.
+# Which stack is running (ADR-0098): shared helper keeps shutdown aligned with
+# the init scripts even when frontend.mode is missing or malformed.
+STACK_MODE=split
+if [ -r /etc/musicos/boot-mode.sh ]; then
+	. /etc/musicos/boot-mode.sh
+	STACK_MODE=$(musicos_boot_mode)
+fi
+if [ "$STACK_MODE" = split ]; then
+	STACK_SVCS="S96musicosd-watchdog S91musicos-ui S90musicosd"
+	# The daemon holds /opt3/musicOS/data and the library DB: it must die
+	# before the unmount below, or the shutdown leaves a dirty filesystem.
+	STACK_PROCS="musicos-shell musicos-launcher musicos-webd musicosd"
+else
+	STACK_SVCS="S95player-watchdog S90player"
+	STACK_PROCS="musicos-player"
+fi
+
+STOP_FAILED=0
+if [ "$FORCE" -eq 0 ]; then
+	for svc in $STACK_SVCS S92usb S91adbd; do
+		init=/etc/init.d/$svc
+		[ -x "$init" ] || continue
+		kmsg "stopping $svc"
+		"$init" stop >/dev/null 2>&1 || {
+			STOP_FAILED=1
+			kmsg "stop failed: $svc"
+		}
+	done
+	if [ "$STOP_FAILED" -ne 0 ]; then
+		# A surviving holder may still write: flush, put the writable layers
+		# read-only, and cancel the force-power timer instead of leaving it to
+		# cut power with dirty filesystems (final review P0).
+		[ -n "${CAP:-}" ] && kill "$CAP" 2>/dev/null
+		sync
+		mount -o remount,ro /data 2>/dev/null || true
+		mount -o remount,ro /opt3 2>/dev/null || true
+		rm -f "$RUN/shutdown" 2>/dev/null
+		kmsg "shutdown aborted: services still hold the filesystems (ro remount)"
+		exit 1
+	fi
+	echo stopped >"$RUN/shutdown-phase" 2>/dev/null
+else
+	# Battery cutoff: there is no time for a 5 s init script wait, but the
+	# holders of /data still have to die before the umount below (P0-01).
+	killall -TERM $STACK_PROCS adbd 2>/dev/null
+	# `pgrep -f "a b c"` would match that literal string, never a process.
+	i=0
+	while [ "$i" -lt 3 ]; do
+		alive=0
+		for p in $STACK_PROCS; do
+			pgrep -x "$p" >/dev/null 2>&1 && alive=1
+		done
+		[ "$alive" -eq 0 ] && break
+		i=$((i + 1))
+		sleep 0.1 2>/dev/null || sleep 1
+	done
+	killall -KILL $STACK_PROCS adbd 2>/dev/null
+	sleep 0.2
+	for p in $STACK_PROCS; do
+		if pgrep -x "$p" >/dev/null 2>&1; then
+			# Still alive after KILL: do not unmount underneath it.
+			sync
+			mount -o remount,ro /data 2>/dev/null || true
+			mount -o remount,ro /opt3 2>/dev/null || true
+			rm -f "$RUN/shutdown" 2>/dev/null
+			kmsg "shutdown aborted: $p survived SIGKILL"
+			exit 1
+		fi
+	done
+fi
+
+sync
+# Give the kernel a moment to retire the closed writers before unmounting.
+sleep 1
+
+# 2. Unmount the SD card (V: /contents_ext) if the user left it mounted.
+if mountpoint -q /contents_ext; then
+	i=0
+	while [ "$i" -lt 3 ] && ! umount /contents_ext 2>/dev/null; do
+		i=$((i + 1))
+		sleep 1
+	done
+	mountpoint -q /contents_ext && kmsg "/contents_ext still mounted"
+else
+	umount /contents_ext 2>/dev/null || true
+fi
+
+# 3. /data is a loop file on /contents: unmount the filesystem first, then
+#    detach the loop device, so the ext4 journal is committed before the VFAT
+#    file that backs it is closed read-only.
+if mountpoint -q /data; then
+	i=0
+	while [ "$i" -lt 3 ] && ! umount /data 2>/dev/null; do
+		i=$((i + 1))
+		sleep 1
+	done
+	if mountpoint -q /data; then
+		kmsg "/data busy, remounting read-only"
+		mount -o remount,ro /data 2>/dev/null || \
+			kmsg "/data remount ro failed"
+	else
+		losetup -d /dev/loop1 2>/dev/null || true
+	fi
+else
+	umount /data 2>/dev/null || true
+	losetup -d /dev/loop1 2>/dev/null || true
+fi
+
+# 4. p27 carries the state (config/db/logs).  Unmount it while the writers are
+#    gone; if it is busy, at least flush it read-only.
+if mountpoint -q /opt3; then
+	if umount /opt3 2>/dev/null; then
+		kmsg "/opt3 unmounted"
+	else
+		sync
+		mount -o remount,ro /opt3 2>/dev/null || \
+			kmsg "/opt3 remount ro failed"
+	fi
+fi
+
+# 5. /contents stays mounted (the initramfs slot finder expects it) but goes
+#    read-only: that flushes the FAT and stops a late writer from dirtying it
+#    again between here and the kernel cutting power.
+if mountpoint -q /contents; then
+	mount -o remount,ro /contents 2>/dev/null || \
+		kmsg "/contents remount ro failed"
+fi
+
+sync
+sleep 1
+
+[ "$FORCE" -eq 0 ] && kill "$CAP" 2>/dev/null
+kmsg "shutting down"
+kernel_off

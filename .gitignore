@@ -1,0 +1,37 @@
+build/
+out/
+dist/
+*.o
+*.a
+*.so
+*.log
+
+bootui/bootui
+bootui/bootui-dump
+bootui/ums_test
+
+initramfs/build/
+initramfs/out/
+initramfs/assets/*
+!initramfs/assets/README.md
+
+# local scratch (build/test artifacts, never committed)
+.tmp/
+
+# wasm cross-build deps (ffmpeg/taglib), never committed
+.tools/
+
+# scratch dirs from device verification
+.tmp-*
+
+# python bytecode from scripts/
+__pycache__/
+.dev/
+
+# Rust webd & frontend build artifacts
+webd/target/
+webui/node_modules/
+webui/dist/
+
+# TypeScript build cache
+*.tsbuildinfo

@@ -1,0 +1,6 @@
+# /etc/fstab — informational; S00musicos does the real mounts because the
+# device nodes come from the initramfs (the kernel has no devtmpfs).
+proc	/proc	proc	defaults	0 0
+sysfs	/sys	sysfs	defaults	0 0
+devpts	/dev/pts	devpts	gid=5,mode=620	0 0
+tmpfs	/tmp	tmpfs	mode=1777,size=16m	0 0

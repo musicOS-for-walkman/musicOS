@@ -1,0 +1,12 @@
+config BR2_PACKAGE_LIBLDAC
+	bool "libldac (LDAC encoder + decoder)"
+	depends on !BR2_STATIC_LIBS
+	help
+	  Sony LDAC Bluetooth audio codec library (Apache-2.0), built from
+	  the open-vela tree that carries Sony's decoder update.  Used by
+	  BlueALSA for A2DP LDAC source (encoder) and sink (decoder).
+
+	  The AOSP HEAD tree is encoder-only; see the package .mk for the
+	  pinned commit and provenance.
+
+	  https://github.com/open-vela/external_libldac

@@ -1,0 +1,32 @@
+/* ui/gpu_panel.h - generic GPU scrolling for a container of LVGL rows. */
+#ifndef PLAYER_UI_GPU_PANEL_H
+#define PLAYER_UI_GPU_PANEL_H
+
+#include "lvgl/lvgl.h"
+#include "frontends/lvgl/ui/ui_fonts.h"
+
+int  gpu_panel_open(lv_obj_t *host, lv_obj_t *header, const UiFonts *fonts,
+                    const void *hdr, int hdr_h);
+/* GPU-composite a modal sheet: `bg` is the full-screen sheet visual
+ * (scrim/card/header), `host` is the optional scroll body whose direct
+ * children are snapshotted.  When `hide_host` is set the host is hidden while
+ * the background frame is captured, so the body rows are not baked in. */
+int  gpu_panel_open_sheet(lv_obj_t *bg, lv_obj_t *host, const UiFonts *fonts,
+                          int hide_host);
+int  gpu_panel_is_sheet(void);
+void gpu_panel_close(void);
+int  gpu_panel_active(void);
+/* The scene's GL objects belong to an EGL context that suspend/resume threw
+ * away: stop the scene and let the poll re-open it. */
+int  gpu_panel_context_stale(void);
+int  gpu_panel_frame(double now_ms);
+/* Force row snapshots to be retaken (page rebuilt / switch toggled). */
+void gpu_panel_invalidate(void);
+/* The host's children were rebuilt: drop every cached snapshot/texture so a
+ * recycled LVGL address cannot be drawn with the previous page's pixels. */
+void gpu_panel_reset(void);
+/* Replace the captured top strip (status bar + shell header) with a fresh
+ * LVGL frame; uploaded on the next panel frame. */
+void gpu_panel_set_header(const void *bgra);
+
+#endif /* PLAYER_UI_GPU_PANEL_H */

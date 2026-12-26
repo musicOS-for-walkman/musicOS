@@ -1,0 +1,4 @@
+# musicOS rootfs shell defaults
+export PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export HOME=/root
+umask 022

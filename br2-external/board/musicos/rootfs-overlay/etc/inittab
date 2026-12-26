@@ -1,0 +1,12 @@
+# /etc/inittab — musicOS rootfs (BusyBox init)
+#
+# The real mounting work lives in /etc/init.d/S00musicos; /proc, /sys and
+# /dev are usually already provided by the initramfs before switch_root.
+::sysinit:/etc/init.d/rcS
+
+# No serial console: the stock kernel does not enable CONFIG_USB_G_SERIAL.
+# adb (when present) and /dev/kmsg are the debug paths.
+
+::ctrlaltdel:/sbin/reboot
+::shutdown:/etc/init.d/rcK
+::shutdown:/bin/umount -a -r

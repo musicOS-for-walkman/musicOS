@@ -1,0 +1,99 @@
+#!/bin/sh
+#
+# S96musicosd-watchdog - restart the daemon when it stops answering (split
+# mode only, ADR-0098 D1).
+#
+# In split mode the audio stack lives in `musicosd`; the launcher only
+# supervises the frontend.  A daemon that dies or wedges (the audio thread can
+# hang on a bad USB/BT peer) must not leave the device silent until reboot, so
+# this script pings the control socket and restarts the daemon after three
+# consecutive misses.  A watchdog for the legacy player is still S95.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+PID=/run/musicosd-watchdog.pid
+CTL=/usr/bin/musicos-ctl
+SOCK=/run/musicos/core.sock
+STOP_SENTINEL=/run/musicos/daemon-stop
+UI_PID=/run/musicos/ui-launcher.pid
+UI_STOP=/run/musicos/ui-stop
+SHUTDOWN_SENTINEL=/run/musicos/shutdown
+
+# Boot-stack selector shared across all init scripts (unified fallback: split).
+MODE=split
+if [ -r /etc/musicos/boot-mode.sh ]; then
+	. /etc/musicos/boot-mode.sh
+	MODE=$(musicos_boot_mode)
+fi
+
+watch_once() {
+	[ -f "$SHUTDOWN_SENTINEL" ] && return 0
+	# 1. Supervise musicosd via control-socket ping.
+	if [ -f "$STOP_SENTINEL" ]; then
+		miss=0
+	elif MUSICOS_SOCK="$SOCK" "$CTL" system.info >/dev/null 2>&1; then
+		miss=0
+	else
+		miss=$((miss + 1))
+		if [ "$miss" -ge 3 ]; then
+			miss=0
+			logger -t musicosd-watchdog "no answer on $SOCK, restarting musicosd" 2>/dev/null || true
+			/etc/init.d/S90musicosd restart >/dev/null 2>&1 || true
+		fi
+	fi
+	# 2. Supervise musicos-launcher itself so a crashed/killed launcher
+	#    never leaves the device without a UI while musicosd keeps playing.
+	if [ -x /usr/bin/musicos-launcher ] && [ ! -f "$UI_STOP" ]; then
+		uipid=""
+		[ -f "$UI_PID" ] && uipid="$(cat "$UI_PID" 2>/dev/null)"
+		if [ -n "$uipid" ] && kill -0 "$uipid" 2>/dev/null; then
+			ui_miss=0
+		else
+			ui_miss=$((ui_miss + 1))
+			if [ "$ui_miss" -ge 2 ]; then
+				ui_miss=0
+				logger -t musicosd-watchdog "musicos-launcher not running, restarting S91musicos-ui" 2>/dev/null || true
+				/etc/init.d/S91musicos-ui restart >/dev/null 2>&1 || true
+			fi
+		fi
+	else
+		ui_miss=0
+	fi
+}
+
+watch_loop() {
+	miss=0
+	ui_miss=0
+	while :; do
+		sleep 3
+		watch_once
+	done
+}
+
+case "$1" in
+start)
+	[ "$MODE" = split ] && [ -x "$CTL" ] || exit 0
+	mkdir -p /run/musicos
+	# start-stop-daemon -b runs this script's loop in the background; the pid
+	# file keeps stop working when /proc/PID/exe is /bin/sh.
+	start-stop-daemon -S -b -m -p "$PID" -x /bin/sh -- "$0" watch
+	;;
+watch)
+	watch_loop
+	;;
+stop)
+	if [ -f "$PID" ]; then
+		kill "$(cat "$PID")" 2>/dev/null || true
+	fi
+	rm -f "$PID"
+	;;
+restart)
+	"$0" stop
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac

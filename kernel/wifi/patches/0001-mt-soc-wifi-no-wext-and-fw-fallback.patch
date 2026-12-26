@@ -1,0 +1,117 @@
+From: musicOS Wi-Fi POC
+Subject: [PATCH] mt_soc wifi: allow WEXT-free build and fallback to /system/etc/firmware
+
+Stock NW-ZX300A 3.10.26 kernel is compiled with CONFIG_WIRELESS_EXT=n and
+CONFIG_WEXT_CORE=n. Enabling CONFIG_WIRELESS_EXT while building out-of-tree
+modules inserts wireless_handlers/wireless_data into struct net_device (shifting
+ieee80211_ptr from 0x180 to 0x188, colliding with dev_addr) and wext_nlevents
+into struct net (shifting net->gen by 16 bytes), causing an immediate Oops/Panic
+and WDT reset on insmod cfg80211.ko.
+
+This patch:
+1. Drops `select WIRELESS_EXT` and `select WEXT_PRIV` from MTK_CONNSYS_WIFI so
+   cfg80211/mtk_wmt_wifi_soc/wlan_mt all compile against stock net_device ABI.
+2. Stubs out wireless_send_event() when CONFIG_WIRELESS_EXT is disabled so
+   wlan_mt.ko has zero WEXT symbol dependencies and operates purely via nl80211.
+3. Adds a /system/etc/firmware fallback in kalFirmwareOpen() for read-only
+   musicOS rootfs where Sony's WIFI_RAM_CODE_8590 lives on ro /system.
+
+--- a/drivers/misc/mediatek/Kconfig.drivers
++++ b/drivers/misc/mediatek/Kconfig.drivers
+@@ -1760,8 +1760,6 @@
+ 	tristate "MediaTek combo chip Wi-Fi support"
+ 	depends on MTK_COMBO
+ 	depends on !mt592x
+-	select WIRELESS_EXT
+-	select WEXT_PRIV
+ 
+ config MTK_DHCPV6C_WIFI
+ 	bool "MTK_DHCPV6C_WIFI"
+--- a/drivers/net/wireless/mt_soc/Kconfig
++++ b/drivers/net/wireless/mt_soc/Kconfig
+@@ -6,8 +6,6 @@
+ 	depends on MMC
+ 	depends on IPV6
+ 	depends on !mt592x
+-	select WIRELESS_EXT
+-	select WEXT_PRIV
+ 	select MTK_WLAN_SUPPORT
+ 	help
+ 	  This module adds support for wireless adapters based on
+--- a/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/os/linux/include/gl_os.h
++++ b/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/os/linux/include/gl_os.h
+@@ -582,6 +582,12 @@
+ #include <net/iw_handler.h>
+ #endif
+ 
++#ifndef CONFIG_WIRELESS_EXT
++#define wireless_send_event(dev, cmd, wrqu, extra) do { \
++	(void)(dev); (void)(cmd); (void)(wrqu); (void)(extra); \
++} while (0)
++#endif
++
+ #include "version.h"
+ #include "config.h"
+ 
+--- a/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/os/linux/gl_kal.c
++++ b/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/os/linux/gl_kal.c
+@@ -810,7 +810,7 @@
+     IN P_GLUE_INFO_T                prGlueInfo
+     )
+ {
+-	UINT_8 aucFilePath[50];
++	UINT_8 aucFilePath[64];
+ 
+     /* FIX ME: since we don't have hotplug script in the filesystem
+      * , so the request_firmware() KAPI can not work properly
+@@ -879,6 +879,14 @@
+ 	DBGLOG(INIT, TRACE, ("open file: %s\n", aucFilePath));
+ 
+     filp = filp_open(aucFilePath, O_RDONLY, 0);
++    if (IS_ERR(filp)) {
++        kalMemZero(aucFilePath, sizeof(aucFilePath));
++        kalMemCopy(aucFilePath, "/system/etc/firmware/"CFG_FW_FILENAME"_",
++            strlen("/system/etc/firmware/"CFG_FW_FILENAME"_"));
++        glGetChipInfo(prGlueInfo, &aucFilePath[strlen("/system/etc/firmware/"CFG_FW_FILENAME"_")]);
++        DBGLOG(INIT, TRACE, ("fallback open file: %s\n", aucFilePath));
++        filp = filp_open(aucFilePath, O_RDONLY, 0);
++    }
+ #else
+     filp = filp_open("/etc/firmware/"CFG_FW_FILENAME, O_RDONLY, 0);
+ #endif
+--- a/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/os/linux/gl_wext.c
++++ b/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/os/linux/gl_wext.c
+@@ -573,11 +573,15 @@
+ 
+ const struct iw_handler_def wext_handler_def = {
+     .num_standard   = 0,
++#ifdef CONFIG_WEXT_PRIV
+     .num_private = (__u16)sizeof(rIwPrivHandler)/sizeof(iw_handler),
+     .num_private_args = (__u16)sizeof(rIwPrivTable)/sizeof(struct iw_priv_args),
++#endif
+     .standard   = (iw_handler *) NULL,
++#ifdef CONFIG_WEXT_PRIV
+     .private = rIwPrivHandler,
+     .private_args = rIwPrivTable,
++#endif
+     .get_wireless_stats = wext_get_wireless_stats,
+ };
+ 
+--- a/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/os/linux/gl_p2p.c
++++ b/drivers/net/wireless/mt_soc/conn_soc/mt_wifi/wlan/os/linux/gl_p2p.c
+@@ -930,11 +930,15 @@
+ 
+ const struct iw_handler_def mtk_p2p_wext_handler_def = {
+     .num_standard       = (__u16)sizeof(rP2PIwStandardHandler)/sizeof(iw_handler),
++#ifdef CONFIG_WEXT_PRIV
+     .num_private        = (__u16)sizeof(rP2PIwPrivHandler)/sizeof(iw_handler),
+     .num_private_args   = (__u16)sizeof(rP2PIwPrivTable)/sizeof(struct iw_priv_args),
++#endif
+     .standard           = rP2PIwStandardHandler,
++#ifdef CONFIG_WEXT_PRIV
+     .private            = rP2PIwPrivHandler,
+     .private_args       = rP2PIwPrivTable,
++#endif
+ #if CFG_SUPPORT_P2P_RSSI_QUERY
+     .get_wireless_stats = mtk_p2p_wext_get_wireless_stats,
+ #else

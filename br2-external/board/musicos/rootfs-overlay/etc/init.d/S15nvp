@@ -1,0 +1,119 @@
+#!/bin/sh
+#
+# Load the Sony NVP eMMC driver and create /dev/icx_nvp/NNN.
+#
+# The stock Sony init.rc does this in load_sony_driver_early; musicOS uses
+# BusyBox init and never runs that script, so /dev/icx_nvp does not exist and
+# the player's read-only NVP page reports "driver unavailable".  This script
+# mounts /system (p19) read-only, loads the stock 3.10.26 module, and lets
+# nvpnode create the character nodes.  It is read-only: no NVP write, no
+# nvram_rw, no stock Sony service tree.
+#
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+SYS_PART=/dev/block/mmcblk0p19
+NVP_PART=/dev/block/mmcblk0p22
+SYS_MOD=/system/lib/modules/icx_nvp_emmc.ko
+LOG=/var/log/nvp.log
+
+log() {
+	echo "nvp: $*" >>"$LOG" 2>/dev/null
+	echo "musicos-nvp: $*" >/dev/kmsg 2>/dev/null || true
+}
+
+mknod_p19() {
+	[ -e "$SYS_PART" ] && return 0
+	mknod "$SYS_PART" b 179 19 2>/dev/null || return 1
+	chmod 660 "$SYS_PART" 2>/dev/null
+}
+
+mknod_nvp_part() {
+	[ -e "$NVP_PART" ] && return 0
+	mknod "$NVP_PART" b 179 22 2>/dev/null || return 1
+	chmod 660 "$NVP_PART" 2>/dev/null
+}
+
+mount_system() {
+	mknod_p19 || { log "no $SYS_PART"; return 1; }
+	mkdir -p /system
+	mountpoint -q /system && return 0
+	mount -t ext4 -o ro "$SYS_PART" /system 2>/dev/null || {
+		log "mount /system failed"
+		return 1
+	}
+	log "/system mounted ro"
+}
+
+do_start() {
+	mkdir -p /var/log /dev/icx_nvp
+	mount_system || return 0
+	[ -f "$SYS_MOD" ] || { log "missing $SYS_MOD"; return 0; }
+
+	# The module defaults storage_name to /emmc@nvp, a stock-initramfs
+	# symlink that does not exist in musicOS.  Point it at the p22 block
+	# device explicitly (the partition is 30720 sectors == nvp).
+	mknod_nvp_part || log "no $NVP_PART"
+
+	if [ -d /sys/module/icx_nvp_emmc ] && [ ! -e /dev/icx_nvp/009 ]; then
+		log "stale icx_nvp_emmc loaded; rmmod and retry"
+		rmmod icx_nvp_emmc 2>/dev/null || true
+	fi
+	if [ ! -d /sys/module/icx_nvp_emmc ]; then
+		insmod "$SYS_MOD" storage_name="$NVP_PART" || {
+			log "insmod failed (storage_name=$NVP_PART)"
+			return 0
+		}
+		log "icx_nvp_emmc loaded (storage_name=$NVP_PART)"
+	fi
+
+	if [ -x /system/bin/nvpnode ]; then
+		/system/bin/nvpnode || log "nvpnode failed"
+	else
+		log "missing /system/bin/nvpnode"
+	fi
+
+	# nvpnode is a Sony glibc 2.23 binary.  musicOS has a newer /lib loader,
+	# and RUNPATH may pick /system/lib/libc.so.6; if it did not create the
+	# nodes, mknod them directly.  The driver exposes minor == node number.
+	if [ ! -e /dev/icx_nvp/009 ]; then
+		major=$(awk '$2 ~ /nvp/ { print $1; exit }' /proc/devices 2>/dev/null)
+		if [ -n "$major" ]; then
+			log "nvpnode produced no 009; mknod fallback major=$major"
+			i=0
+			while [ "$i" -le 91 ]; do
+				node="/dev/icx_nvp/$(printf '%03d' "$i")"
+				if [ ! -e "$node" ]; then
+					mknod "$node" c "$major" "$i" 2>/dev/null && \
+						chmod 660 "$node" 2>/dev/null
+				fi
+				i=$((i + 1))
+			done
+		else
+			log "icx_nvp major not found in /proc/devices"
+		fi
+	fi
+
+	chmod 755 /dev/icx_nvp 2>/dev/null
+	chmod 660 /dev/icx_nvp/* 2>/dev/null
+	chown system:system /dev/icx_nvp /dev/icx_nvp/* 2>/dev/null
+
+	if [ -e /dev/icx_nvp/009 ]; then
+		log "ready (/dev/icx_nvp/009)"
+	else
+		log "driver loaded but /dev/icx_nvp/009 missing"
+	fi
+}
+
+do_stop() {
+	# Do not rmmod: the NVP driver is also used by other Sony state and a
+	# live unload has no tested reset path.  A reboot is the reset.
+	log "stop requested; module left loaded"
+}
+
+case "$1" in
+	start) do_start ;;
+	stop) do_stop ;;
+	restart) do_stop; sleep 1; do_start ;;
+	*) echo "Usage: $0 {start|stop|restart}"; exit 1 ;;
+esac

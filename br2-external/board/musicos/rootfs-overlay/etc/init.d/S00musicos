@@ -1,0 +1,265 @@
+#!/bin/sh
+#
+# musicOS rootfs early setup (BusyBox init, read-only rootfs).
+#
+# The initramfs already created /dev (tmpfs + static nodes; the stock kernel
+# has no CONFIG_DEVTMPFS) and moved /proc and /sys into the new root. This
+# script mounts anything still missing, then prepares the writable layers:
+#
+#   /run      tmpfs
+#   /var      tmpfs (rootfs is read-only)
+#   /tmp      tmpfs
+#   /contents mmcblk0p29, vfat (Sony's media/update partition)
+#   /data     ext4 image /contents/musicOS/data.ext4; tmpfs fallback
+#
+# Sony's own /data partition (mmcblk0p28) is never touched.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+log() {
+	echo "musicos: $*" > /dev/kmsg 2>/dev/null || echo "musicos: $*"
+}
+
+# Keep a small breadcrumb on the media partition: with no adbd in the rootfs
+# this is the only way to tell how far boot got after switch_root.
+persist_log() {
+	[ -d /contents/musicOS ] || return 0
+	printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" \
+		>> /contents/musicOS/rootfs.log 2>/dev/null
+}
+
+have() {
+	command -v "$1" >/dev/null 2>&1
+}
+
+mknod_if_missing() {
+	node="$1"
+	type="$2"
+	major="$3"
+	minor="$4"
+	mode="$5"
+	[ -e "$node" ] && return 0
+	mknod "$node" "$type" "$major" "$minor" 2>/dev/null || return 0
+	chmod "$mode" "$node" 2>/dev/null
+}
+
+# The initramfs deliberately leaves the WDT armed until this script runs, so a
+# rootfs that hangs before here resets into the Sony rescue path.  Disable it
+# before anything long-running starts.
+#
+# Do NOT depend on Sony's /system/bin/wdt_ctrl here: it is a glibc binary that
+# also needs libcxxrt.so.1 and libc++.so.1, which only exist in the stock
+# ramdisk, not on p19 (/system/lib only has libglibc_bridge.so).  The rootfs is
+# Buildroot/glibc, so wdt_ctrl exits 127 with "cannot open shared object file".
+# Use the kernel interface that wdt_ctrl itself writes to instead:
+#
+#   echo "1 <interval> <timeout> 0 <enable>" > /proc/wdk
+#
+# `wdt_ctrl 0` expands to exactly "1 10 30 0 0".  Read the enable column back
+# so a silent write failure cannot clear the rescue flag.
+wdt_disable_proc() {
+	[ -w /proc/wdk ] || return 1
+	printf '1 10 30 0 0\n' > /proc/wdk 2>/dev/null || return 1
+	enabled=$(awk 'NR == 2 { print $4 }' /proc/wdk 2>/dev/null)
+	[ "$enabled" = "0" ]
+}
+
+disable_wdt_rootfs() {
+	mountpoint -q /proc || mount -t proc proc /proc 2>/dev/null || {
+		log "WDT: cannot mount /proc"
+		return 1
+	}
+	if wdt_disable_proc; then
+		log "rootfs wdt disabled via /proc/wdk"
+		return 0
+	fi
+	# Fallback for kernels without /proc/wdk.  wdt_ctrl needs the stock
+	# ramdisk's libcxxrt/libc++, so this normally only works if those were
+	# staged into the rootfs; keep it best-effort and report the failure.
+	mknod_if_missing /dev/block/mmcblk0p19 b 179 19 660
+	if mountpoint -q /mnt; then
+		log "WDT: /mnt busy, cannot try wdt_ctrl"
+		return 1
+	fi
+	if ! mount -t ext4 -o ro /dev/block/mmcblk0p19 /mnt 2>/dev/null; then
+		log "WDT: cannot mount p19"
+		return 1
+	fi
+	if [ ! -x /mnt/bin/wdt_ctrl ]; then
+		log "WDT: /system/bin/wdt_ctrl missing"
+		umount /mnt 2>/dev/null
+		return 1
+	fi
+	if LD_LIBRARY_PATH=/mnt/lib:/usr/lib:/lib /mnt/bin/wdt_ctrl 0 >/dev/null 2>&1; then
+		log "rootfs wdt disabled via wdt_ctrl"
+		umount /mnt 2>/dev/null
+		return 0
+	fi
+	log "WDT: wdt_ctrl failed"
+	umount /mnt 2>/dev/null
+	return 1
+}
+
+mkdir -p /proc /sys /dev /dev/pts /dev/shm /dev/block /dev/graphics \
+	/dev/input /dev/snd /run /tmp /var /contents /data
+
+persist_log "S00 start"
+if disable_wdt_rootfs; then
+	# initramfs armed boot.once=sony as a WDT-rescue flag; clear it only
+	# after the WDT is actually disabled and verified.  A silent failure used
+	# to delete the rescue flag and turn a WDT reset into a boot loop, but
+	# keeping it on a false failure made every next boot go to Sony first.
+	rm -f /contents/musicOS/boot.once 2>/dev/null
+	persist_log "wdt handled, rescue flag cleared"
+else
+	persist_log "WDT disable failed; keeping boot.once=sony rescue flag"
+fi
+
+# --- kernel filesystems ---------------------------------------------------
+mountpoint -q /proc || mount -t proc proc /proc || log "mount /proc failed"
+mountpoint -q /sys || mount -t sysfs sysfs /sys || log "mount /sys failed"
+
+# /dev is normally the tmpfs handed over by the initramfs. Only build a
+# fallback when booting the rootfs without that handover (e.g. from a test
+# harness), and never use devtmpfs.
+if ! mountpoint -q /dev; then
+	log "/dev missing, creating fallback tmpfs"
+	mount -t tmpfs -o mode=0755,size=16m tmpfs /dev || log "mount /dev failed"
+	mkdir -p /dev/pts /dev/shm /dev/block /dev/graphics /dev/input /dev/snd
+	have mdev && mdev -s
+fi
+mkdir -p /dev/pts /dev/shm /dev/block /dev/graphics /dev/input /dev/snd
+mountpoint -q /dev/pts || mount -t devpts devpts /dev/pts || log "mount /dev/pts failed"
+mountpoint -q /dev/shm || mount -t tmpfs -o mode=1777,size=8m tmpfs /dev/shm
+
+mknod_if_missing /dev/null c 1 3 666
+mknod_if_missing /dev/zero c 1 5 666
+mknod_if_missing /dev/full c 1 7 666
+mknod_if_missing /dev/random c 1 8 666
+mknod_if_missing /dev/urandom c 1 9 666
+mknod_if_missing /dev/kmsg c 1 11 600
+mknod_if_missing /dev/console c 5 1 600
+mknod_if_missing /dev/mali c 10 63 666
+mknod_if_missing /dev/graphics/fb0 c 29 0 666
+mknod_if_missing /dev/block/mmcblk0p29 b 179 29 660
+for n in 1 2 3; do
+	mknod_if_missing "/dev/loop$n" b 7 "$n" 660
+done
+
+# --- writable runtime dirs ------------------------------------------------
+mountpoint -q /run || mount -t tmpfs -o mode=0755,size=8m tmpfs /run
+mkdir -p /run/lock /run/pid /run/musicos /run/avahi/services
+mountpoint -q /tmp || mount -t tmpfs -o mode=1777,size=16m tmpfs /tmp
+
+# /var is not persistent: rootfs is read-only and /data holds real state.
+if ! mountpoint -q /var; then
+	mount -t tmpfs -o mode=0755,size=16m tmpfs /var || log "mount /var failed"
+fi
+mkdir -p /var/log /var/lib /var/empty /var/spool
+[ -e /var/run ] || ln -sf /run /var/run
+[ -e /var/lock ] || ln -sf /run/lock /var/lock
+[ -e /var/tmp ] || ln -sf /tmp /var/tmp
+
+# --- /contents: media and update slot -------------------------------------
+# ADR-0103: mount /contents with the shared musicos-media group (GID 3010) so
+# non-root musicos-webd can write to /contents/Music without world-writable 0777.
+# The initramfs binds /contents before switch_root with default root-only masks;
+# while /data (loop1) is not yet attached, unmount and remount with gid=3010 if
+# possible (falling back to remount,rw if /contents holds a legacy loop rootfs).
+CONTENTS_VFAT_OPTS="rw,gid=3010,fmask=0002,dmask=0002,codepage=437,iocharset=iso8859-1,shortname=mixed,utf8,errors=remount-ro"
+if mountpoint -q /contents; then
+	if umount /contents 2>/dev/null; then
+		mount -t vfat -o "$CONTENTS_VFAT_OPTS" /dev/block/mmcblk0p29 /contents 2>/dev/null || \
+			mount -t vfat -o rw,gid=3010,fmask=0002,dmask=0002,utf8 /dev/block/mmcblk0p29 /contents 2>/dev/null || \
+			mount -t vfat -o rw,umask=0000 /dev/block/mmcblk0p29 /contents || \
+			log "remount /contents with media gid failed"
+	else
+		mount -o remount,rw /contents 2>/dev/null || log "/contents remount rw failed"
+	fi
+else
+	mkdir -p /contents
+	mount -t vfat -o "$CONTENTS_VFAT_OPTS" /dev/block/mmcblk0p29 /contents 2>/dev/null || \
+		mount -t vfat -o rw,gid=3010,fmask=0002,dmask=0002,utf8 /dev/block/mmcblk0p29 /contents 2>/dev/null || \
+		mount -t vfat -o rw,umask=0000 /dev/block/mmcblk0p29 /contents || \
+		log "mount /contents failed"
+fi
+mountpoint -q /contents && persist_log "contents mounted"
+
+# --- /data: writable layer backed by a file on /contents ------------------
+DATA_IMG=/contents/musicOS/data.ext4
+DATA_LOOP=/dev/loop1
+
+try_mount_data() {
+	[ -f "$DATA_IMG" ] || return 1
+	mknod_if_missing "$DATA_LOOP" b 7 1 660
+	losetup -d "$DATA_LOOP" 2>/dev/null
+	losetup "$DATA_LOOP" "$DATA_IMG" 2>/dev/null || return 1
+	if mount -t ext4 "$DATA_LOOP" /data; then
+		return 0
+	fi
+	losetup -d "$DATA_LOOP" 2>/dev/null
+	return 1
+}
+
+if mountpoint -q /contents && ! try_mount_data; then
+	if [ -d /contents/musicOS ] && [ ! -f "$DATA_IMG" ]; then
+		log "creating $DATA_IMG (64 MiB)"
+		if truncate -s 64M "$DATA_IMG" 2>/dev/null && \
+		   mkfs.ext4 -q -F -O '^64bit,^metadata_csum,^orphan_file' "$DATA_IMG" 2>/dev/null; then
+			try_mount_data || log "mount new data image failed"
+		fi
+	fi
+fi
+if ! mountpoint -q /data; then
+	log "/data falls back to tmpfs (state will not persist)"
+	mount -t tmpfs -o mode=0755,size=32m tmpfs /data || log "mount /data failed"
+fi
+# --- state root on p27 (/opt3) -------------------------------------------
+# Config, databases, logs, session, EQ profiles and Bluetooth keys live on
+# p27 instead of the 64 MiB loop under /contents: they survive a /contents
+# wipe and stay off VFAT.  /data keeps only scratch space for debug tools.
+STATE=/opt3/musicOS/data
+if ! mountpoint -q /opt3; then
+	mknod_if_missing /dev/block/mmcblk0p27 b 179 27 660
+	mount -t ext4 /dev/block/mmcblk0p27 /opt3 2>/dev/null || 		log "opt3 mount failed"
+fi
+if mountpoint -q /opt3; then
+	mount -o remount,rw /opt3 2>/dev/null || log "opt3 remount rw failed"
+fi
+if ! mountpoint -q /opt3; then
+	log "opt3 unavailable; state falls back to tmpfs (not persistent)"
+	mount -t tmpfs -o mode=0755,size=32m tmpfs /opt3 2>/dev/null || true
+fi
+if mkdir -p "$STATE" "$STATE/cache" "$STATE/eq" "$STATE/bluetooth" \
+	"$STATE/cover-cache" "$STATE/web" 2>/dev/null; then
+	chown 3020:3020 "$STATE/web" 2>/dev/null || true
+	chmod 0700 "$STATE/web" 2>/dev/null || true
+	# One-time migration from the old /data/musicos state volume.
+	if [ -d /data/musicos ] && [ ! -e "$STATE/library.db" ]; then
+		log "migrating /data/musicos -> $STATE"
+		cp -a /data/musicos/. "$STATE"/ 2>/dev/null || \
+			log "state migration incomplete"
+		sync
+	fi
+	log "state root $STATE ready"
+else
+	log "state root $STATE not writable"
+fi
+
+# --- network loopback & base hostname -------------------------------------
+# Buildroot's generic S40network is pruned in post-build.sh, so bring lo up
+# here for 127.0.0.1 / ::1 (needed by musicos-webd Tunnel/LAN modes and RPC).
+ip link set lo up 2>/dev/null || ifconfig lo 127.0.0.1 up 2>/dev/null || true
+if [ -r /etc/hostname ]; then
+	hostname -F /etc/hostname 2>/dev/null || true
+fi
+
+# --- hotplug (SD/USB later; mdev is not required for boot) ----------------
+if [ -w /proc/sys/kernel/hotplug ]; then
+	echo /sbin/mdev > /proc/sys/kernel/hotplug 2>/dev/null
+fi
+
+msg="rootfs ready (root=ro, contents=$(mountpoint -q /contents && echo mounted || echo no), data=$(mountpoint -q /data && echo mounted || echo no), state=$(mountpoint -q /opt3 && echo opt3 || echo tmpfs))"
+log "$msg"
+persist_log "$msg"

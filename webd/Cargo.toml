@@ -1,0 +1,44 @@
+[package]
+name = "musicos-webd"
+version = "0.1.0"
+edition = "2024"
+description = "musicOS Wi-Fi HTTP/REST + Web UI + MCP daemon (ADR-0103)"
+license = "MIT"
+
+[dependencies]
+# Minimal tokio feature set (ADR-0103 D6): single-threaded current_thread
+# runtime + bounded spawn_blocking pool. Never enable `full` or `tokio-uring`.
+tokio = { version = "1", default-features = false, features = [
+    "rt",
+    "net",
+    "io-util",
+    "time",
+    "sync",
+    "signal",
+    "fs",
+] }
+axum = { version = "0.8", default-features = false, features = [
+    "tokio",
+    "http1",
+    "json",
+    "query",
+    "matched-path",
+] }
+http-body = "1"
+http-body-util = "0.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+subtle = "2"
+getrandom = "0.3"
+libc = "0.2"
+
+[dev-dependencies]
+tower = { version = "0.5", default-features = false, features = ["util"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

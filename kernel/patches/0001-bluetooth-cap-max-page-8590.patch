@@ -1,0 +1,14 @@
+--- a/net/bluetooth/hci_event.c
++++ b/net/bluetooth/hci_event.c
+@@ -544,7 +544,10 @@
+ 	if (rp->status)
+ 		return;
+ 
+-	hdev->max_page = rp->max_page;
++	/* MT8590 reports max_page >= 2 but returns Command Disallowed
++	 * (0x30) for page 2, which makes the 3.10 init sequence fail.
++	 * Only page 1 is usable for this controller. */
++	hdev->max_page = rp->max_page > 1 ? 1 : rp->max_page;
+ 
+ 	if (rp->page < HCI_MAX_PAGES)
+ 		memcpy(hdev->features[rp->page], rp->features, 8);

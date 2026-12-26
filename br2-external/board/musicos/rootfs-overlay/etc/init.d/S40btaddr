@@ -1,0 +1,60 @@
+#!/bin/sh
+#
+# S40btaddr - keep BlueZ bond storage valid while the controller advertises
+# the real public address (programmed later by the player).
+#
+# BlueZ keys /var/lib/bluetooth/<addr> by Adapter1.Address, which is the
+# chip-default address at boot.  A manual bluetoothd restart can instead
+# cache the real address, so mirror device entries between both directories.
+#
+# This script only touches files; it must NOT restart bluetoothd.  Doing that
+# here re-ran the A2DP profile probe before BlueALSA had registered its
+# endpoints; the Audio Sink SDP record went missing and the phone, after
+# pairing, got an empty SDP response and an AVDTP PSM 25 "not supported".
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+LOG=/var/log/bt.log
+FILE=/run/p28/BT_Addr
+DEFAULT_ADDRS="00:00:46:85:90:01 00:00:00:00:00:00"
+
+log() {
+	echo "btaddr: $*" >>"$LOG" 2>/dev/null
+	echo "musicos-btaddr: $*" >/dev/kmsg 2>/dev/null || true
+}
+
+[ -r "$FILE" ] || { log "no $FILE; bond sync skipped"; exit 0; }
+
+set -- $(od -An -tx1 -N6 "$FILE")
+[ "$#" -eq 6 ] || { log "bad $FILE"; exit 0; }
+
+# Sony stores the address MSB-first; BlueZ uses the uppercase printed form.
+PRINTED="$(printf '%s:%s:%s:%s:%s:%s' "$1" "$2" "$3" "$4" "$5" "$6" | tr 'a-f' 'A-F')"
+NEW_DIR=/opt3/musicOS/data/bluetooth/$PRINTED
+
+sync_dir() {
+	src=$1
+	dst=$2
+	[ -d "$src" ] || return 0
+	mkdir -p "$dst/cache"
+	for d in "$src"/*; do
+		[ -d "$d" ] || continue
+		b=${d##*/}
+		[ "$b" = cache ] && continue
+		[ -e "$dst/$b" ] || cp -a "$d" "$dst/$b" 2>/dev/null
+		if [ -d "$src/cache/$b" ] && [ ! -e "$dst/cache/$b" ]; then
+			cp -a "$src/cache/$b" "$dst/cache/$b" 2>/dev/null
+		fi
+	done
+}
+
+for OLD_ADDR in $DEFAULT_ADDRS; do
+	OLD_DIR=/opt3/musicOS/data/bluetooth/$OLD_ADDR
+	[ "$OLD_DIR" != "$NEW_DIR" ] || continue
+	sync_dir "$OLD_DIR" "$NEW_DIR"
+	sync_dir "$NEW_DIR" "$OLD_DIR"
+done
+
+log "bond storage mirrored for $PRINTED"
+exit 0

@@ -1,0 +1,21 @@
+config BR2_PACKAGE_MALI_BLOB
+	bool "mali-blob (proprietary Mali EGL/GLES)"
+	help
+	  Install the closed-source Mali userspace from the device
+	  (libMali_linux.so, exposed as libEGL.so / libGLESv2.so).
+
+	  The blob is NOT redistributable and is NOT part of this
+	  repository; point BR2_PACKAGE_MALI_BLOB_DIR at a local copy.
+	  See docs/decisions/0003-rootfs-buildroot.md and docs/buildroot.md.
+
+if BR2_PACKAGE_MALI_BLOB
+
+config BR2_PACKAGE_MALI_BLOB_DIR
+	string "Mali blob directory"
+	default "../../third_party/device-libs"
+	help
+	  Directory containing libMali_linux.so, or libEGL.so (the same
+	  blob under the name used by the EGL demo). Relative paths are
+	  resolved against the br2-external tree.
+
+endif

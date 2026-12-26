@@ -1,0 +1,34 @@
+#!/bin/sh
+#
+# Start the independent low-battery cutoff daemon before the player.  It must
+# survive a player crash, so it is a separate process, not a player thread.
+
+DAEMON="musicos-battd"
+PIDFILE="/run/musicos-battd.pid"
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+case "$1" in
+start)
+	[ -x "/usr/sbin/$DAEMON" ] || exit 0
+	echo -n "Starting $DAEMON... "
+	start-stop-daemon -S -b -m -p "$PIDFILE" -x "/usr/sbin/$DAEMON"
+	[ $? -eq 0 ] && echo "OK" || echo "ERROR"
+	;;
+stop)
+	echo -n "Stopping $DAEMON... "
+	start-stop-daemon -K -p "$PIDFILE"
+	[ $? -eq 0 ] && echo "OK" || echo "ERROR"
+	;;
+restart)
+	"$0" stop
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac
+
+exit $?

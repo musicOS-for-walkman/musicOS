@@ -1,0 +1,56 @@
+#!/bin/sh
+#
+# HW-04i: BlueALSA A2DP daemon, after bluetoothd (S40) and its D-Bus system
+# bus (S30).  It registers the A2DP source endpoint (player -> headset) and the
+# A2DP sink endpoint (phone/PC -> player, ADR-0037); both directions appear as
+# "bluealsa" ALSA PCMs.
+#
+# --a2dp-volume makes the BlueALSA PCM volume control native: the player sets
+# it from its volume slider and bluealsa forwards it to BlueZ
+# MediaTransport1.Volume, so the headset's own volume follows (AVRCP).  Without
+# it bluealsa only scales PCM server-side and the headset volume stays put.
+#
+# -c ldac is required: in BlueALSA 4.3.1 the LDAC SEPs have no `.enabled = true`
+# in their definitions (only SBC/AAC do), so without this flag the LDAC
+# source/sink endpoints are never registered with BlueZ at all - compilation
+# with HAVE_LDAC_DECODE is not enough (2026-10-28: phone fell back to SBC).
+DAEMON="bluealsa"
+PIDFILE="/var/run/$DAEMON.pid"
+ARGS="-p a2dp-source -p a2dp-sink -c ldac --a2dp-volume"
+
+# Apply persisted LDAC quality preference from bt.conf when present.
+BT_CONF="/opt3/musicOS/data/bt.conf"
+if [ -r "$BT_CONF" ]; then
+	ldac_q="$(awk -F= '/^ldac_quality=/{print $2; exit}' "$BT_CONF" 2>/dev/null | tr -d ' \r\n')"
+	case "$ldac_q" in
+		abr) ARGS="$ARGS --ldac-abr" ;;
+		hq|sq|mq) ARGS="$ARGS --ldac-eqmid=$ldac_q" ;;
+	esac
+fi
+
+start() {
+	[ -x "/usr/bin/$DAEMON" ] || return 0
+	printf 'Starting %s: ' "$DAEMON"
+	start-stop-daemon --start --background --make-pidfile \
+		--pidfile "$PIDFILE" --exec "/usr/bin/$DAEMON" -- $ARGS
+	status=$?
+	[ "$status" -eq 0 ] && echo "OK" || echo "FAIL"
+	return "$status"
+}
+
+stop() {
+	printf 'Stopping %s: ' "$DAEMON"
+	start-stop-daemon --stop --pidfile "$PIDFILE" \
+		--exec "/usr/bin/$DAEMON"
+	status=$?
+	[ "$status" -eq 0 ] && echo "OK" || echo "FAIL"
+	rm -f "$PIDFILE"
+	return "$status"
+}
+
+case "$1" in
+	start|stop|restart)
+		if [ "$1" = restart ]; then stop; start; else "$1"; fi
+		;;
+	*) echo "Usage: $0 {start|stop|restart}"; exit 1 ;;
+esac

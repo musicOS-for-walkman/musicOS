@@ -1,0 +1,24 @@
+config BR2_PACKAGE_SONY_ADBD
+	bool "sony-adbd (development only)"
+	depends on !BR2_STATIC_LIBS
+	help
+	  Install Sony's adbd and the libraries it needs. This is a
+	  development/escape-hatch package: it lets the stock adb client
+	  talk to the device while the native musicOS service has no
+	  debug channel of its own yet.
+
+	  The binaries are Sony proprietary code and are NOT part of this
+	  repository. Point BR2_PACKAGE_SONY_ADBD_DIR at a local directory
+	  containing adbd and its libc++/libcxxrt libraries.
+
+if BR2_PACKAGE_SONY_ADBD
+
+config BR2_PACKAGE_SONY_ADBD_DIR
+	string "Sony adbd directory"
+	default ""
+	help
+	  Directory with the stock adbd binary and the shared libraries it
+	  needs (libc++, libcxxrt, libgcc_s, ...). Relative paths are
+	  resolved against the br2-external tree.
+
+endif

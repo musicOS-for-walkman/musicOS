@@ -1,0 +1,151 @@
+# musicOS — Sony NW-ZX300A (MT8590, Cortex-A7, glibc)
+#
+# Buildroot LTS version is pinned in board/musicos/buildroot-version and
+# scripts/buildroot.sh. This file is the source of truth for the target.
+#
+#   ./scripts/buildroot.sh menuconfig     # edit out/musicos/.config
+#   ./scripts/buildroot.sh savedefconfig  # normalize THIS file (drops comments)
+#   ./scripts/buildroot.sh reconfigure    # reset .config from THIS file
+#
+# See docs/buildroot.md and docs/decisions/0003-rootfs-buildroot.md.
+
+# --- Local package patches ------------------------------------------------
+# br2-external/patches/bluez5_utils/0001-adapter-use-real-bdaddr.patch
+BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_MUSICOS_PATH)/patches"
+
+# --- Architecture ---------------------------------------------------------
+BR2_arm=y
+BR2_cortex_a7=y
+BR2_ARM_EABIHF=y
+BR2_ARM_FPU_NEON_VFPV4=y
+BR2_TARGET_OPTIMIZATION="-Os -pipe"
+
+# --- Toolchain ------------------------------------------------------------
+# glibc, not musl: libMali_linux.so and Sony adbd are glibc binaries
+# (ADR-0003). Headers are 5.10 (oldest offered by Buildroot) plus glibc
+# compatibility shims, because the stock kernel is 3.10.26 and glibc would
+# otherwise refuse to run on it.
+BR2_TOOLCHAIN_BUILDROOT_GLIBC=y
+BR2_TOOLCHAIN_BUILDROOT_CXX=y
+BR2_KERNEL_HEADERS_5_10=y
+BR2_PACKAGE_GLIBC_KERNEL_COMPAT=y
+
+# --- System ---------------------------------------------------------------
+BR2_INIT_BUSYBOX=y
+BR2_ROOTFS_DEVICE_CREATION_STATIC=y
+BR2_TARGET_GENERIC_HOSTNAME="musicos"
+BR2_TARGET_GENERIC_ISSUE="musicOS (NW-ZX300A)"
+BR2_TARGET_GENERIC_GETTY_PORT=""
+# The rootfs is mounted read-only; /data, /var, /tmp and /dev are set up by
+# board/musicos/rootfs-overlay/etc/init.d/S00musicos.
+# BR2_TARGET_GENERIC_REMOUNT_ROOTFS_RW is not set
+BR2_TARGET_TZ_INFO=y
+BR2_TARGET_TZ_ZONELIST="default"
+BR2_TARGET_LOCALTIME="Asia/Shanghai"
+BR2_GENERATE_LOCALE="C.UTF-8 zh_CN.UTF-8"
+
+# --- Filesystem -----------------------------------------------------------
+BR2_TARGET_ROOTFS_EXT2=y
+BR2_TARGET_ROOTFS_EXT2_4=y
+BR2_TARGET_ROOTFS_EXT2_SIZE="128M"
+BR2_TARGET_ROOTFS_EXT2_RESBLKS=1
+BR2_TARGET_ROOTFS_EXT2_LABEL="musicos-rootfs"
+# stock kernel is 3.10: no 64bit / metadata_csum / orphan_file ext4 features
+BR2_TARGET_ROOTFS_EXT2_MKFS_OPTIONS="-O ^64bit,^metadata_csum,^orphan_file"
+
+# --- musicOS board hooks --------------------------------------------------
+BR2_ROOTFS_OVERLAY="$(BR2_EXTERNAL_MUSICOS_PATH)/board/musicos/rootfs-overlay"
+BR2_ROOTFS_USERS_TABLES="$(BR2_EXTERNAL_MUSICOS_PATH)/board/musicos/users-table.txt"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$(BR2_EXTERNAL_MUSICOS_PATH)/board/musicos/post-build.sh"
+BR2_ROOTFS_POST_IMAGE_SCRIPT="$(BR2_EXTERNAL_MUSICOS_PATH)/board/musicos/post-image.sh"
+
+# --- Packages (M3 skeleton, see docs/TODO.md RFS-07) ----------------------
+BR2_PACKAGE_BUSYBOX=y
+BR2_PACKAGE_ALSA_LIB=y
+BR2_PACKAGE_ALSA_UTILS=y
+# aplay/arecord/amixer/speaker-test are needed for the RFS-05 smoke tests and
+# for basic volume control; the alsa-utils sub-options default to off.
+BR2_PACKAGE_ALSA_UTILS_APLAY=y
+BR2_PACKAGE_ALSA_UTILS_AMIXER=y
+BR2_PACKAGE_ALSA_UTILS_SPEAKER_TEST=y
+BR2_PACKAGE_FREETYPE=y
+BR2_PACKAGE_JPEG=y
+BR2_PACKAGE_JPEG_TURBO=y
+BR2_PACKAGE_FLAC=y
+BR2_PACKAGE_MPG123=y
+BR2_PACKAGE_FFMPEG=y
+BR2_PACKAGE_FFMPEG_FFMPEG=n
+BR2_PACKAGE_FFMPEG_FFPROBE=n
+BR2_PACKAGE_FFMPEG_SWSCALE=n
+BR2_PACKAGE_FFMPEG_GPL=n
+BR2_PACKAGE_FFMPEG_DECODERS="all"
+BR2_PACKAGE_FFMPEG_DEMUXERS="all"
+BR2_PACKAGE_FFMPEG_PARSERS="all"
+BR2_PACKAGE_FFMPEG_PROTOCOLS="file"
+BR2_PACKAGE_FFMPEG_FILTERS="anull"
+BR2_PACKAGE_FFMPEG_BSFS=""
+BR2_PACKAGE_FFMPEG_INDEVS=n
+BR2_PACKAGE_FFMPEG_OUTDEVS=n
+BR2_PACKAGE_SQLITE=y
+# Media-library tags: TagLib reads beets ARTISTS/albumartist; libunistring
+# supplies NFKC + casefold for the no-MBID artist identity (ADR-0019).
+BR2_PACKAGE_TAGLIB=y
+BR2_PACKAGE_LIBUNISTRING=y
+# Rootfs adb debug channel: Buildroot's own adbd (no Sony blob).
+BR2_PACKAGE_ANDROID_TOOLS=y
+BR2_PACKAGE_ANDROID_TOOLS_ADBD=y
+BR2_PACKAGE_E2FSPROGS=y
+BR2_PACKAGE_E2FSPROGS_RESIZE2FS=y
+BR2_PACKAGE_DOSFSTOOLS=y
+
+# Bluetooth source (HW-04i): BlueZ + BlueALSA + D-Bus/GLib/sbc.  BR/EDR-only
+# is enforced later in /etc/bluetooth/main.conf (MT8590 LE init crashes the
+# firmware); the kernel BT core/hci_stp modules are built out-of-tree from
+# kernel/ and staged separately.
+BR2_PACKAGE_DBUS=y
+BR2_PACKAGE_LIBGLIB2=y
+BR2_PACKAGE_SBC=y
+BR2_PACKAGE_ALSA_PLUGINS=y
+BR2_PACKAGE_LIBSAMPLERATE=y
+BR2_PACKAGE_BLUEZ5_UTILS=y
+BR2_PACKAGE_BLUEZ5_UTILS_CLIENT=y
+BR2_PACKAGE_BLUEZ5_UTILS_MONITOR=y
+BR2_PACKAGE_BLUEZ5_UTILS_TOOLS=y
+BR2_PACKAGE_BLUEZ5_UTILS_DEPRECATED=y
+BR2_PACKAGE_BLUEZ5_UTILS_PLUGINS_AUDIO=y
+BR2_PACKAGE_MUSICOS_BLUEZ_ALSA=y
+
+# Wi-Fi (ADR-0101): Open + WPA/WPA2-PSK (including WPA2/WPA3 mixed) over nl80211.
+# EAP/WPA3-SAE/WEXT are disabled by design; DHCP uses BusyBox udhcpc.
+BR2_PACKAGE_WPA_SUPPLICANT=y
+BR2_PACKAGE_WPA_SUPPLICANT_NL80211=y
+# BR2_PACKAGE_WPA_SUPPLICANT_WEXT is not set
+# BR2_PACKAGE_WPA_SUPPLICANT_EAP is not set
+# BR2_PACKAGE_WPA_SUPPLICANT_WPA3 is not set
+BR2_PACKAGE_WPA_SUPPLICANT_CLI=y
+BR2_PACKAGE_WPA_SUPPLICANT_PASSPHRASE=y
+BR2_PACKAGE_WPA_SUPPLICANT_CTRL_IFACE=y
+BR2_PACKAGE_IW=y
+
+# Wireless debug SSH (ADR-0101): server + scp only, key-only auth, managed by
+# musicos-ssh (Buildroot's stock S50dropbear is pruned in post-build.sh).
+BR2_PACKAGE_DROPBEAR=y
+# BR2_PACKAGE_DROPBEAR_CLIENT is not set
+BR2_PACKAGE_DROPBEAR_DISABLE_REVERSEDNS=y
+BR2_PACKAGE_DROPBEAR_SMALL=y
+
+# Shared mDNS/DNS-SD daemon (ADR-0102 Receiver & ADR-0103 Web/MCP):
+# uses existing D-Bus; avahi user gets supplementary GID 3003 via users-table.txt.
+BR2_PACKAGE_AVAHI=y
+BR2_PACKAGE_AVAHI_AUTOIPD=n
+BR2_PACKAGE_AVAHI_DAEMON=y
+
+# Native player as a first-class package (RFS-13): a clean build produces a
+# complete rootfs; post-build.sh only verifies the binary and records its md5.
+BR2_PACKAGE_MUSICOS_PLAYER=y
+# Independent Rust HTTP/REST + Web UI + MCP daemon (ADR-0103).
+BR2_PACKAGE_MUSICOS_WEBD=y
+
+# Proprietary/optional packages are opt-in and need local blobs:
+# BR2_PACKAGE_MALI_BLOB is not set
+# BR2_PACKAGE_SONY_ADBD is not set

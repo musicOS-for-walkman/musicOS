@@ -1,0 +1,7 @@
+config BR2_PACKAGE_MUSICOS_WEBD
+	bool "musicos-webd (Rust Wi-Fi HTTP/REST + Web UI + MCP daemon)"
+	help
+	  Independent Rust HTTP/REST + Web UI + MCP synchronization daemon
+	  for musicOS (ADR-0103). Built out of the work tree with the host
+	  Rust toolchain targeting armv7-unknown-linux-gnueabihf and linked
+	  against this Buildroot tree's glibc sysroot.

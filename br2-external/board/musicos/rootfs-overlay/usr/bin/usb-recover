@@ -1,0 +1,192 @@
+#!/bin/sh
+#
+# Recover the USB gadget after a mem resume (PWR-20/27).
+#
+# Sony's UsbMgrServiceFw does not unbind musb-hdrc.  On resume it switches the
+# MTK OTG state idle -> device through /sys/devices/platform/mt_usb/mode and
+# reconfigures android_usb.  This is the same driver-sanctioned path: no
+# musb_remove(), so the MTK khubd_poll thread can't dereference freed state.
+#
+# This script is safe to run from the resume hook and from S92usb; a flock
+# prevents concurrent runs.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+SYS="${SYS:-/sys}"
+USB="$SYS/class/android_usb/android0"
+LOG="${LOG:-/contents/musicOS/usb.log}"
+INIT="${INIT:-/etc/init.d/S91adbd}"
+RECOVER_LOCK=/tmp/usb-recover.lock
+MODE_LOCK=/run/musicos/usb-mode.lock
+MODE_MAIN="$SYS/devices/platform/mt_usb/mode"
+MODE_CHILD="$SYS/devices/platform/mt_usb/musb-hdrc.0/mode"
+
+log() {
+    printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$LOG" 2>/dev/null || true
+}
+
+state_line() {
+    printf 'enable=%s state=%s functions=%s udc=%s' \
+        "$(cat "$USB/enable" 2>/dev/null)" \
+        "$(cat "$USB/state" 2>/dev/null)" \
+        "$(cat "$USB/functions" 2>/dev/null)" \
+        "$(cat "$USB/udc" 2>/dev/null)"
+}
+
+log_state() {
+    log "$1: $(state_line)"
+    for u in "$SYS"/class/udc/*; do
+        [ -e "$u" ] || continue
+        log "  udc ${u##*/} current_speed=$(cat "$u/current_speed" 2>/dev/null) soft_connect=$(cat "$u/soft_connect" 2>/dev/null)"
+    done
+}
+
+write_mode() {
+    value="$1"
+    for p in "$MODE_MAIN" "$MODE_CHILD"; do
+        [ -e "$p" ] || continue
+        if printf '%s\n' "$value" >"$p" 2>/dev/null; then
+            log "otg mode $value -> $p"
+            return 0
+        fi
+        log "otg mode $value failed: $p"
+    done
+    log "no writable OTG mode path"
+    return 1
+}
+
+exec 9>"$RECOVER_LOCK"
+flock -n 9 || { log "usb-recover already running"; exit 0; }
+
+# The player holds this same lock while UMS or USB DAC owns the gadget.  If it
+# is held, recovery must not touch USB at all.
+mkdir -p /run/musicos
+exec 8>"$MODE_LOCK"
+flock -n 8 || { log "usb-recover skipped: USB mode lock busy"; exit 0; }
+if [ -e /run/musicos/ums.fault ]; then
+    log "usb-recover skipped: UMS fault must be recovered by the player"
+    exit 0
+fi
+
+# USB DAC owns the gadget while its worker is alive.  The marker alone can be
+# stale after a crash, so require a fresh heartbeat (guard refreshes it once a
+# second; 10 s allows for a slow adb restore).
+dac_active() {
+    [ -e /tmp/usbdac.active ] || return 1
+    now=$(date +%s)
+    last=$(date -r /tmp/usbdac.heartbeat +%s 2>/dev/null || echo 0)
+    [ $((now - last)) -le 10 ]
+}
+
+if dac_active; then
+    log "usb-recover skipped: USB DAC active (fresh heartbeat)"
+    exit 0
+fi
+
+STATE="$(cat "$USB/state" 2>/dev/null || echo unknown)"
+if [ -e /run/musicos/ums.active ]; then
+    log "usb-recover skipped: UMS active"
+    exit 0
+fi
+# S92 may have observed DISCONNECTED just before enumeration completed.  Re-read
+# under the lock so a working USB is never reset by the race.
+if [ "$STATE" = "CONFIGURED" ]; then
+    log "usb-recover skipped: already CONFIGURED"
+    exit 0
+fi
+
+FUNCS="$(cat "$USB/functions" 2>/dev/null || true)"
+case "$FUNCS" in
+*audio*|*uac*)
+    if [ "$STATE" = "CONFIGURED" ]; then
+        log "usb-recover skipped: functions=$FUNCS state=CONFIGURED (USB DAC)"
+        exit 0
+    fi
+    log "usb-recover: functions=$FUNCS but state=$STATE; forcing adb recovery"
+    ;;
+esac
+
+log "usb-recover start"
+log_state "before"
+
+# Sony sequence: idle, then device.  mt_usb_store_mode(0) calls
+# mt_usb20_sw_connect(false), (1) calls mt_usb20_sw_connect(true) -> musb_start.
+write_mode 0
+sleep 1
+if [ -e /run/musicos/ums.active ]; then
+    log "usb-recover aborted: UMS became active during OTG reset"
+    exit 0
+fi
+if dac_active; then
+    log "usb-recover aborted: USB DAC became active during OTG reset"
+    exit 0
+fi
+write_mode 1
+sleep 1
+# The UMS marker is set by the player before it stops usb-watch; re-check after
+# both sleeps so recovery cannot overwrite functions=mass_storage mid-switch.
+if [ -e /run/musicos/ums.active ]; then
+    log "usb-recover aborted: UMS became active before gadget re-apply"
+    exit 0
+fi
+if dac_active; then
+    log "usb-recover aborted: USB DAC became active before gadget re-apply"
+    exit 0
+fi
+
+# Re-apply the gadget configuration after the OTG transition.
+printf '0\n' >"$USB/enable" 2>/dev/null || true
+printf '054C\n' >"$USB/idVendor" 2>/dev/null || true
+printf '0B8B\n' >"$USB/idProduct" 2>/dev/null || true
+printf '0\n' >"$USB/SelfPowered" 2>/dev/null || true
+printf '500\n' >"$USB/MaxPower" 2>/dev/null || true
+if ! printf 'adb\n' >"$USB/functions" 2>/dev/null; then
+    log "usb-recover aborted: cannot write functions=adb"
+    exit 1
+fi
+if [ "$(cat "$USB/functions" 2>/dev/null)" != "adb" ]; then
+    log "usb-recover aborted: functions did not return to adb"
+    exit 1
+fi
+printf '1\n' >"$USB/enable" 2>/dev/null || true
+sleep 1
+
+# A UMS session may have handed p29 to the host (writable internal LUN) and
+# the player can die before storage_ums_stop() puts it back.  Recovery is the
+# last code that runs on this path, so restore the mounts here too.
+if [ ! -d /contents ] || ! mountpoint -q /contents; then
+    /bin/mount -t vfat -o rw,fmask=0022,dmask=0022,codepage=437,\
+iocharset=iso8859-1,shortname=mixed,utf8,errors=remount-ro \
+        /dev/block/mmcblk0p29 /contents 2>/dev/null || \
+    /bin/mount -t vfat -o rw,umask=0000 /dev/block/mmcblk0p29 /contents 2>/dev/null || true
+fi
+if [ -f /contents/musicOS/data.ext4 ] && ! mountpoint -q /data; then
+    /sbin/losetup /dev/loop1 /contents/musicOS/data.ext4 2>/dev/null || true
+    /bin/mount -t ext4 /dev/loop1 /data 2>/dev/null || true
+fi
+if ! mountpoint -q /contents; then
+    echo 1 >/run/musicos/ums.fault 2>/dev/null
+    log "usb-recover: /contents remount failed"
+    exit 1
+fi
+if [ -f /contents/musicOS/data.ext4 ] && ! mountpoint -q /data; then
+    echo 1 >/run/musicos/ums.fault 2>/dev/null
+    log "usb-recover: /data remount failed"
+    exit 1
+fi
+
+# S91adbd re-applies the identity/functions and starts a fresh adbd.  Drop
+# both flocks first: the adbd started below outlives this script, and a shell
+# fd without O_CLOEXEC is inherited across fork/exec.  Leaving fd 8 open made
+# the long-lived adbd hold usb-mode.lock forever, so every later UMS / USB-DAC
+# acquire failed with EWOULDBLOCK until adbd was restarted.
+exec 8>&-
+exec 9>&-
+if [ -x "$INIT" ]; then
+    "$INIT" restart >>"$LOG" 2>&1 || true
+fi
+
+sleep 1
+log_state "after"
+log "usb-recover done"

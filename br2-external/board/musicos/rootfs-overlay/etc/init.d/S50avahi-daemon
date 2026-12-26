@@ -1,0 +1,46 @@
+#!/bin/sh
+#
+# musicOS Avahi mDNS/DNS-SD daemon (ADR-0102 / ADR-0103).
+# Runs independently of musicos-webd so Web/MCP and AirPlay share UDP 5353.
+
+DAEMON=/usr/sbin/avahi-daemon
+
+set_mdns_hostname() {
+    # Derive a deterministic per-device hostname `walkman-<6hex>` from the
+    # 6-byte binary Sony BT address mounted by S34wmt so ZX300A and WM1A never
+    # collide on the same LAN. Fall back to /etc/hostname if unavailable.
+    if [ -r /run/p28/BT_Addr ]; then
+        set -- $(od -An -tx1 -N6 /run/p28/BT_Addr 2>/dev/null)
+        if [ "$#" -eq 6 ]; then
+            hostname "walkman-${4}${5}${6}" 2>/dev/null && return 0
+        fi
+    fi
+    if [ -r /etc/hostname ]; then
+        hostname -F /etc/hostname 2>/dev/null || true
+    fi
+}
+
+case "$1" in
+    start)
+        set_mdns_hostname
+        mkdir -p /run/avahi/services /run/avahi-daemon
+        chown avahi:avahi /run/avahi-daemon 2>/dev/null || true
+        if ! "$DAEMON" -c 2>/dev/null; then
+            "$DAEMON" -D
+        fi
+        ;;
+    stop)
+        "$DAEMON" -c 2>/dev/null && "$DAEMON" -k
+        ;;
+    reload)
+        "$DAEMON" -c 2>/dev/null && "$DAEMON" -r
+        ;;
+    restart)
+        "$0" stop
+        "$0" start
+        ;;
+    *)
+        echo "Usage: $0 {start|stop|reload|restart}" >&2
+        exit 1
+        ;;
+esac

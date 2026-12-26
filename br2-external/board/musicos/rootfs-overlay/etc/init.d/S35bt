@@ -1,0 +1,85 @@
+#!/bin/sh
+#
+# S35bt - bring up the MediaTek BT transport and the Linux B1 stack before
+# bluetoothd (S40) and bluealsa (S41) start.
+#
+# Shared CONSYS WMT bring-up (/system, /run/p28, mtk_stp_wmt_soc, wmt_setup,
+# 6620_launcherA) lives in S34wmt (ADR-0101).
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+BT_DIR="${BT_DIR:-/opt3/musicOS/data/bt}"
+[ -d "$BT_DIR" ] || BT_DIR=/contents/musicOS/bt
+LOG=/var/log/bt.log
+SYS_MOD=/system/lib/modules
+MOD_DIR="$BT_DIR/modules"
+
+log() {
+	echo "bt: $*" >>"$LOG" 2>/dev/null
+	echo "musicos-bt: $*" >/dev/kmsg 2>/dev/null || true
+}
+
+loaded() {
+	[ -d "/sys/module/$1" ]
+}
+
+insmod_once() {
+	name="$1"
+	file="$2"
+	if loaded "$name"; then
+		log "$name already loaded"
+		return 0
+	fi
+	[ -f "$file" ] || { log "missing module $file"; return 1; }
+	insmod "$file" || { log "insmod $file failed"; return 1; }
+	log "insmod $name ok"
+}
+
+do_start() {
+	mkdir -p /var/log /var/run /opt3/musicOS/data/bluetooth
+	# BlueZ stores bonds under /var/lib/bluetooth; /var is tmpfs in this
+	# read-only rootfs, so point it at /opt3/musicOS/data to survive reboots.
+	if [ ! -L /var/lib/bluetooth ]; then
+		rm -rf /var/lib/bluetooth
+		ln -s /opt3/musicOS/data/bluetooth /var/lib/bluetooth
+	fi
+	log "start (payload $BT_DIR)"
+
+	if ! loaded mtk_stp_wmt_soc && [ -x /etc/init.d/S34wmt ]; then
+		/etc/init.d/S34wmt start
+	fi
+
+	if [ ! -d "$MOD_DIR" ]; then
+		log "no module payload at $MOD_DIR; BT skipped"
+		return 0
+	fi
+
+	insmod_once mtk_stp_bt_soc "$SYS_MOD/mtk_stp_bt_soc.ko" || return 0
+	insmod_once bluetooth "$MOD_DIR/bluetooth.ko" || return 0
+	insmod_once hci_stp "$MOD_DIR/hci_stp.ko" || return 0
+
+	i=0
+	while [ "$i" -lt 20 ] && [ ! -d /sys/class/bluetooth/hci0 ]; do
+		i=$((i + 1))
+		sleep 0.1
+	done
+	if [ -r /sys/class/bluetooth/hci0/address ]; then
+		log "hci0 up address=$(cat /sys/class/bluetooth/hci0/address)"
+	else
+		log "hci0 did not appear"
+	fi
+}
+
+do_stop() {
+	# Do not rmmod bluetooth/hci_stp/WMT here: WMT unload on a live system
+	# has caused a reboot.  A reboot is the supported reset path.
+	return 0
+}
+
+case "$1" in
+	start) do_start ;;
+	stop) do_stop ;;
+	restart) do_stop; do_start ;;
+	*) echo "Usage: $0 {start|stop|restart}"; exit 1 ;;
+esac

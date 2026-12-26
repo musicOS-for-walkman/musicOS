@@ -1,0 +1,118 @@
+#!/bin/sh
+#
+# S36wifi - stage CONSYS Wi-Fi kernel modules (cfg80211, mtk_wmt_wifi_soc,
+# wlan_mt) and persistent directories without powering on the radio (ADR-0101).
+#
+# Radio power (/dev/wmtWifi), wpa_supplicant, and udhcpc are owned by musicosd
+# (default off).  A deterministic locally-administered MAC is derived from
+# read-only /run/p28/BT_Addr and passed via wlan_mt's wlan_mac module parameter
+# so Sony NVRAM/p28 is never written.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+LOG=/var/log/wifi.log
+WIFI_STATE_DIR=/opt3/musicOS/data/wifi
+SSH_STATE_DIR=/opt3/musicOS/data/ssh
+
+log() {
+	echo "wifi: $*" >>"$LOG" 2>/dev/null
+	echo "musicos-wifi: $*" >/dev/kmsg 2>/dev/null || true
+}
+
+loaded() {
+	[ -d "/sys/module/$1" ]
+}
+
+find_mod_dir() {
+	for d in /usr/lib/musicos/wifi /opt3/musicOS/data/wifi/modules; do
+		if [ -f "$d/cfg80211.ko" ] && \
+		   [ -f "$d/mtk_wmt_wifi_soc.ko" ] && \
+		   [ -f "$d/wlan_mt.ko" ]; then
+			echo "$d"
+			return 0
+		fi
+	done
+	return 1
+}
+
+derive_laa_mac() {
+	[ -r /run/p28/BT_Addr ] || return 1
+	set -- $(od -An -tx1 -N6 /run/p28/BT_Addr 2>/dev/null)
+	[ "$#" -eq 6 ] || return 1
+	b0=$(printf '%02x' $(( (0x$1 | 0x02) & 0xfe )))
+	b5=$(printf '%02x' $(( (0x$6 + 1) & 0xff )))
+	printf '%s:%s:%s:%s:%s:%s' "$b0" "$2" "$3" "$4" "$5" "$b5"
+}
+
+insmod_once() {
+	name="$1"
+	file="$2"
+	shift 2
+	if loaded "$name"; then
+		log "$name already loaded"
+		return 0
+	fi
+	[ -f "$file" ] || { log "missing module $file"; return 1; }
+	insmod "$file" "$@" || { log "insmod $file failed"; return 1; }
+	log "insmod $name ok"
+}
+
+do_start() {
+	mkdir -p /var/log /run/wpa_supplicant
+	mkdir -p "$WIFI_STATE_DIR" "$SSH_STATE_DIR" 2>/dev/null || true
+	chmod 0700 "$WIFI_STATE_DIR" "$SSH_STATE_DIR" 2>/dev/null || true
+
+	if ! loaded mtk_stp_wmt_soc && [ -x /etc/init.d/S34wmt ]; then
+		/etc/init.d/S34wmt start
+	fi
+
+	if ! loaded mtk_stp_wmt_soc; then
+		log "mtk_stp_wmt_soc not loaded; Wi-Fi unavailable"
+		return 0
+	fi
+
+	MOD_DIR="$(find_mod_dir)" || {
+		log "no Wi-Fi modules found; Wi-Fi skipped"
+		return 0
+	}
+
+	MAC="$(derive_laa_mac 2>/dev/null || true)"
+	insmod_once cfg80211 "$MOD_DIR/cfg80211.ko" || return 0
+	insmod_once mtk_wmt_wifi_soc "$MOD_DIR/mtk_wmt_wifi_soc.ko" || return 0
+	if [ -n "$MAC" ]; then
+		insmod_once wlan_mt "$MOD_DIR/wlan_mt.ko" "wlan_mac=$MAC" || return 0
+		log "staged with LAA MAC $MAC (radio stays off until enabled)"
+	else
+		insmod_once wlan_mt "$MOD_DIR/wlan_mt.ko" || return 0
+		log "staged with fallback MAC (no /run/p28/BT_Addr)"
+	fi
+}
+
+do_stop() {
+	if [ -x /usr/bin/musicos-ssh ]; then
+		/usr/bin/musicos-ssh stop >/dev/null 2>&1 || true
+	fi
+	if [ -f /run/udhcpc-wlan0.pid ]; then
+		kill "$(cat /run/udhcpc-wlan0.pid)" 2>/dev/null || true
+		rm -f /run/udhcpc-wlan0.pid
+	fi
+	if [ -x /usr/sbin/wpa_cli ] && [ -S /run/wpa_supplicant/wlan0 ]; then
+		/usr/sbin/wpa_cli -p /run/wpa_supplicant -i wlan0 terminate >/dev/null 2>&1 || true
+	fi
+	if [ -d /sys/class/net/wlan0 ]; then
+		ip link set wlan0 down 2>/dev/null || true
+		if [ -w /dev/wmtWifi ]; then
+			echo 0 > /dev/wmtWifi 2>/dev/null || true
+		fi
+		log "wlan0 powered down"
+	fi
+	# Do not rmmod mtk_stp_wmt_soc on a live system.
+}
+
+case "$1" in
+	start) do_start ;;
+	stop) do_stop ;;
+	restart) do_stop; do_start ;;
+	*) echo "Usage: $0 {start|stop|restart}"; exit 1 ;;
+esac

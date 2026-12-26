@@ -1,0 +1,14 @@
+# musicOS boot stack (ADR-0098 / ADR-0100 Phase 4).
+#
+#   split  - S90musicosd starts /usr/bin/musicosd, S91musicos-ui starts
+#            /usr/bin/musicos-launcher -> /etc/musicos/frontends.json
+#   legacy - developer-only switch; ADR-0100 Phase 4 removed the legacy
+#            single-process /usr/bin/musicos-player binary from shipped images,
+#            so setting "legacy" leaves all player scripts inert (image-level
+#            rollback uses A/B rootfs slots per D-007).
+#
+# Only the first line that is neither blank nor a comment is read, and it must
+# be exactly "legacy" or "split".  Anything else - including a missing or
+# unreadable file - falls back to "split" via /etc/musicos/boot-mode.sh so two
+# stacks can never start together.
+split

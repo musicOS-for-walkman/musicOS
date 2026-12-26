@@ -1,0 +1,240 @@
+#!/bin/sh
+#
+# hang-dump - snapshot of everything needed to explain a hang
+#
+# usage: hang-dump [reason]
+#
+# Triggered by:
+#   * player-watchdog  - the player process is gone, or its main loop stopped
+#                        moving while the process still exists
+#   * the usbdac guard - the player's stream heartbeat went stale (the guard
+#                        restores adb when that happens; the dump runs before
+#                        the gadget teardown because enable=0 can block for a
+#                        minute on a wedged UAC2 function)
+#   * the player       - play/pause held for 2 s (see HANG_KEY_HOLD_MS)
+#
+# This runs on a half-dead machine, so:
+#   - phase 1 reads only RAM-backed data (dmesg, /var/log, player logs, /proc)
+#     and syncs, so the useful half is on disk before anything can block;
+#   - phase 2 reads the USB gadget and ALSA sysfs, where a wedged driver can
+#     block a read forever - every read there is killed after 2 s;
+#   - the script always exits 0, even when parts of the snapshot are lost.
+#
+# Output: /contents/musicOS/hang/<YYYYmmdd-HHMMSS>_<reason>/
+# The newest three snapshots are kept; older ones are removed.
+
+ROOT=/opt3/musicOS/data/hang
+REASON=$(printf '%s' "${1:-manual}" | tr -c 'A-Za-z0-9._-' '_')
+
+# /contents is the VFAT internal media partition (mmcblk0p29) mounted by
+# initramfs / S00musicos.  A hang before that mount still gets a snapshot in
+# /tmp: gone after a reboot, readable now.
+if [ -d /opt3/musicOS/data ]; then
+	ROOT=/opt3/musicOS/data/hang
+elif [ -d /contents/musicOS ]; then
+	ROOT=/contents/musicOS/hang
+else
+	ROOT=/tmp/hang
+fi
+
+OUT="$ROOT/$(date +%Y%m%d-%H%M%S)_$REASON"
+mkdir -p "$OUT" 2>/dev/null || exit 0
+
+# One snapshot at a time.  A leftover lock from a crashed run is taken over
+# after 60 s so one bad trigger cannot silence every later one.
+LOCK=/tmp/hang-dump.lock
+if ! mkdir "$LOCK" 2>/dev/null; then
+	old=$(date -r "$LOCK" +%s 2>/dev/null || echo 0)
+	now=$(date +%s)
+	if [ "$old" -gt 0 ] && [ $((now - old)) -ge 60 ]; then
+		rm -rf "$LOCK"
+		mkdir "$LOCK" 2>/dev/null
+	fi
+fi
+[ -d "$LOCK" ] || exit 0
+trap 'rmdir "$LOCK" 2>/dev/null' EXIT INT TERM
+
+# phase 1 helpers: RAM-backed only, never killed ---------------------------------
+
+snap() { # snap <src> <name> [bytes]
+	[ -f "$1" ] || return 0
+	tail -c "${3:-262144}" "$1" > "$OUT/$2" 2>/dev/null
+	return 0
+}
+
+threads() { # threads <pid> <label>
+	[ -d "/proc/$1" ] || return 0
+	{
+		echo "=== $2 pid=$1"
+		echo "-- stat: $(cat "/proc/$1/stat" 2>/dev/null)"
+		echo "-- cmdline: $(tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null)"
+		for t in "/proc/$1"/task/*; do
+			[ -d "$t" ] || continue
+			printf -- '--- %s %-16s state=%s wchan=%s syscall=%s\n' \
+				"${t##*/}" \
+				"$(cat "$t/comm" 2>/dev/null)" \
+				"$(awk '{print $3}' "$t/stat" 2>/dev/null)" \
+				"$(cat "$t/wchan" 2>/dev/null)" \
+				"$(cat "$t/syscall" 2>/dev/null)"
+		done
+	} >> "$OUT/threads.txt" 2>/dev/null
+	return 0
+}
+
+# phase 2 helper: a wedged gadget/ALSA read must not hang the snapshot.
+#
+# Every dangerous read runs in its own child.  A child stuck in uninterruptible
+# sleep (D state) cannot be killed, so the old "kill after 2 s + wait" pattern
+# could block forever and DONE was never written (OBS-01).  The parent now
+# polls the child's /proc state for at most ~2 s and then abandons it - we
+# accept a leftover process instead of losing the whole snapshot.  Timed-out
+# fields are listed in DONE.
+sread() { # sread <path>
+	cat "$1" 2>/dev/null &
+	p=$!
+	st=R
+	i=0
+	while [ "$i" -lt 20 ]; do
+		st=$(awk '{print $3}' "/proc/$p/stat" 2>/dev/null)
+		[ -z "$st" ] && break
+		[ "$st" = "Z" ] && break
+		sleep 0.1 2>/dev/null || sleep 1
+		i=$((i + 1))
+	done
+	if [ -z "$st" ] || [ "$st" = "Z" ]; then
+		wait "$p" 2>/dev/null
+	else
+		kill -9 "$p" 2>/dev/null
+		SREAD_TIMEOUTS="${SREAD_TIMEOUTS:+$SREAD_TIMEOUTS,}$1"
+	fi
+	return 0
+}
+
+# --- phase 1: what happened, and where every thread sits ----------------------
+
+# Find the player by comm prefix so a test build copied to /tmp (comm is
+# truncated to "musicos-player-t") is still captured.
+PID=""
+for p in /proc/[0-9]*; do
+	case "$(cat "$p/comm" 2>/dev/null)" in
+	musicos-player*)
+		PID=${p#/proc/}
+		break
+		;;
+	esac
+done
+
+{
+	echo "reason=$REASON"
+	echo "dump=$OUT"
+	echo "date=$(date '+%Y-%m-%d %H:%M:%S %z')"
+	echo "uptime=$(cat /proc/uptime 2>/dev/null)"
+	echo "loadavg=$(cat /proc/loadavg 2>/dev/null)"
+	echo "cmdline=$(cat /proc/cmdline 2>/dev/null)"
+	echo "uname=$(uname -a 2>/dev/null)"
+	echo "release=$(cat /etc/musicos-release 2>/dev/null | tr '\n' ' ')"
+	echo "boot_default=$(cat /contents/musicOS/boot.default 2>/dev/null)"
+	echo "player_pid=$PID"
+	echo "power_state=$(cat /run/musicos/power.state 2>/dev/null)"
+	echo "meminfo: $(awk '/^(MemTotal|MemFree|MemAvailable|SwapFree)/{printf "%s%s ", $1, $2}' /proc/meminfo 2>/dev/null)"
+} > "$OUT/meta.txt" 2>/dev/null
+
+dmesg > "$OUT/dmesg.txt" 2>/dev/null
+snap /var/log/messages messages.tail
+# The live log is in /data; /contents only has the early-boot rotation.
+snap /opt3/musicOS/data/player.log player.log.tail
+snap /contents/musicOS/player/player.log player.log.contents.tail
+snap /contents/musicOS/player/watchdog.log watchdog.log.tail
+snap /opt3/musicOS/data/usbdac.log usbdac.log.tail
+snap /opt3/musicOS/data/usbdac-guard.log usbdac-guard.log
+snap /opt3/musicOS/data/power.log power.log.tail
+snap /opt3/musicOS/data/power.log.1 power.log.1.tail
+snap /contents/musicOS/power.log power.log.contents.tail
+snap /contents/musicOS/usb.log usb.log.tail
+snap /contents/musicOS/battd.log battd.log.tail
+snap /contents/musicOS/adbd.log adbd.log.tail
+
+ps -ef > "$OUT/ps.txt" 2>/dev/null
+
+threads "$PID" musicos-player
+threads "$(pidof adbd 2>/dev/null)" adbd
+
+{
+	for t in /proc/[0-9]*/task/*/stat; do
+		st=$(awk '{print $3}' "$t" 2>/dev/null)
+		[ "$st" = "D" ] || continue
+		echo "$t $(cat "${t%/stat}/comm" 2>/dev/null)"
+	done
+} > "$OUT/d-state.txt" 2>/dev/null
+
+[ -n "$PID" ] && ls -l "/proc/$PID/fd" > "$OUT/fds.txt" 2>/dev/null
+
+# The important half is on disk before phase 2 can stall.
+: > "$OUT/PHASE1"
+sync
+
+# --- phase 2: gadget, ALSA and runtime markers --------------------------------
+
+USB=/sys/class/android_usb/android0
+{
+	for a in enable state functions idVendor idProduct udc; do
+		printf '%s=' "$a"
+		sread "$USB/$a"
+	done
+	for u in /sys/class/udc/*; do
+		[ -e "$u" ] || continue
+		printf 'udc %s current_speed=' "${u##*/}"
+		sread "$u/current_speed"
+		printf 'udc %s state=' "${u##*/}"
+		sread "$u/state"
+	done
+	for f in /tmp/usbdac.active /tmp/usbdac.heartbeat /tmp/usbdac-guard.pid \
+	         /run/musicos/usb-mode.lock; do
+		printf '%s mtime=%s content=' "$f" "$(date -r "$f" +%s 2>/dev/null)"
+		sread "$f"
+		echo
+	done
+	# Test hook (scripts/test-hang-dump.sh): exercise sread against an extra
+	# path, e.g. /dev/zero for a read that only ends via the timeout path.
+	if [ -n "$HANG_SREAD_TEST_PATH" ]; then
+		printf 'test %s=' "$HANG_SREAD_TEST_PATH"
+		sread "$HANG_SREAD_TEST_PATH"
+		echo
+	fi
+} > "$OUT/usb.txt" 2>/dev/null
+
+# Runtime configs: small, and they decide how the mode behaved.
+{
+	for f in audio.conf power.conf usbdac.conf session.conf volume.conf \
+	         display.conf bt.conf; do
+		[ -f "/opt3/musicOS/data/$f" ] || continue
+		echo "== $f"
+		cat "/opt3/musicOS/data/$f" 2>/dev/null
+		echo
+	done
+} > "$OUT/config.txt" 2>/dev/null
+
+{
+	for s in /proc/asound/card*/pcm*/sub*/status; do
+		[ -e "$s" ] || continue
+		echo "== $s"
+		sread "$s"
+	done
+} > "$OUT/alsa.txt" 2>/dev/null
+
+{
+	printf 'pid=%s reason=%s size_kb=%s\n' "$PID" "$REASON" \
+		"$(du -sk "$OUT" 2>/dev/null | awk '{print $1}')"
+	# OBS-01: report what was lost so "complete snapshot" is verifiable.
+	printf 'phase1=%s\n' "$([ -f "$OUT/PHASE1" ] && echo ok || echo partial)"
+	printf 'sread_timeouts=%s\n' "${SREAD_TIMEOUTS:-none}"
+} > "$OUT/DONE" 2>/dev/null
+sync
+
+# Keep the newest three snapshots.
+ls -1d "$ROOT"/*/ 2>/dev/null | sort -r | sed -n '4,$p' | while read -r d; do
+	rm -rf "$d" 2>/dev/null
+done
+
+echo "hang-dump: wrote $OUT ($REASON)" > /dev/kmsg 2>/dev/null
+exit 0

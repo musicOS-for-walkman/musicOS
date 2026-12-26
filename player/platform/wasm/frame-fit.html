@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>musicOS · 屏幕拟合工具</title>
+<style>
+  :root { color-scheme: dark; --accent: #d9ac78; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0a0a0c; color: #e6e6ea;
+    font: 13px/1.5 -apple-system, "Segoe UI", "Noto Sans SC", sans-serif; }
+  #app { display: flex; height: 100%; }
+
+  #viewport { flex: 1; overflow: auto; position: relative;
+    background:
+      linear-gradient(45deg, #141417 25%, transparent 25%) 0 0/24px 24px,
+      linear-gradient(-45deg, #141417 25%, transparent 25%) 0 12px/24px 24px,
+      linear-gradient(45deg, transparent 75%, #141417 75%) 12px -12px/24px 24px,
+      linear-gradient(-45deg, transparent 75%, #141417 75%) -12px 0/24px 24px,
+      #0e0e11; }
+  #stage { position: relative; margin: 40px auto; width: max-content; }
+  #photo { display: block; user-select: none; -webkit-user-drag: none;
+    box-shadow: 0 8px 40px rgba(0,0,0,.7); }
+  #rect { position: absolute; border: 1px solid var(--accent);
+    box-shadow: 0 0 0 9999px rgba(0,0,0,.35); cursor: move; }
+  #rect .h { position: absolute; width: 12px; height: 12px; background: #0a0a0c;
+    border: 1px solid var(--accent); border-radius: 2px; }
+  #rect .h[data-k="nw"] { left: -6px; top: -6px; cursor: nwse-resize; }
+  #rect .h[data-k="ne"] { right: -6px; top: -6px; cursor: nesw-resize; }
+  #rect .h[data-k="sw"] { left: -6px; bottom: -6px; cursor: nesw-resize; }
+  #rect .h[data-k="se"] { right: -6px; bottom: -6px; cursor: nwse-resize; }
+  #preview { position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: fill; opacity: 0; pointer-events: none; }
+  #rect.show-preview #preview { opacity: .85; }
+  #rect .label { position: absolute; left: -1px; top: -22px; font-size: 11px;
+    color: var(--accent); white-space: nowrap; }
+
+  #panel { width: 320px; flex: 0 0 auto; border-left: 1px solid #23232a;
+    padding: 16px; overflow: auto; background: #0d0d10; }
+  h1 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+  .muted { color: #7c7c88; font-size: 12px; }
+  .row { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; }
+  label { font-size: 11px; color: #8c8c98; display: block; margin-bottom: 2px; }
+  input[type=number] { width: 100%; background: #17171c; color: #e8e8ee;
+    border: 1px solid #2b2b33; border-radius: 6px; padding: 5px 7px; font: inherit; }
+  button { background: #1b1b21; color: #dedee6; border: 1px solid #2f2f38;
+    border-radius: 7px; padding: 6px 10px; font: inherit; cursor: pointer; }
+  button:hover { background: #23232b; }
+  button.primary { background: #2a2118; border-color: #6b563b; color: #f0d9bb; }
+  textarea { width: 100%; height: 96px; background: #101014; color: #cfcfd8;
+    border: 1px solid #2b2b33; border-radius: 7px; padding: 8px; font: 12px/1.5 ui-monospace, monospace;
+    resize: vertical; }
+  .ok { color: #8fd18f; } .warn { color: #e0a86a; }
+  hr { border: none; border-top: 1px solid #23232a; margin: 14px 0; }
+  kbd { background: #1c1c22; border: 1px solid #2f2f38; border-radius: 4px;
+    padding: 0 4px; font: 11px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="viewport">
+    <div id="stage">
+      <img id="photo" alt="frame">
+      <div id="rect">
+        <div class="label" id="label"></div>
+        <img id="preview" alt="">
+        <div class="h" data-k="nw"></div><div class="h" data-k="ne"></div>
+        <div class="h" data-k="sw"></div><div class="h" data-k="se"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="panel">
+    <h1>屏幕拟合</h1>
+    <div class="muted">拖框到屏幕上，四角可缩放（锁定 480:800）。<br>
+      方向键微调 1px，<kbd>Shift</kbd>+方向键 10px。</div>
+
+    <div class="grid">
+      <div><label>X</label><input type="number" id="ix" step="1"></div>
+      <div><label>Y</label><input type="number" id="iy" step="1"></div>
+      <div><label>W</label><input type="number" id="iw" step="1"></div>
+      <div><label>H</label><input type="number" id="ih" step="1"></div>
+    </div>
+    <div class="row" id="aspect"></div>
+
+    <div class="row">
+      <button id="btn-fit">适配窗口</button>
+      <button id="btn-100">1:1</button>
+      <button id="btn-zoomout">－</button>
+      <button id="btn-zoomin">＋</button>
+      <span class="muted" id="zoomlbl"></span>
+    </div>
+    <div class="row">
+      <button id="btn-preview">预览 UI</button>
+      <button id="btn-load">换图片…</button>
+    </div>
+
+    <hr>
+    <label>结果（复制给我）</label>
+    <textarea id="out" readonly></textarea>
+    <div class="row"><button class="primary" id="btn-copy">复制</button>
+      <span class="muted" id="copied"></span></div>
+
+    <hr>
+    <div class="muted">图片：<span id="imginfo"></span></div>
+  </div>
+</div>
+
+<input type="file" id="file" accept="image/*" hidden>
+
+<script>
+(function () {
+  var photo = document.getElementById('photo');
+  var stage = document.getElementById('stage');
+  var viewport = document.getElementById('viewport');
+  var rectEl = document.getElementById('rect');
+  var preview = document.getElementById('preview');
+  var label = document.getElementById('label');
+  var zoom = 1, nat = { w: 0, h: 0 };
+  var ASPECT = 480 / 800;
+  // Starting guess; overwritten by the URL (?x=..&y=..&w=..&h=..) or the image.
+  var rect = { x: 50, y: 62, w: 340, h: 567 };
+
+  function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+  function applyZoom(z, cx, cy) {
+    var old = zoom;
+    zoom = clamp(z, 0.2, 6);
+    render();
+    if (cx != null) {
+      // keep the point under the cursor while zooming
+      viewport.scrollLeft += (cx - viewport.clientWidth / 2) * (zoom / old - 1);
+      viewport.scrollTop += (cy - viewport.clientHeight / 2) * (zoom / old - 1);
+    }
+  }
+
+  function render() {
+    stage.style.width = (nat.w * zoom) + 'px';
+    stage.style.height = (nat.h * zoom) + 'px';
+    photo.style.width = (nat.w * zoom) + 'px';
+    photo.style.height = (nat.h * zoom) + 'px';
+    rectEl.style.left = (rect.x * zoom) + 'px';
+    rectEl.style.top = (rect.y * zoom) + 'px';
+    rectEl.style.width = (rect.w * zoom) + 'px';
+    rectEl.style.height = (rect.h * zoom) + 'px';
+    label.textContent = Math.round(rect.w) + '×' + Math.round(rect.h) +
+      '  @ ' + Math.round(rect.x) + ',' + Math.round(rect.y);
+    document.getElementById('zoomlbl').textContent = Math.round(zoom * 100) + '%';
+    syncInputs();
+  }
+
+  function syncInputs() {
+    ['x', 'y', 'w', 'h'].forEach(function (k) {
+      var el = document.getElementById('i' + k);
+      if (document.activeElement !== el) el.value = Math.round(rect[k]);
+    });
+    var a = rect.w / rect.h;
+    var el = document.getElementById('aspect');
+    var pct = (a / ASPECT - 1) * 100;
+    el.innerHTML = '宽高比 ' + a.toFixed(4) + '（目标 0.6000）' +
+      (Math.abs(pct) < 0.4 ? ' <span class="ok">✓</span>'
+                           : ' <span class="warn">' + pct.toFixed(1) + '%</span>');
+    var lines = [
+      'SX=' + Math.round(rect.x) + ' SY=' + Math.round(rect.y) +
+      ' SW=' + Math.round(rect.w) + ' SH=' + Math.round(rect.h),
+      '',
+      '#screen { left: ' + Math.round(rect.x) + 'px; top: ' + Math.round(rect.y) +
+      'px; width: ' + Math.round(rect.w) + 'px; height: ' + Math.round(rect.h) + 'px; }',
+      '',
+      JSON.stringify({ x: Math.round(rect.x), y: Math.round(rect.y),
+                       w: Math.round(rect.w), h: Math.round(rect.h) }),
+      '',
+      '// image ' + nat.w + 'x' + nat.h + ', rect%: ' +
+      (rect.x / nat.w * 100).toFixed(2) + ' / ' + (rect.y / nat.h * 100).toFixed(2) +
+      ' / ' + (rect.w / nat.w * 100).toFixed(2) + ' / ' + (rect.h / nat.h * 100).toFixed(2)
+    ];
+    document.getElementById('out').value = lines.join('\n');
+  }
+
+  // ---- drag / resize -----------------------------------------------------
+  var drag = null;
+  rectEl.addEventListener('pointerdown', function (e) {
+    var k = e.target.getAttribute('data-k');
+    drag = { mode: k || 'move', k: k, sx: e.clientX, sy: e.clientY, r: Object.assign({}, rect) };
+    rectEl.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  });
+  rectEl.addEventListener('pointermove', function (e) {
+    if (!drag) return;
+    var dx = (e.clientX - drag.sx) / zoom, dy = (e.clientY - drag.sy) / zoom;
+    if (drag.mode === 'move') {
+      rect.x = drag.r.x + dx;
+      rect.y = drag.r.y + dy;
+    } else {
+      var r = drag.r, k = drag.k;
+      var left = r.x, top = r.y, right = r.x + r.w, bottom = r.y + r.h;
+      if (k.indexOf('w') >= 0) left = r.x + dx;
+      if (k.indexOf('e') >= 0) right = r.x + r.w + dx;
+      if (k.indexOf('n') >= 0) top = r.y + dy;
+      if (k.indexOf('s') >= 0) bottom = r.y + r.h + dy;
+      var w = Math.max(24, right - left);
+      var h = w / ASPECT;
+      if (k.indexOf('n') >= 0) top = bottom - h; else bottom = top + h;
+      if (k.indexOf('w') >= 0) left = right - w; else right = left + w;
+      rect = { x: left, y: top, w: w, h: h };
+    }
+    render();
+  });
+  rectEl.addEventListener('pointerup', function () { drag = null; });
+  rectEl.addEventListener('pointercancel', function () { drag = null; });
+
+  // ---- inputs ------------------------------------------------------------
+  ['x', 'y', 'w', 'h'].forEach(function (k) {
+    document.getElementById('i' + k).addEventListener('input', function (e) {
+      var v = parseFloat(e.target.value);
+      if (!isFinite(v)) return;
+      rect[k] = v;
+      if (k === 'w') rect.h = v / ASPECT;
+      if (k === 'h') rect.w = v * ASPECT;
+      render();
+    });
+  });
+
+  document.getElementById('btn-fit').onclick = function () {
+    var fit = Math.min((viewport.clientWidth - 80) / nat.w,
+                       (viewport.clientHeight - 80) / nat.h);
+    applyZoom(Math.max(0.2, fit));
+  };
+  document.getElementById('btn-100').onclick = function () { applyZoom(1); };
+  document.getElementById('btn-zoomin').onclick = function () { applyZoom(zoom * 1.25); };
+  document.getElementById('btn-zoomout').onclick = function () { applyZoom(zoom / 1.25); };
+  document.getElementById('btn-preview').onclick = function () {
+    rectEl.classList.toggle('show-preview');
+  };
+  document.getElementById('btn-copy').onclick = function () {
+    var t = document.getElementById('out');
+    t.select(); t.setSelectionRange(0, t.value.length);
+    navigator.clipboard.writeText(t.value).then(function () {
+      document.getElementById('copied').textContent = '已复制';
+      setTimeout(function () { document.getElementById('copied').textContent = ''; }, 1500);
+    }, function () { document.execCommand('copy'); });
+  };
+
+  viewport.addEventListener('wheel', function (e) {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey) return;  // plain wheel scrolls
+    e.preventDefault();
+    var r = viewport.getBoundingClientRect();
+    applyZoom(zoom * (e.deltaY < 0 ? 1.12 : 1 / 1.12), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+
+  window.addEventListener('keydown', function (e) {
+    var step = e.shiftKey ? 10 : 1;
+    var map = { ArrowLeft: [-step, 0], ArrowRight: [step, 0],
+                ArrowUp: [0, -step], ArrowDown: [0, step] };
+    var d = map[e.key];
+    if (!d) return;
+    e.preventDefault();
+    rect.x += d[0];
+    rect.y += d[1];
+    render();
+  });
+
+  // ---- image loading -----------------------------------------------------
+  function loadImage(src) {
+    var probe = new Image();
+    probe.onload = function () {
+      nat = { w: probe.naturalWidth, h: probe.naturalHeight };
+      photo.src = src;
+      document.getElementById('imginfo').textContent = nat.w + '×' + nat.h;
+      // a sane default rect: centred, 77% of the width, 480:800
+      var w = Math.round(nat.w * 0.77);
+      rect = { x: Math.round((nat.w - w) / 2), y: Math.round(nat.h * 0.07),
+               w: w, h: Math.round(w / ASPECT) };
+      applyParams();
+      var fit = Math.min((viewport.clientWidth - 80) / nat.w,
+                         (viewport.clientHeight - 80) / nat.h);
+      zoom = Math.max(0.2, Math.min(1, fit));
+      render();
+      preview.src = 'fit-preview.png';
+    };
+    probe.onerror = function () {
+      document.getElementById('imginfo').textContent = '加载失败：' + src;
+    };
+    probe.src = src;
+  }
+
+  function applyParams() {
+    var q = new URLSearchParams(location.search);
+    ['x', 'y', 'w', 'h'].forEach(function (k) {
+      if (q.has(k)) rect[k] = parseFloat(q.get(k));
+    });
+  }
+
+  document.getElementById('btn-load').onclick = function () {
+    document.getElementById('file').click();
+  };
+  document.getElementById('file').addEventListener('change', function (e) {
+    var f = e.target.files && e.target.files[0];
+    if (f) loadImage(URL.createObjectURL(f));
+  });
+  window.addEventListener('dragover', function (e) { e.preventDefault(); });
+  window.addEventListener('drop', function (e) {
+    e.preventDefault();
+    var f = e.dataTransfer.files && e.dataTransfer.files[0];
+    if (f && f.type.indexOf('image/') === 0) loadImage(URL.createObjectURL(f));
+  });
+
+  var q = new URLSearchParams(location.search);
+  loadImage(q.get('img') || 'frame-original.jpg');
+})();
+</script>
+</body>
+</html>

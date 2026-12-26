@@ -1,0 +1,643 @@
+<!doctype html>
+<!-- musicOS wasm shell — TEMPLATE ONLY.
+     Emscripten expands `{{{ SCRIPT }}}` into this file at link time; the result
+     is `dist/index.html`. Publishing this file publishes a blank page.
+     Also required: the host must send COOP/COEP (see player/wasm/README.md). -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>musicOS · 在线体验</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light;
+    --fit: 1;
+    --ink: #17171a;
+    --muted: #6d6d78;
+    --faint: #9a9aa4;
+    --line: #e3e3e9;
+    --card: #ffffff;
+  }
+  html, body {
+    margin: 0; height: 100%; color: var(--ink); background: #ffffff;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans SC",
+                 "Source Han Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+    overflow: hidden; -webkit-tap-highlight-color: transparent;
+  }
+  #stage {
+    position: fixed; inset: 0; display: flex; align-items: center;
+    justify-content: center; gap: 56px; padding: 20px; box-sizing: border-box;
+  }
+
+  /* Real NW-ZX300A photo (442x917) with the stock UI erased; the canvas sits
+   * exactly on the display rectangle: 313x522 at (63,95), aspect 480:800.
+   * Regenerate with scripts/wasm-frame.sh - keep these numbers in sync. */
+  #device {
+    position: relative; flex: 0 0 auto; width: 442px; height: 917px;
+    transform: scale(var(--fit)); transform-origin: center center;
+    filter: drop-shadow(0 26px 45px rgba(23,23,30,.28));
+  }
+  #frame { display: block; width: 442px; height: 917px; user-select: none; -webkit-user-drag: none; }
+  #screen {
+    position: absolute; left: 63px; top: 95px; width: 313px; height: 522px;
+    overflow: hidden; background: #000;
+  }
+  /* SDL writes inline width/height on the canvas element; pin the CSS box. */
+  #screen canvas {
+    display: block !important; width: 313px !important; height: 522px !important;
+    image-rendering: auto;
+  }
+
+  /* ---- boot progress --------------------------------------------------- */
+  /* index.wasm (engine) + index.data (demo library) are ~17 MB together, so the
+   * screen stays black for a while on a cold load.  Show a small, quiet boot
+   * card with a thin byte-progress bar instead of an empty panel; it fades out
+   * once the module is up and the first frame has been painted. */
+  #boot {
+    position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 13px;
+    background: radial-gradient(120% 80% at 50% 42%, #16161a 0%, #0a0a0c 62%);
+    color: #e9e9ef; transition: opacity .35s ease;
+  }
+  #boot.done { opacity: 0; pointer-events: none; }
+  #boot .boot-mark { font-size: 17px; font-weight: 600; letter-spacing: .2em;
+                     text-indent: .2em; color: #f4f4f7; }
+  #boot .boot-track { width: 148px; height: 3px; border-radius: 2px;
+                      background: rgba(255,255,255,.12); overflow: hidden; }
+  #boot .boot-fill { display: block; width: 0; height: 100%; border-radius: inherit;
+                     background: #d9ac78; transition: width .18s ease; }
+  #boot.pulse .boot-fill { width: 34% !important; animation: boot-pulse 1.4s ease-in-out infinite; }
+  @keyframes boot-pulse { 0%, 100% { opacity: .35; transform: translateX(-40%); }
+                          50% { opacity: 1; transform: translateX(120%); } }
+  #boot .boot-note { font-size: 10px; letter-spacing: .02em; color: rgba(255,255,255,.48);
+                     font-variant-numeric: tabular-nums; }
+
+  /* ---- side panel ------------------------------------------------------ */
+  #side { max-width: 330px; font-size: 13px; line-height: 1.75; color: var(--muted); }
+  #side h1 { margin: 0 0 8px; font-size: 21px; font-weight: 600; color: var(--ink);
+             letter-spacing: .01em; }
+  #side p { margin: 0 0 14px; }
+  #side kbd {
+    display: inline-block; padding: 1px 6px; margin: 0 2px; border-radius: 5px;
+    background: #fff; border: 1px solid var(--line); color: #3a3a42;
+    box-shadow: 0 1px 0 rgba(0,0,0,.04); font: inherit; font-size: 12px;
+  }
+  #side ul { margin: 0; padding-left: 18px; }
+  #side li { margin: 5px 0; }
+  #side .note { margin-top: 18px; color: var(--faint); font-size: 12px; }
+  @media (max-width: 940px) { #side { display: none; } }
+
+  /* ---- physical buttons ------------------------------------------------ */
+  /* Transparent hit areas over the side buttons of the photo; they scale with
+   * #device because they live inside it.  Positions come from HW_BUTTONS in
+   * the script below — one place to nudge them. */
+  .hw {
+    position: absolute; width: 30px; padding: 0; border-radius: 8px;
+    border: 1px solid rgba(255,255,255,.14);
+    background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.03));
+    color: rgba(255,255,255,.72); font-size: 13px; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer; user-select: none; -webkit-user-select: none;
+    box-shadow: 0 1px 2px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.10);
+    backdrop-filter: blur(1px);
+    transition: background .12s ease, transform .06s ease, color .12s ease;
+  }
+  .hw:hover { background: linear-gradient(180deg, rgba(255,255,255,.20), rgba(255,255,255,.07));
+              color: #fff; }
+  .hw:active, .hw.pressed { background: rgba(217,172,120,.55); color: #1b1b1f;
+                            transform: scale(.96); }
+  .hw { left: 0; }
+  .hw.disabled { opacity: .45; cursor: default; }
+  .hw.disabled:hover { background: linear-gradient(180deg, rgba(255,255,255,.10), rgba(255,255,255,.03));
+                       color: rgba(255,255,255,.72); }
+  .hw.hold { font-size: 9px; letter-spacing: .06em; writing-mode: vertical-rl; }
+
+  /* ---- sim panel ------------------------------------------------------- */
+  /* Collapsed to a small pill by default (see the sim IIFE): the full panel
+   * covers the device on narrow windows, and first-time visitors should look
+   * at the player, not the switches.  The open/closed state is remembered in
+   * localStorage. */
+  #sim {
+    position: fixed; left: 20px; bottom: 20px; width: 232px; padding: 10px 14px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    box-shadow: 0 8px 28px rgba(23,23,30,.10); font-size: 12px; color: var(--muted);
+    user-select: none; transition: padding .15s ease, border-radius .15s ease;
+  }
+  #sim .sim-head { display: flex; align-items: center; justify-content: space-between;
+                   gap: 10px; margin-bottom: 5px; cursor: pointer; }
+  #sim .sim-title { font-size: 11px; letter-spacing: .12em; color: var(--faint);
+                    text-transform: uppercase; }
+  #sim .sim-toggle {
+    flex: 0 0 auto; width: 22px; height: 22px; margin: 0; padding: 0; border-radius: 7px;
+    border: 1px solid var(--line); background: #fafafc; color: #6f6f7a;
+    font-size: 12px; line-height: 1; display: flex; align-items: center;
+    justify-content: center; cursor: pointer;
+  }
+  #sim .sim-toggle:hover { background: #f2f2f6; }
+  #sim.collapsed { width: auto; padding: 7px 7px 7px 12px; border-radius: 999px; }
+  #sim.collapsed .sim-head { margin: 0; }
+  #sim.collapsed .sim-body { display: none; }
+  #sim .sim-row { display: flex; align-items: center; gap: 8px; margin: 7px 0; }
+  #sim .sim-group { margin: 10px 0 2px; font-size: 10px; letter-spacing: .14em;
+                    color: #b9b9c2; text-transform: uppercase; }
+  #sim input[type=range] { flex: 1; accent-color: #d9ac78; height: 3px; }
+  #sim b { font-weight: 600; color: var(--ink); min-width: 38px; text-align: right;
+           font-variant-numeric: tabular-nums; }
+  #sim input[type=checkbox] { accent-color: #d9ac78; }
+  #sim .sim-body button {
+    width: 100%; margin-top: 6px; padding: 6px 8px; border-radius: 8px;
+    border: 1px solid var(--line); background: #fafafc; color: #444; font: inherit;
+    cursor: pointer;
+  }
+  #sim .sim-body button:hover { background: #f2f2f6; }
+
+  /* ---- powered off ------------------------------------------------------ */
+  /* The photo stays on screen; only the panel goes black, like the real unit. */
+  #screen .blackout {
+    position: absolute; inset: 0; background: #000; z-index: 3;
+    opacity: 0; pointer-events: none; transition: opacity .25s ease;
+  }
+  #screen.off .blackout { opacity: 1; pointer-events: auto; }
+  #isolation-warn {
+    position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 6px; padding: 16px;
+    background: #101014; color: #d8d8e0; font-size: 10px; line-height: 1.55;
+    text-align: center; overflow-wrap: anywhere;
+  }
+  #isolation-warn b { font-size: 12px; color: #fff; }
+  /* The `display:flex` above beats the UA `[hidden] { display:none }` rule, so
+   * the attribute has to be honoured explicitly. */
+  #isolation-warn[hidden] { display: none; }
+  #isolation-warn code { font-size: 9px; color: #d9ac78; overflow-wrap: anywhere; }
+  #isolation-warn code.hdr { display: block; margin: 1px 0; }
+</style>
+</head>
+<body>
+
+<div id="stage">
+  <div id="device">
+    <img id="frame" src="frame-zx300.jpg" alt="NW-ZX300A" draggable="false">
+    <div id="screen">
+      <canvas id="canvas" tabindex="0" oncontextmenu="event.preventDefault()"></canvas>
+      <div id="boot">
+        <div class="boot-mark">musicOS</div>
+        <div class="boot-track"><i class="boot-fill" id="boot-fill"></i></div>
+        <div class="boot-note" id="boot-note" aria-live="polite">正在加载引擎…</div>
+      </div>
+      <div class="blackout"></div>
+      <div id="isolation-warn" hidden>
+        <b>无法启动</b>
+        <span>页面需要跨域隔离，服务器应返回：</span>
+        <code class="hdr">Cross-Origin-Opener-Policy: same-origin</code>
+        <code class="hdr">Cross-Origin-Embedder-Policy: require-corp</code>
+        <span>若带 <code>sandbox</code> 的 CSP，需要加 <code>allow-same-origin</code>。</span>
+      </div>
+    </div>
+    <div id="hw-buttons"></div>
+  </div>
+
+  <div id="side">
+    <h1>musicOS</h1>
+    <p>Sony NW-ZX300A 的开源固件，这里是它的 WebAssembly 体验版。</p>
+    <ul>
+      <li>内置 3 首演示曲目，进入后从<b>音乐库</b>或<b>文件</b>进入</li>
+      <li>触摸 / 鼠标拖动等同于这块 480×800 屏幕</li>
+      <li><b>滚轮 / 触控板双指滑动</b> = 按住拖动列表</li>
+      <li>机身两侧的按钮可以直接点：电源、音量 ±、上一首 / 播放暂停 / 下一首（HOLD 暂未接）</li>
+      <li><kbd>空格</kbd> 播放暂停，<kbd>←</kbd><kbd>→</kbd> 上下曲，<kbd>↑</kbd><kbd>↓</kbd> 音量</li>
+    </ul>
+    <p class="note">左下角是虚拟设备面板：电源开关会真的黑屏/重启；电量会自己掉、接入电源会充回来；USB 主机可以插拔、可以让它「播放」，配合主菜单的 USB 声卡页体验完整流程。</p>
+  </div>
+</div>
+
+<div id="sim" class="collapsed">
+  <div class="sim-head" id="sim-head">
+    <span class="sim-title">模拟设备</span>
+    <button class="sim-toggle" id="sim-toggle" type="button" aria-expanded="false"
+            aria-controls="sim-body" aria-label="展开模拟设备" title="展开模拟设备">⌃</button>
+  </div>
+  <div class="sim-body" id="sim-body">
+    <div class="sim-group">电源</div>
+    <div class="sim-row">
+      <label><input type="checkbox" id="sim-powered" checked> 电源</label>
+    </div>
+    <div class="sim-row">
+      <span>电量</span>
+      <input type="range" id="sim-batt" min="0" max="100" value="87">
+      <b id="sim-batt-v">87%</b>
+    </div>
+    <div class="sim-row">
+      <label><input type="checkbox" id="sim-charge"> 接入电源</label>
+    </div>
+    <div class="sim-group">外设</div>
+    <div class="sim-row">
+      <label><input type="checkbox" id="sim-usbhost" checked> USB 主机</label>
+    </div>
+    <div class="sim-row">
+      <label><input type="checkbox" id="sim-usbplay"> 主机播放</label>
+    </div>
+    <div class="sim-row">
+      <label><input type="checkbox" id="sim-sinkpush" checked> 手机推流</label>
+    </div>
+    <div class="sim-group">存储</div>
+    <div class="sim-row">
+      <button id="sd-pick">选择 SD 卡目录…</button>
+    </div>
+    <div class="sim-row"><span id="sd-status">未挂载</span></div>
+    <input type="file" id="sd-input" webkitdirectory directory multiple hidden>
+  </div>
+</div>
+
+<script>
+  // SharedArrayBuffer (the pthread build, the audio ring and the worker pool)
+  // needs cross-origin isolation.  Say so instead of failing with a blank page.
+  (function () {
+    if (window.crossOriginIsolated && typeof SharedArrayBuffer !== 'undefined') return;
+    console.error('[shell] crossOriginIsolated=' + window.crossOriginIsolated +
+                  ' SharedArrayBuffer=' + (typeof SharedArrayBuffer));
+    // Give a slow-but-working load a chance to initialize before shouting.
+    setTimeout(function () {
+      if (window.__musicosBooted) return;
+      var el = document.getElementById('isolation-warn');
+      if (el) el.hidden = false;
+    }, 2500);
+  })();
+
+  // Fit the photo frame to the viewport and pick a backing-store scale that is
+  // at least the display's device-pixel size, so the UI is rendered at (or
+  // above) native resolution and never upscaled:
+  //   . MacBook, DPR 2, fit 1.0 -> screen 680 device px -> 960x1600 backing
+  //   . phone,   DPR 3, fit 0.6 -> screen 612 device px -> 960x1600 backing
+  (function () {
+    var FIT_W = 442, FIT_H = 917, SCREEN_W = 313, SCREEN_H = 522;
+    var dpr = window.devicePixelRatio || 1;
+    var fit = Math.min((window.innerWidth - 56) / FIT_W,
+                       (window.innerHeight - 56) / FIT_H, 1);
+    fit = Math.max(0.3, fit);
+    var screenDev = SCREEN_W * fit * dpr;          // display width in device px
+    var scale = Math.max(1, Math.min(3, Math.ceil(screenDev / 480)));
+    document.documentElement.style.setProperty('--fit', fit.toFixed(4));
+    window.__musicosScale = scale;
+    console.log('[shell] fit=' + fit.toFixed(3) + ' dpr=' + dpr + ' uiScale=' + scale);
+  })();
+
+  // Boot progress: the generated loader fetches index.wasm (engine) and
+  // index.data (font + demo library) itself, so wrap fetch before it starts and
+  // count the bytes off a cloned body.  The boot card is deliberately small and
+  // quiet: a wordmark, one thin bar and a one-line note.  If a server does not
+  // send Content-Length (or gzips the payload) the bar falls back to a pulse.
+  (function () {
+    var box = document.getElementById('boot');
+    var fill = document.getElementById('boot-fill');
+    var note = document.getElementById('boot-note');
+    if (!box || !fill || !note) return;
+    var downloads = {};
+    var booted = false, closed = false;
+
+    function totals() {
+      var loaded = 0, total = 0, known = true, pending = false;
+      for (var k in downloads) {
+        var d = downloads[k];
+        loaded += d.loaded;
+        if (d.total) total += d.total; else known = false;
+        if (!d.done) pending = true;
+      }
+      return { loaded: loaded, total: total, known: known, pending: pending,
+               seen: Object.keys(downloads).length > 0 };
+    }
+    function paint() {
+      if (closed) return;
+      var t = totals();
+      var indeterminate = !t.known || !t.total;
+      if (indeterminate) {
+        box.classList.add('pulse');
+        fill.style.width = '';
+      } else {
+        box.classList.remove('pulse');
+        var pct = Math.min(100, Math.max(2, Math.round(t.loaded / t.total * 100)));
+        fill.style.width = pct + '%';
+      }
+      var text;
+      if (booted) {
+        text = '正在启动播放器…';
+      } else if (!t.seen) {
+        text = '正在加载引擎…';
+      } else if (t.pending) {
+        text = indeterminate ? '正在下载引擎与演示曲库…'
+                             : '正在下载引擎与演示曲库… ' + Math.round(t.loaded / t.total * 100) + '%';
+      } else {
+        text = '正在解压演示曲库…';
+      }
+      if (text !== note.textContent) note.textContent = text;
+    }
+    // "Downloading data... (1234/5678)" from FS_preloadFile: same payload we
+    // already track through fetch, so only use it to keep the note fresh.
+    window.__musicosBootNote = function () {
+      if (closed || booted) return;
+      note.textContent = '正在下载演示曲库…';
+    };
+    window.__musicosBootFinish = function () {
+      if (closed || booted) return;
+      booted = true;
+      box.classList.remove('pulse');
+      fill.style.width = '100%';
+      note.textContent = '正在启动播放器…';
+      // Two frames for the canvas to paint, then fade the card away.
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () {
+          setTimeout(function () {
+            if (closed) return;
+            closed = true;
+            box.classList.add('done');
+            setTimeout(function () { box.hidden = true; }, 380);
+          }, 350);
+        });
+      });
+    };
+    window.__musicosBootFail = function (what) {
+      if (closed) return;
+      box.classList.remove('pulse');
+      note.textContent = '启动失败：' + (what || '未知错误');
+      fill.style.width = '100%';
+      fill.style.background = '#d96868';
+    };
+
+    var origFetch = window.fetch;
+    if (typeof origFetch === 'function') {
+      window.fetch = function (input) {
+        var url = '';
+        try { url = typeof input === 'string' ? input : (input && input.url) || ''; } catch (e) {}
+        var p = origFetch.apply(this, arguments);
+        if (!/\.(wasm|data)(?:\.p\d+)?(?:[?#]|$)/i.test(url)) return p;
+        return p.then(function (resp) {
+          if (!resp || !resp.ok || !resp.body) return resp;
+          var enc = resp.headers.get('Content-Encoding');
+          var rec = downloads[url] = {
+            loaded: 0,
+            total: (!enc || enc === 'identity') ? Number(resp.headers.get('Content-Length') || 0) : 0,
+            done: false
+          };
+          paint();
+          try {
+            var reader = resp.clone().body.getReader();
+            (function pump() {
+              reader.read().then(function (r) {
+                if (r.done) { rec.done = true; if (!rec.total) rec.total = rec.loaded; paint(); return; }
+                rec.loaded += r.value.length;
+                paint();
+                pump();
+              }).catch(function () { rec.done = true; paint(); });
+            })();
+          } catch (e) { rec.done = true; paint(); }
+          return resp;
+        });
+      };
+    }
+    // If the network stalls, say so instead of pulsing forever.
+    setTimeout(function () {
+      if (!closed && !booted) note.textContent = '加载较慢，请检查网络…';
+    }, 20000);
+    paint();
+  })();
+
+  // Emscripten module hooks must exist before the generated script runs.
+  var Module = {
+    canvas: document.getElementById('canvas'),
+    preRun: [function () {
+      try {
+        Module.ENV.MUSICOS_SCALE = String(window.__musicosScale || 1);
+        Module.FS.mkdirTree('/opt3/musicOS/data');
+        Module.FS.mkdirTree('/run/musicos');
+        Module.FS.mkdirTree('/contents_ext/MUSIC');
+      } catch (e) { console.warn('preRun FS setup:', e); }
+      Module.ENV.SPIKE_FONT = '/data/font.otf';
+    }],
+    onRuntimeInitialized: function () {
+      // The module is up: whatever the isolation check guessed, hide the hint.
+      window.__musicosBooted = true;
+      var el = document.getElementById('isolation-warn');
+      if (el) el.hidden = true;
+      if (window.__musicosBootFinish) window.__musicosBootFinish();
+    },
+    print: function (t) { console.log(t); },
+    printErr: function (t) { console.warn(t); },
+    setStatus: function (t) {
+      if (t && t.indexOf('Downloading data') === 0 && window.__musicosBootNote)
+        window.__musicosBootNote(t);
+    },
+    onAbort: function (what) {
+      console.error('abort:', what);
+      if (window.__musicosBootFail) window.__musicosBootFail(what);
+    }
+  };
+
+  // ---- physical buttons ------------------------------------------------
+  // Positions are in the 442x917 photo space.  Edit this table to move them.
+  (function () {
+    var HW = [
+      { id: 'power', label: '⏻',   title: '电源（短按熄屏/唤醒）', code: 116, x: 412, y: 85,  w: 30, h: 58 },
+      { id: 'volup', label: '+',   title: '音量 +',               code: 115, x: 412, y: 206, w: 30, h: 54 },
+      { id: 'voldn', label: '−',   title: '音量 −',               code: 114, x: 412, y: 293, w: 30, h: 54 },
+      { id: 'prev',  label: '⏮',   title: '上一首',               code: 165, x: 412, y: 399, w: 30, h: 54 },
+      { id: 'play',  label: '⏯',   title: '播放 / 暂停',          code: 164, x: 412, y: 476, w: 30, h: 54 },
+      { id: 'next',  label: '⏭',   title: '下一首',               code: 163, x: 412, y: 552, w: 30, h: 54 },
+      { id: 'hold',  label: 'HOLD', title: 'HOLD（暂未实现）',     code: 0,   x: 416, y: 632, w: 26, h: 110 }
+    ];
+    var host = document.getElementById('hw-buttons');
+    if (!host) return;
+    HW.forEach(function (b) {
+      var el = document.createElement('button');
+      el.className = 'hw' + (b.id === 'hold' ? ' hold disabled' : '');
+      el.style.left = b.x + 'px';
+      el.style.top = b.y + 'px';
+      el.style.width = b.w + 'px';
+      el.style.height = b.h + 'px';
+      el.textContent = b.label;
+      el.title = b.title;
+      el.setAttribute('aria-label', b.title);
+      if (b.code) {
+        el.addEventListener('click', function () {
+          if (!Module.ccall) return;
+          el.classList.add('pressed');
+          setTimeout(function () { el.classList.remove('pressed'); }, 140);
+          try { Module.ccall('web_key_push', 'number', ['number'], [b.code]); }
+          catch (e) { console.warn('web_key_push', e); }
+        });
+      }
+      host.appendChild(el);
+    });
+  })();
+
+  // ---- sim panel -------------------------------------------------------
+  (function () {
+    // Collapse/expand.  Default is collapsed so the panel never covers the
+    // device on a first visit; the last choice is remembered per browser.
+    var simEl = document.getElementById('sim');
+    var simToggle = document.getElementById('sim-toggle');
+    var simHead = document.getElementById('sim-head');
+    var SIM_KEY = 'musicos.sim.panel';
+    function setCollapsed(collapsed, persist) {
+      simEl.classList.toggle('collapsed', collapsed);
+      simToggle.textContent = collapsed ? '⌃' : '⌄';
+      simToggle.title = collapsed ? '展开模拟设备' : '收起模拟设备';
+      simToggle.setAttribute('aria-label', simToggle.title);
+      simToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      if (persist) {
+        try { localStorage.setItem(SIM_KEY, collapsed ? '1' : '0'); } catch (e) {}
+      }
+    }
+    function toggle() { setCollapsed(!simEl.classList.contains('collapsed'), true); }
+    simToggle.addEventListener('click', function (e) {
+      e.stopPropagation();
+      toggle();
+    });
+    simHead.addEventListener('click', function (e) {
+      if (e.target === simToggle || simToggle.contains(e.target)) return;
+      toggle();
+    });
+    var saved = null;
+    try { saved = localStorage.getItem(SIM_KEY); } catch (e) {}
+    setCollapsed(saved === null ? true : saved === '1', false);
+
+    var batt = document.getElementById('sim-batt');
+    var battV = document.getElementById('sim-batt-v');
+    var charge = document.getElementById('sim-charge');
+    var call = function (name, arg) {
+      if (!Module.ccall) return;
+      try { Module.ccall(name, 'number', ['number'], [arg | 0]); }
+      catch (e) { console.warn(name, e); }
+    };
+    batt.addEventListener('input', function () {
+      battV.textContent = batt.value + '%';
+      call('sim_set_battery', parseInt(batt.value, 10));
+    });
+    charge.addEventListener('change', function () {
+      call('sim_set_charger', charge.checked ? 1 : 0);
+    });
+    document.getElementById('sim-usbhost').addEventListener('change', function (e) {
+      call('sim_usb_host', e.target.checked ? 1 : 0);
+    });
+    document.getElementById('sim-usbplay').addEventListener('change', function (e) {
+      call('sim_usb_play', e.target.checked ? 1 : 0);
+    });
+    document.getElementById('sim-sinkpush').addEventListener('change', function (e) {
+      call('sim_sink_push', e.target.checked ? 1 : 0);
+    });
+
+    // SD card slot: a local directory masquerading as /contents_ext/MUSIC.
+    var sdPick = document.getElementById('sd-pick');
+    var sdInput = document.getElementById('sd-input');
+    var sdStatus = document.getElementById('sd-status');
+    sdPick.addEventListener('click', function () {
+      // A handle from the last visit only needs a permission click.
+      if (window.__musicosSdPending && Module.musicosSDResumePending) {
+        Module.musicosSDResumePending().then(function (ok) {
+          if (ok) { window.__musicosSdPending = false; sdPick.textContent = '更换 SD 卡目录…'; }
+        });
+        return;
+      }
+      if (window.showDirectoryPicker) {
+        window.showDirectoryPicker({ mode: 'read' }).then(function (h) {
+          if (Module.musicosMountHandle) Module.musicosMountHandle(h);
+        }).catch(function (e) {
+          if (e && e.name !== 'AbortError') sdInput.click();
+        });
+      } else {
+        sdInput.click();
+      }
+    });
+    sdInput.addEventListener('change', function () {
+      if (sdInput.files && sdInput.files.length && Module.musicosMountFolder)
+        Module.musicosMountFolder(sdInput.files);
+    });
+    Module.musicosSDStatus = function (text) { sdStatus.textContent = text; };
+
+    // Boot: bring back the directory picked last time (needs permission).
+    window.addEventListener('load', function () {
+      if (!Module.musicosSDRestore) return;
+      setTimeout(function () {
+        Module.musicosSDRestore().then(function (r) {
+          if (r === 'needs-permission') {
+            window.__musicosSdPending = true;
+            sdPick.textContent = '恢复上次的 SD 卡目录…';
+            sdStatus.textContent = '需要授权';
+          } else if (r === 'restored') {
+            sdPick.textContent = '更换 SD 卡目录…';
+          }
+        });
+      }, 800);
+    });
+    // Power switch: off blacks out the panel and stops the app loop; on
+    // reboots the page (the wasm module cannot restart itself).
+    var powered = document.getElementById('sim-powered');
+    var screenEl = document.getElementById('screen');
+    powered.addEventListener('change', function () {
+      if (powered.checked) {
+        location.reload();
+        return;
+      }
+      call('sim_poweroff', 0);
+      if (window.__musicosSuspendAudio) window.__musicosSuspendAudio();
+      screenEl.classList.add('off');
+    });
+
+    // Called from sim.c when the model moves on its own (drain / charge).
+    Module.musicosSimUpdate = function (pct, charging) {
+      if (document.activeElement !== batt) {
+        batt.value = pct;
+        battV.textContent = pct + '%';
+      }
+      charge.checked = !!charging;
+    };
+    // Reached from sim.c for both the panel switch and the low-battery path.
+    Module.musicosSimPowerOff = function () {
+      powered.checked = false;
+      if (window.__musicosSuspendAudio) window.__musicosSuspendAudio();
+      screenEl.classList.add('off');
+    };
+
+    // The device's backlight is simulated by dimming the screen rectangle:
+    // 255 = untouched, ~63 = the 10 s dim step, 0 = panel off.
+    Module.musicosSimBacklight = function (v) {
+      var f = 0.12 + 0.88 * (v / 255);
+      screenEl.style.filter = v >= 250 ? '' : 'brightness(' + f.toFixed(3) + ')';
+    };
+  })();
+
+  // Browsers only start audio inside (or right after) a user gesture.  Keep the
+  // contexts the audio backend creates and resume them on the first tap/click.
+  (function () {
+    var contexts = [];
+    var Native = window.AudioContext || window.webkitAudioContext;
+    if (!Native) return;
+    function Wrapped() {
+      var ctx = new Native(...arguments);
+      contexts.push(ctx);
+      return ctx;
+    }
+    Wrapped.prototype = Native.prototype;
+    window.AudioContext = Wrapped;
+    if (window.webkitAudioContext) window.webkitAudioContext = Wrapped;
+    function unlock() {
+      contexts.forEach(function (c) { if (c.state === 'suspended') c.resume(); });
+    }
+    window.addEventListener('pointerdown', unlock, true);
+    window.addEventListener('keydown', unlock, true);
+    // Powering off must silence the device, not just freeze its screen.
+    window.__musicosSuspendAudio = function () {
+      contexts.forEach(function (c) { if (c.state === 'running') c.suspend(); });
+    };
+  })();
+
+  // The page has no start gate: the device is always on screen and boots in
+  // place.  Give the canvas focus so the keyboard works without clicking first.
+  window.addEventListener('load', function () {
+    var c = document.getElementById('canvas');
+    if (c) { c.tabIndex = 0; c.focus(); }
+  });
+</script>
+
+{{{ SCRIPT }}}
+</body>
+</html>

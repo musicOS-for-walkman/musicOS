@@ -1,0 +1,31 @@
+#!/bin/sh
+#
+# Load Sony's SD card-detect module.
+#
+# The MTK msdc1 host only scans for a card after this module registers the
+# card-detect EINT (stock Sony loads icx_carddet at ~4 s).  musicOS init loads
+# lcd/wm_key only, so without this script the SD slot stays invisible even
+# though /sys/class/mmc_host/mmc1 exists.  Rootfs-only: no p8 change needed.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+MOD=/system/lib/modules/icx_carddet.ko
+LOG=/var/log/carddet.log
+
+log() {
+	echo "carddet: $*" >>"$LOG" 2>/dev/null
+	echo "musicos-carddet: $*" >/dev/kmsg 2>/dev/null || true
+}
+
+[ -f "$MOD" ] || { log "missing $MOD"; exit 0; }
+[ -d /sys/module/icx_carddet ] && { log "already loaded"; exit 0; }
+
+mountpoint -q /system || \
+	mount -t ext4 -o ro /dev/block/mmcblk0p19 /system 2>/dev/null || {
+		log "no /system"
+		exit 0
+	}
+
+insmod "$MOD" || { log "insmod failed"; exit 0; }
+log "loaded"

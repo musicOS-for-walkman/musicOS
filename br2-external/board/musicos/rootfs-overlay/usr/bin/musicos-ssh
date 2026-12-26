@@ -1,0 +1,89 @@
+#!/bin/sh
+#
+# musicos-ssh - manage key-only Dropbear SSH for wireless debugging (ADR-0101).
+#
+# Password login is always disabled (-s -g).  Host key and authorized_keys live
+# under /opt3/musicOS/data/ssh so they persist across A/B rootfs upgrades.
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+export PATH
+
+SSH_DIR=/opt3/musicOS/data/ssh
+HOST_KEY="$SSH_DIR/dropbear_ed25519_host_key"
+AUTH_KEYS="$SSH_DIR/authorized_keys"
+PIDFILE=/run/dropbear.pid
+LOG=/var/log/ssh.log
+
+log() {
+	echo "ssh: $*" >>"$LOG" 2>/dev/null
+	echo "musicos-ssh: $*" >/dev/kmsg 2>/dev/null || true
+}
+
+is_running() {
+	[ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null
+}
+
+do_start() {
+	[ -x /usr/sbin/dropbear ] || { log "dropbear not installed"; return 1; }
+	if is_running; then
+		log "already running pid=$(cat "$PIDFILE")"
+		return 0
+	fi
+	mkdir -p "$SSH_DIR" /var/log 2>/dev/null || true
+	chmod 0700 "$SSH_DIR" 2>/dev/null || true
+	if [ ! -s "$AUTH_KEYS" ]; then
+		log "refusing to start: $AUTH_KEYS is missing or empty"
+		return 2
+	fi
+	chmod 0600 "$AUTH_KEYS" 2>/dev/null || true
+	if [ ! -s "$HOST_KEY" ]; then
+		if [ -x /usr/bin/dropbearkey ]; then
+			/usr/bin/dropbearkey -t ed25519 -f "$HOST_KEY" >>"$LOG" 2>&1 || {
+				log "dropbearkey failed"
+				return 1
+			}
+			chmod 0600 "$HOST_KEY" 2>/dev/null || true
+		else
+			log "dropbearkey not installed"
+			return 1
+		fi
+	fi
+	# -s: disable password logins
+	# -g: disable password logins for root
+	# -k: disable remote port forwarding
+	# -r: explicit persistent Ed25519 host key
+	/usr/sbin/dropbear -s -g -k -r "$HOST_KEY" -P "$PIDFILE" >>"$LOG" 2>&1 || {
+		log "dropbear start failed"
+		return 1
+	}
+	i=0
+	while [ "$i" -lt 10 ] && [ ! -s "$PIDFILE" ]; do
+		usleep 50000 2>/dev/null || sleep 1
+		i=$((i + 1))
+	done
+	log "started pid=$(cat "$PIDFILE" 2>/dev/null)"
+}
+
+do_stop() {
+	if [ -f "$PIDFILE" ]; then
+		pid="$(cat "$PIDFILE" 2>/dev/null)"
+		[ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+		rm -f "$PIDFILE"
+		log "stopped"
+	fi
+}
+
+case "$1" in
+	start) do_start ;;
+	stop) do_stop ;;
+	restart) do_stop; do_start ;;
+	status)
+		if is_running; then
+			echo "running pid=$(cat "$PIDFILE")"
+			exit 0
+		fi
+		echo "stopped"
+		exit 3
+		;;
+	*) echo "Usage: $0 {start|stop|restart|status}"; exit 1 ;;
+esac

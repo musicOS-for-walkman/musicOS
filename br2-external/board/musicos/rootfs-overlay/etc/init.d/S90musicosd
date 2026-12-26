@@ -1,0 +1,152 @@
+#!/bin/sh
+#
+# S90musicosd - start the headless player daemon (ADR-0098 Phase 2).
+#
+# The daemon owns audio, the library, sessions, settings and the control
+# socket; the UI is a separate process started by S91musicos-ui.  Exits 0
+# when the binary is not installed, so an image without the split stack
+# (the S90player single-process build) still boots exactly as before.
+#
+# This is the "split" half of the boot-stack switch: the daemon only starts
+# when /etc/musicos/frontend.mode selects it.  That file holds one line,
+# either
+#
+#	legacy  - S90player runs /usr/bin/musicos-player; this script does nothing
+#	split   - musicosd + musicos-launcher/musicos-shell run; S90player does
+#	          nothing (both stacks are installed in the same rootfs and would
+#	          otherwise fight over /dev/fb0, Mali EGL, ALSA, evdev and the DB)
+#
+# Blank lines and lines starting with "#" are skipped; the first other line
+# must match exactly, and anything else - including a missing or unreadable
+# file - falls back to "split" (shared via /etc/musicos/boot-mode.sh).  To
+# switch a running device, remount the read-only rootfs first (it boots ro) and
+# reboot:
+#
+#	mount -o remount,rw / && printf 'split\n' > /etc/musicos/frontend.mode \
+#	    && mount -o remount,ro / && reboot
+#
+# To change the shipped default, edit this line in the overlay:
+# br2-external/board/musicos/rootfs-overlay/etc/musicos/frontend.mode
+
+DAEMON="musicosd"
+PIDFILE="/run/musicosd.pid"
+# Same writable log policy as S90player: the state root on p27 first, then
+# /data, then /tmp.
+if [ -d /opt3/musicOS/data ] && [ -w /opt3/musicOS/data ]; then
+	LOG="/opt3/musicOS/data/musicosd.log"
+elif [ -d /data/musicos ] && [ -w /data/musicos ]; then
+	LOG="/data/musicos/musicosd.log"
+else
+	LOG="/tmp/musicosd.log"
+fi
+STOP_SENTINEL="/run/musicos/daemon-stop"
+
+PATH=/sbin:/bin:/usr/sbin:/usr/bin
+# /usr/lib only: the daemon has no display/GPU side, so it must not pick up
+# the Mali libEGL/libGLESv2 (or the stock glibc 2.23) from p19 /system/lib.
+# S91musicos-ui passes the Mali path down to the frontend explicitly.
+LD_LIBRARY_PATH=/usr/lib
+export PATH LD_LIBRARY_PATH
+
+if [ -r /opt3/musicOS/data/region.conf ]; then
+	_tz="$(sed -n 's/^timezone=//p' /opt3/musicOS/data/region.conf | head -n 1)"
+	[ -n "$_tz" ] && TZ="$_tz" && export TZ
+fi
+
+# Boot-stack selector shared across all init scripts (unified fallback: split).
+MODE=split
+if [ -r /etc/musicos/boot-mode.sh ]; then
+	. /etc/musicos/boot-mode.sh
+	MODE=$(musicos_boot_mode)
+fi
+
+case "$1" in
+start)
+	# Serialize concurrent start attempts: a second S90/S91 must not race the
+	# first into launching a second frontend (spec P01).
+	exec 9>/run/musicos/boot.lock
+	flock -n 9 || {
+		echo "$0: another start is in progress" >&2
+		exit 0
+	}
+	# Legacy mode: the single-process player owns the device, starting the
+	# daemon next to it would give two ALSA/library owners.
+	if [ "$MODE" != split ]; then
+		exit 0
+	fi
+	[ -x /usr/bin/musicosd ] || exit 0
+	mkdir -p /run/musicos
+	# Single instance: a stale pid file or socket from a crash must not make
+	# the new daemon unlink a live socket (2026-12-03 split review P0-02).
+	if [ -f "$PIDFILE" ]; then
+		old="$(cat "$PIDFILE" 2>/dev/null)"
+		if [ -n "$old" ] && kill -0 "$old" 2>/dev/null; then
+			echo "S90musicosd: already running (pid $old)" >&2
+			exit 1
+		fi
+	fi
+	rm -f "$PIDFILE" /run/musicos/core.sock
+	# The SHM tap lives in /dev/shm; devtmpfs does not create it.
+	mkdir -p /dev/shm || true
+	mkdir -p "$(dirname "$LOG")" 2>/dev/null || true
+	rm -f "$STOP_SENTINEL"
+	# 9>&- keeps the start lock out of the daemon: an inherited fd would hold
+	# the flock forever and block S91's start (P01).
+	start-stop-daemon -S -b -m -p "$PIDFILE" -x "/usr/bin/$DAEMON" \
+		-O "$LOG" -- --socket /run/musicos/core.sock 9>&-
+	# Wait for the control socket: S91musicos-ui must not race it, and the
+	# watchdog's heartbeat grace period starts from this point.
+	i=0
+	while [ $i -lt 20 ]; do
+		[ -S /run/musicos/core.sock ] && exit 0
+		i=$((i + 1))
+		sleep 0.1 2>/dev/null || sleep 1
+	done
+	echo "S90musicosd: core.sock did not appear" >&2
+	exit 1
+	;;
+stop)
+	# The watchdog must not treat an intentional stop as a crash.
+	touch "$STOP_SENTINEL" 2>/dev/null || true
+	pid=""
+	if [ -f "$PIDFILE" ]; then
+		pid="$(cat "$PIDFILE" 2>/dev/null)"
+	fi
+	if [ -n "$pid" ]; then
+		kill "$pid" 2>/dev/null || true
+		# Do not return while the daemon may still hold /data or open media
+		# files: musicos-shutdown unmounts them right after this script
+		# (2026-12-03 split review P0-02).
+		i=0
+		while [ "$i" -lt 30 ] && kill -0 "$pid" 2>/dev/null; do
+			i=$((i + 1))
+			sleep 0.1 2>/dev/null || sleep 1
+		done
+		if kill -0 "$pid" 2>/dev/null; then
+			kill -9 "$pid" 2>/dev/null || true
+			i=0
+			while [ "$i" -lt 10 ] && kill -0 "$pid" 2>/dev/null; do
+				i=$((i + 1))
+				sleep 0.1 2>/dev/null || sleep 1
+			done
+		fi
+	fi
+	start-stop-daemon -K -p "$PIDFILE" -x "/usr/bin/$DAEMON" 2>/dev/null || true
+	# Never unlink the endpoint while the old process may still own it: a
+	# second instance would otherwise bind a socket the old one later removes
+	# (final review P0-02).
+	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+		echo "S90musicosd: pid $pid did not exit; leaving pid/socket in place" >&2
+		exit 1
+	fi
+	rm -f "$PIDFILE" /run/musicos/core.sock
+	;;
+restart)
+	"$0" stop || exit 1
+	"$0" start
+	;;
+*)
+	echo "Usage: $0 {start|stop|restart}"
+	exit 1
+	;;
+esac
