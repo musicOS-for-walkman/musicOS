@@ -7,6 +7,7 @@
 #include "daemon/library/internal.h"
 #include "daemon/library/dirconfig.h"
 #include "shared/log.h"
+#include "web_media.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -519,6 +520,13 @@ void *scanner_thread(void *arg) {
     int root_ok[ROOT_COUNT] = { 0 };
     int root_failed[ROOT_COUNT] = { 0 };
     for (int i = 0; i < ROOT_COUNT; i++) {
+        if (i == 0 && web_media_has_remote()) {
+            /* Remote manifest owns /contents/Music; keep its indexed tracks
+             * intact and only scan local mounts (e.g. browser SD folder). */
+            g_lib.roots[i].present = 1;
+            root_ok[i] = 0;
+            continue;
+        }
         g_lib.roots[i].present = access(g_lib.roots[i].path, R_OK) == 0;
         root_ok[i] = g_lib.roots[i].present;
         if (g_lib.roots[i].present) {

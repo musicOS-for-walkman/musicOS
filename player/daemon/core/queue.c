@@ -18,6 +18,7 @@
 #include "daemon/core/queue_order.h"
 #include "daemon/library/library.h"
 #include "shared/log.h"
+#include "web_media.h"
 
 /* Order identity: a cheap FNV-1a hash over the displayed order, used by the
  * queue sync to decide whether anything actually moved. */
@@ -85,7 +86,9 @@ const char *core_queue_next_path(PlayerCore *core) {
 }
 
 void core_queue_arm_engine(PlayerCore *core) {
-    audio_set_next(core_queue_next_path(core));
+    const char *next = core_queue_next_path(core);
+    audio_set_next(next);
+    if (next) web_media_prefetch(next);
 }
 
 void core_queue_reset(PlayerCore *core) {

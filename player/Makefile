@@ -628,7 +628,7 @@ WASM_APP_SRCS  := $(WASM_SHELL_UI_SRCS) platform/inproc/shell_inproc.c \
                   platform/sim/bt_sim.c platform/sim/wifi_sim.c platform/sim/airplay_sim.c platform/sim/btsink_sim.c platform/sim/usbdac_sim.c \
                   platform/sim/power_sim.c platform/sim/sim.c \
                   $(WASM_CORE_SRCS) $(WIRESRCS) $(FRONTEND_SRCS) $(WASM_GPU_SRCS) \
-                  platform/wasm/out_web.c platform/wasm/sd_web.c \
+                  platform/wasm/out_web.c platform/wasm/sd_web.c platform/wasm/web_media.c \
                   platform/wasm/unistring_shim.c
 WASM_CORE_OBJS := $(addprefix $(WASM_BUILD)/hcore/,$(WASM_CORE_SRCS:.c=.o))
 WASM_APP_OBJS  := $(patsubst %.c,$(WASM_BUILD)/%.o,$(filter-out $(WASM_CORE_SRCS),$(WASM_APP_SRCS))) \
@@ -696,8 +696,8 @@ $(WASM_DIST)/index.html: $(WASM_APP_OBJS) $(WASM_LIBPLATFORM) $(WASM_BUILD)/libl
 	  -sEXIT_RUNTIME=0 -sASSERTIONS=1 \
 	  -sEXPORTED_RUNTIME_METHODS=FS,callMain,ENV,HEAPU8,ccall \
 	  -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 -lGL \
-	  -sEXPORTED_FUNCTIONS=_main,_sim_set_battery,_sim_set_charger,_sim_poweroff,_sim_usb_host,_sim_usb_play,_sim_sink_push,_web_key_push,_web_sd_rescan \
-	  --shell-file platform/wasm/shell.html --pre-js platform/wasm/audio.js --pre-js platform/wasm/sdcard.js \
+	  -sEXPORTED_FUNCTIONS=_main,_sim_set_battery,_sim_set_charger,_sim_poweroff,_sim_usb_host,_sim_usb_play,_sim_sink_push,_web_key_push,_web_sd_rescan,_web_media_on_ready \
+	  --shell-file platform/wasm/shell.html --pre-js platform/wasm/audio.js --pre-js platform/wasm/sdcard.js --pre-js platform/wasm/remote_media.js \
 	  --preload-file platform/wasm/assets/font.otf@/data/font.otf \
 	  --preload-file platform/wasm/demo-media/Music@/contents/Music
 	cp platform/wasm/wasm-audio-worklet.js $(WASM_DIST)/

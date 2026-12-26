@@ -720,6 +720,16 @@
     paint();
   })();
 
+  // Optional remote media base URL (e.g. Cloudflare R2 bucket). Can be set via
+  // ?media=https://... or stamped at docs build time from DEMO_MEDIA_BASE_URL.
+  window.__musicosMediaBase = (function () {
+    try {
+      var q = new URLSearchParams(location.search).get('media');
+      if (q) return q;
+    } catch (e) {}
+    return /*__MUSICOS_MEDIA_BASE__*/ '';
+  })();
+
   // Emscripten module hooks must exist before the generated script runs.
   var Module = {
     canvas: document.getElementById('canvas'),

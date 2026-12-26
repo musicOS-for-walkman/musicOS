@@ -16,6 +16,7 @@
 #include "daemon/core/session.h"
 #include "daemon/library/library.h"
 #include "shared/log.h"
+#include "web_media.h"
 
 static void notify(PlayerCore *core, unsigned dirty) {
     if (core && core->hooks.changed) core->hooks.changed(core->hooks.ctx, dirty);
@@ -23,6 +24,35 @@ static void notify(PlayerCore *core, unsigned dirty) {
 
 static void toast(PlayerCore *core, const char *text) {
     if (core && core->hooks.toast) core->hooks.toast(core->hooks.ctx, text);
+}
+
+static void cancel_pending_media(PlayerCore *core) {
+    if (!core || !core->playback.pending_path[0]) return;
+    core->playback.pending_path[0] = 0;
+    core->playback.pending_seek = 0.0;
+    web_media_cancel_wait();
+}
+
+/* Start audio for `path` (or queue an async WASM remote fetch when not yet
+ * materialized in MEMFS).  Returns 0 started, 1 buffering, -1 error. */
+static int start_track_audio(PlayerCore *core, const char *path, double seek) {
+    int ready = web_media_ensure(path);
+    if (ready == 0) {
+        snprintf(core->playback.pending_path, sizeof(core->playback.pending_path),
+                 "%s", path);
+        core->playback.pending_seek = seek;
+        core->playback.playing = 0;
+        toast(core, "正在缓冲曲目...");
+        return 1;
+    }
+    core->playback.pending_path[0] = 0;
+    core->playback.pending_seek = 0.0;
+    if (ready < 0) return -1;
+    int rc = seek > 0.0 ? audio_start_at(path, seek) : audio_start(path);
+    if (rc != 0) return -1;
+    audio_set_volume(core->volume);
+    core_queue_arm_engine(core);
+    return 0;
 }
 
 static void save_session(PlayerCore *core) {
@@ -81,6 +111,7 @@ void core_boot(PlayerCore *core, int volume) {
     if (first >= 0) {
         bind_track(core);
         sync_meta(core);
+        web_media_prefetch(core->meta.audio_file);
     }
     if (volume >= 0) core->volume = volume;
     core->lib.last_count = library_visible_count();
@@ -122,6 +153,7 @@ int core_rebind_track_path(PlayerCore *core, const char *path) {
 
 void core_clear_track(PlayerCore *core) {
     if (!core) return;
+    cancel_pending_media(core);
     audio_stop();
     core->playback.playing = 0;
     core->playback.song = -1;
@@ -180,6 +212,7 @@ void core_select_index(PlayerCore *core, int idx, int autoplay) {
     core->queue.order_pos = core_queue_pos_of(core, core->playback.song);
     core->playback.elapsed = 0;
     core->playback.playing = autoplay ? 1 : 0;
+    cancel_pending_media(core);
     audio_stop();
     bind_track(core);
     const LibraryTrack *t = library_get(core->playback.song);
@@ -188,15 +221,16 @@ void core_select_index(PlayerCore *core, int idx, int autoplay) {
     notify(core, CORE_DIRTY_TRACK);
     notify(core, CORE_DIRTY_PROGRESS | CORE_DIRTY_PLAY | CORE_DIRTY_STATUS);
     if (autoplay) {
-        if (audio_start(t->path) != 0) {
+        int sr = start_track_audio(core, t->path, 0.0);
+        if (sr < 0) {
             core->playback.playing = 0;
             notify(core, CORE_DIRTY_PLAY);
             toast(core, "音频启动失败");
-        } else {
-            audio_set_volume(core->volume);
-            core_queue_arm_engine(core);
+        } else if (sr > 0) {
+            notify(core, CORE_DIRTY_PLAY | CORE_DIRTY_STATUS);
         }
     } else {
+        web_media_prefetch(t->path);
         notify(core, CORE_DIRTY_PLAY | CORE_DIRTY_STATUS);
     }
     notify(core, CORE_DIRTY_QUEUE);
@@ -294,13 +328,12 @@ void core_adopt_track(PlayerCore *core, const char *path, int start_audio) {
     notify(core, CORE_DIRTY_TRACK);
 
     if (start_audio) {
-        if (audio_start(t->path) != 0) {
+        int sr = start_track_audio(core, t->path, 0.0);
+        if (sr < 0) {
             core->playback.playing = 0;
             toast(core, "音频启动失败");
         } else {
-            core->playback.playing = 1;
-            audio_set_volume(core->volume);
-            core_queue_arm_engine(core);
+            core->playback.playing = (sr == 0) ? 1 : 0;
         }
     } else {
         core->playback.playing = audio_active() ? 1 : 0;
@@ -312,6 +345,27 @@ void core_adopt_track(PlayerCore *core, const char *path, int start_audio) {
 
 void core_tick_audio(PlayerCore *core) {
     if (!core) return;
+    char ready_path[sizeof(core->playback.pending_path)];
+    int ready_ok = 0;
+    if (web_media_take_ready(ready_path, sizeof(ready_path), &ready_ok)) {
+        if (core->playback.pending_path[0] &&
+            !strcmp(core->playback.pending_path, ready_path)) {
+            double seek = core->playback.pending_seek;
+            core->playback.pending_path[0] = 0;
+            core->playback.pending_seek = 0.0;
+            if (!ready_ok) {
+                toast(core, "曲目加载失败");
+            } else if ((seek > 0.0 ? audio_start_at(ready_path, seek)
+                                   : audio_start(ready_path)) == 0) {
+                core->playback.playing = 1;
+                audio_set_volume(core->volume);
+                core_queue_arm_engine(core);
+                notify(core, CORE_DIRTY_PLAY | CORE_DIRTY_STATUS);
+            } else {
+                toast(core, "音频启动失败");
+            }
+        }
+    }
     /* A dead output (A2DP disconnect, PCM write error) is not EOS: keep the
      * current track and pause instead of advancing to the next one. */
     if (audio_output_error()) {
@@ -396,6 +450,7 @@ void core_set_playing(PlayerCore *core, int play) {
     }
     int was = core->playback.playing;
     if (!play) {
+        cancel_pending_media(core);
         if (!was) return;
         core->playback.playing = 0;
         if (audio_active()) audio_pause();
@@ -407,13 +462,9 @@ void core_set_playing(PlayerCore *core, int play) {
         } else if (core->meta.audio_file[0]) {
             /* After mem/shutdown the PCM is closed but the track is paused at
              * playback.elapsed; do not restart from 0 (ADR-0034 §6). */
-            if (audio_start_at(core->meta.audio_file,
-                               (double)core->playback.elapsed) == 0) {
-                audio_set_volume(core->volume);
-                core_queue_arm_engine(core);
-            } else {
-                core->playback.playing = 0;
-            }
+            int sr = start_track_audio(core, core->meta.audio_file,
+                                       (double)core->playback.elapsed);
+            if (sr != 0) core->playback.playing = 0;
         }
     }
     notify(core, CORE_DIRTY_PLAY);
@@ -427,6 +478,7 @@ void core_toggle_play(PlayerCore *core) {
 
 void core_stop(PlayerCore *core) {
     if (!core) return;
+    cancel_pending_media(core);
     audio_stop();
     core->playback.playing = 0;
     core->playback.elapsed = 0;

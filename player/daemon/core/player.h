@@ -43,6 +43,8 @@ typedef struct {
     int repeat;
     int play_mode;
     const char *now_title;
+    char pending_path[512];  /* async remote track currently buffering (WASM) */
+    double pending_seek;
 } PlaybackState;
 
 typedef struct {
