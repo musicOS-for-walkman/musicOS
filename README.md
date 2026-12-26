@@ -2,6 +2,13 @@
 
 An open-source Linux userland and native audio player OS for **Sony NW-ZX300A** (480×800) and **NW-WM1A** (480×854) Walkman players.
 
+<p align="center">
+  <picture>
+    <source srcset="https://media.musicos.ntzyz.io/DSC03657/musicos-walkman-hero-16x9.webp" type="image/webp" />
+    <img src="https://media.musicos.ntzyz.io/DSC03657/musicos-walkman-hero-16x9.jpg" alt="Sony NW-WM1A (left) and NW-ZX300A (right) running musicOS" />
+  </picture>
+</p>
+
 > [!WARNING]
 > **Active development**: musicOS is still under heavy development. Expect bugs, unfinished features, and frequent breaking changes to IPC/RPC protocols, C SDK APIs, Web/MCP endpoints, and configuration formats. Always back up your device before flashing.
 
