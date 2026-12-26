@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  workflow_run:
+    workflows: ['Rootfs Base Image']
+    types: [completed]
   workflow_dispatch:
 
 concurrency:
@@ -12,113 +15,117 @@ concurrency:
 
 permissions:
   contents: read
+  packages: read
+
+env:
+  BASE_IMAGE: ghcr.io/musicos-for-walkman/musicos-br2-base:latest
 
 jobs:
   build-rootfs:
     name: Buildroot Rootfs (ZX300A + WM1A)
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 45
 
     steps:
-      - name: Free runner disk space
-        run: |
-          sudo rm -rf \
-            /usr/share/dotnet \
-            /usr/local/lib/android \
-            /opt/ghc \
-            /opt/hostedtoolcache/CodeQL \
-            /usr/local/share/boost
-          df -h
-
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Buildroot host dependencies
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pull Buildroot base image
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            build-essential bc bison flex cpio unzip rsync file \
-            libncurses-dev python3 wget curl git perl patch \
-            gzip bzip2 xz-utils zstd tar sed make binutils g++ \
-            autoconf automake libtool pkg-config ed ca-certificates
+          if ! docker pull "$BASE_IMAGE"; then
+            echo "::error::Base image $BASE_IMAGE not found yet. Wait for the 'Rootfs Base Image' workflow to finish (or trigger it manually), then re-run."
+            exit 1
+          fi
 
-      - name: Setup Rust (armv7-unknown-linux-gnueabihf)
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: armv7-unknown-linux-gnueabihf
-
-      - name: Cache Cargo registry & build
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: webd
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 10
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-          cache-dependency-path: webui/pnpm-lock.yaml
-
-      - name: Install Web UI dependencies
-        run: pnpm --dir webui install --frozen-lockfile
-
-      - name: Cache Buildroot downloads
+      - name: Cache Cargo & pnpm stores
         uses: actions/cache@v4
         with:
           path: |
-            build/dl
-            build/download
-          key: br2-dl-${{ hashFiles('br2-external/board/musicos/buildroot-version', 'br2-external/configs/musicos_defconfig', 'br2-external/package/**') }}
+            .ci-cache/cargo/registry
+            .ci-cache/cargo/git
+            .ci-cache/pnpm-store
+          key: rootfs-deps-${{ hashFiles('webd/Cargo.lock', 'webui/pnpm-lock.yaml') }}
           restore-keys: |
-            br2-dl-
+            rootfs-deps-
 
       - name: Fetch pinned LVGL
         run: ./player/scripts/fetch-lvgl.sh
 
-      - name: Build Buildroot cross-toolchain & tools/eq
+      - name: Build NW-ZX300A & NW-WM1A rootfs images
         run: |
-          ./scripts/buildroot.sh reconfigure
-          ./scripts/buildroot.sh toolchain -j"$(nproc)"
-          make -C tools/eq
+          mkdir -p .ci-cache/cargo/registry .ci-cache/cargo/git .ci-cache/pnpm-store release
+          docker run --rm \
+            -e HOST_UID="$(id -u)" \
+            -e HOST_GID="$(id -g)" \
+            -e CARGO_HOME=/ci-cache/cargo \
+            -e PNPM_HOME=/ci-cache/pnpm \
+            -v "$PWD:/workspace" \
+            -v "$PWD/.ci-cache:/ci-cache" \
+            -w /workspace \
+            "$BASE_IMAGE" \
+            bash -euo pipefail -c '
+              cleanup() {
+                chown -R "$HOST_UID:$HOST_GID" /ci-cache /workspace/release /workspace/webui/node_modules /workspace/webui/dist /workspace/tools/eq/musicos-eq-stock 2>/dev/null || true
+              }
+              trap cleanup EXIT
 
-      - name: Build NW-ZX300A rootfs
-        run: |
-          ./scripts/buildroot.sh zx300a
-          grep -q '^device=zx300a$' out/musicos/images/musicos-rootfs.manifest
-          mkdir -p release/zx300a
-          cp \
-            out/musicos/images/rootfs-a.ext4.gz \
-            out/musicos/images/rootfs-a.ext4.gz.sha256 \
-            out/musicos/images/rootfs-b.ext4.gz \
-            out/musicos/images/rootfs-b.ext4.gz.sha256 \
-            out/musicos/images/rootfs-a.ext4.sha256 \
-            out/musicos/images/rootfs-b.ext4.sha256 \
-            out/musicos/images/musicos-rootfs.manifest \
-            release/zx300a/
-          ls -lh release/zx300a/
+              BR_VER="$(tr -d "[:space:]" < br2-external/board/musicos/buildroot-version)"
+              BR_SRC="/opt/musicos-br2/buildroot-$BR_VER"
+              OUT="/opt/musicos-br2/out"
 
-      - name: Build NW-WM1A rootfs (reusing Buildroot staging tree)
-        run: |
-          rm -rf out/musicos/images/*
-          OUT="$PWD/out/musicos" ./scripts/buildroot.sh wm1a
-          grep -q '^device=wm1a$' out/musicos/images/musicos-rootfs.manifest
-          mkdir -p release/wm1a
-          cp \
-            out/musicos/images/rootfs-a.ext4.gz \
-            out/musicos/images/rootfs-a.ext4.gz.sha256 \
-            out/musicos/images/rootfs-b.ext4.gz \
-            out/musicos/images/rootfs-b.ext4.gz.sha256 \
-            out/musicos/images/rootfs-a.ext4.sha256 \
-            out/musicos/images/rootfs-b.ext4.sha256 \
-            out/musicos/images/musicos-rootfs.manifest \
-            release/wm1a/
-          ! cmp -s release/zx300a/rootfs-a.ext4.sha256 release/wm1a/rootfs-a.ext4.sha256
-          ls -lh release/wm1a/
+              if [ ! -d "$BR_SRC" ] || [ ! -f "$OUT/.config" ]; then
+                echo "Base image does not match buildroot-version=$BR_VER; run Rootfs Base Image workflow first." >&2
+                exit 1
+              fi
+
+              pnpm config set store-dir /ci-cache/pnpm-store
+              pnpm --dir webui install --frozen-lockfile
+
+              make -C tools/eq CROSS_CC="$OUT/host/bin/arm-buildroot-linux-gnueabihf-gcc"
+
+              # --- NW-ZX300A (480x800) ---
+              BR_SRC="$BR_SRC" OUT="$OUT" BUILD_DIR=/tmp/br2-work \
+                ./scripts/buildroot.sh zx300a
+              grep -q "^device=zx300a$" "$OUT/images/musicos-rootfs.manifest"
+              mkdir -p release/zx300a
+              cp \
+                "$OUT/images/rootfs-a.ext4.gz" \
+                "$OUT/images/rootfs-a.ext4.gz.sha256" \
+                "$OUT/images/rootfs-b.ext4.gz" \
+                "$OUT/images/rootfs-b.ext4.gz.sha256" \
+                "$OUT/images/rootfs-a.ext4.sha256" \
+                "$OUT/images/rootfs-b.ext4.sha256" \
+                "$OUT/images/musicos-rootfs.manifest" \
+                release/zx300a/
+              ls -lh release/zx300a/
+
+              # --- NW-WM1A (480x854, reusing Buildroot staging tree) ---
+              rm -rf "$OUT/images/"*
+              BR_SRC="$BR_SRC" OUT="$OUT" BUILD_DIR=/tmp/br2-work \
+                ./scripts/buildroot.sh wm1a
+              grep -q "^device=wm1a$" "$OUT/images/musicos-rootfs.manifest"
+              mkdir -p release/wm1a
+              cp \
+                "$OUT/images/rootfs-a.ext4.gz" \
+                "$OUT/images/rootfs-a.ext4.gz.sha256" \
+                "$OUT/images/rootfs-b.ext4.gz" \
+                "$OUT/images/rootfs-b.ext4.gz.sha256" \
+                "$OUT/images/rootfs-a.ext4.sha256" \
+                "$OUT/images/rootfs-b.ext4.sha256" \
+                "$OUT/images/musicos-rootfs.manifest" \
+                release/wm1a/
+
+              ! cmp -s release/zx300a/rootfs-a.ext4.sha256 release/wm1a/rootfs-a.ext4.sha256
+              ls -lh release/wm1a/
+            '
 
       - name: Upload NW-ZX300A rootfs artifact
         uses: actions/upload-artifact@v4

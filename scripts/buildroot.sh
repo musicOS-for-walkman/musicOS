@@ -24,9 +24,9 @@ BR_VERSION="$(tr -d '[:space:]' < "$ROOT/br2-external/board/musicos/buildroot-ve
 BR_SHA256="65528a544f1e07c2f5ec487beca483bd380a6af8351a45f3649a19a0e8b63de2"
 BR_URL="https://buildroot.org/downloads/buildroot-$BR_VERSION.tar.gz"
 
-BUILD_DIR="$ROOT/build"
-BR_TARBALL="$BUILD_DIR/download/buildroot-$BR_VERSION.tar.gz"
-BR_SRC="$BUILD_DIR/buildroot-$BR_VERSION"
+BUILD_DIR="${BUILD_DIR:-$ROOT/build}"
+BR_TARBALL="${BR_TARBALL:-$BUILD_DIR/download/buildroot-$BR_VERSION.tar.gz}"
+BR_SRC="${BR_SRC:-$BUILD_DIR/buildroot-$BR_VERSION}"
 HOST_TOOLS="$BUILD_DIR/host-tools"
 # Two targets share this script; each needs its own output tree or the images
 # overwrite each other (2026-11-24 review BLD-01).  out/musicos keeps the
@@ -97,12 +97,13 @@ download() {
 }
 
 fetch_buildroot() {
+	if [ -d "$BR_SRC" ]; then
+		return 0
+	fi
 	download "$BR_URL" "$BR_TARBALL"
 	printf '%s  %s\n' "$BR_SHA256" "$BR_TARBALL" | sha256sum -c - >/dev/null
-	if [ ! -d "$BR_SRC" ]; then
-		log "extracting Buildroot $BR_VERSION"
-		tar -xzf "$BR_TARBALL" -C "$BUILD_DIR"
-	fi
+	log "extracting Buildroot $BR_VERSION"
+	tar -xzf "$BR_TARBALL" -C "$BUILD_DIR"
 }
 
 # Buildroot requires a host bc binary. It is only used when a kernel is
