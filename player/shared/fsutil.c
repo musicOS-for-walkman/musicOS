@@ -450,12 +450,41 @@ int proc_system(const char *cmd) {
     return st;
 }
 
-#else /* MUSICOS_WASM: no processes in the browser build. */
+#else /* MUSICOS_WASM: no processes or /proc mount table in the browser build. */
+
+int fsutil_process_alive(const char *name) {
+    (void)name;
+    return 0;
+}
+
+int fsutil_mount_present(const char *target) {
+    (void)target;
+    return 0;
+}
+
+int fsutil_device_mounted(const char *devpath) {
+    (void)devpath;
+    return 0;
+}
 
 pid_t proc_spawn(const char *path, char *const argv[], unsigned flags) {
     (void)path;
     (void)argv;
     (void)flags;
+    errno = ENOSYS;
+    return -1;
+}
+
+pid_t proc_spawn_as(const char *path, char *const argv[], unsigned flags,
+                    uid_t uid, gid_t gid, const gid_t *supp_gids,
+                    size_t n_supp) {
+    (void)path;
+    (void)argv;
+    (void)flags;
+    (void)uid;
+    (void)gid;
+    (void)supp_gids;
+    (void)n_supp;
     errno = ENOSYS;
     return -1;
 }

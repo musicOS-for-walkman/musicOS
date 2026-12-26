@@ -1,0 +1,137 @@
+name: Rootfs Build (ZX300A & WM1A)
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency:
+  group: rootfs-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+permissions:
+  contents: read
+
+jobs:
+  build-rootfs:
+    name: Buildroot Rootfs (ZX300A + WM1A)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+
+    steps:
+      - name: Free runner disk space
+        run: |
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost
+          df -h
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Buildroot host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex cpio unzip rsync file \
+            libncurses-dev python3 wget curl git perl patch \
+            gzip bzip2 xz-utils zstd tar sed make binutils g++ \
+            autoconf automake libtool pkg-config ed ca-certificates
+
+      - name: Setup Rust (armv7-unknown-linux-gnueabihf)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: armv7-unknown-linux-gnueabihf
+
+      - name: Cache Cargo registry & build
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: webd
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: webui/pnpm-lock.yaml
+
+      - name: Install Web UI dependencies
+        run: pnpm --dir webui install --frozen-lockfile
+
+      - name: Cache Buildroot downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/dl
+            build/download
+          key: br2-dl-${{ hashFiles('br2-external/board/musicos/buildroot-version', 'br2-external/configs/musicos_defconfig', 'br2-external/package/**') }}
+          restore-keys: |
+            br2-dl-
+
+      - name: Fetch pinned LVGL
+        run: ./player/scripts/fetch-lvgl.sh
+
+      - name: Build Buildroot cross-toolchain & tools/eq
+        run: |
+          ./scripts/buildroot.sh reconfigure
+          ./scripts/buildroot.sh toolchain -j"$(nproc)"
+          make -C tools/eq
+
+      - name: Build NW-ZX300A rootfs
+        run: |
+          ./scripts/buildroot.sh zx300a
+          grep -q '^device=zx300a$' out/musicos/images/musicos-rootfs.manifest
+          mkdir -p release/zx300a
+          cp \
+            out/musicos/images/rootfs-a.ext4.gz \
+            out/musicos/images/rootfs-a.ext4.gz.sha256 \
+            out/musicos/images/rootfs-b.ext4.gz \
+            out/musicos/images/rootfs-b.ext4.gz.sha256 \
+            out/musicos/images/rootfs-a.ext4.sha256 \
+            out/musicos/images/rootfs-b.ext4.sha256 \
+            out/musicos/images/musicos-rootfs.manifest \
+            release/zx300a/
+          ls -lh release/zx300a/
+
+      - name: Build NW-WM1A rootfs (reusing Buildroot staging tree)
+        run: |
+          rm -rf out/musicos/images/*
+          OUT="$PWD/out/musicos" ./scripts/buildroot.sh wm1a
+          grep -q '^device=wm1a$' out/musicos/images/musicos-rootfs.manifest
+          mkdir -p release/wm1a
+          cp \
+            out/musicos/images/rootfs-a.ext4.gz \
+            out/musicos/images/rootfs-a.ext4.gz.sha256 \
+            out/musicos/images/rootfs-b.ext4.gz \
+            out/musicos/images/rootfs-b.ext4.gz.sha256 \
+            out/musicos/images/rootfs-a.ext4.sha256 \
+            out/musicos/images/rootfs-b.ext4.sha256 \
+            out/musicos/images/musicos-rootfs.manifest \
+            release/wm1a/
+          ! cmp -s release/zx300a/rootfs-a.ext4.sha256 release/wm1a/rootfs-a.ext4.sha256
+          ls -lh release/wm1a/
+
+      - name: Upload NW-ZX300A rootfs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: musicos-rootfs-zx300a
+          path: release/zx300a/
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Upload NW-WM1A rootfs artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: musicos-rootfs-wm1a
+          path: release/wm1a/
+          retention-days: 30
+          if-no-files-found: error

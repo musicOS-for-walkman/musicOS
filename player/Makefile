@@ -704,7 +704,7 @@ $(WASM_DIST)/index.html: $(WASM_APP_OBJS) $(WASM_LIBPLATFORM) $(WASM_BUILD)/libl
 	  --preload-file platform/wasm/demo-media/Music@/contents/Music
 	cp platform/wasm/wasm-audio-worklet.js platform/wasm/assets/frame-zx300.jpg $(WASM_DIST)/
 	cp platform/wasm/frame-fit.html platform/wasm/button-layout.html $(WASM_DIST)/
-	cp screenshots/compact.png $(WASM_DIST)/fit-preview.png
+	if [ -f screenshots/compact.png ]; then cp screenshots/compact.png $(WASM_DIST)/fit-preview.png; fi
 	@ls -lh $(WASM_DIST)
 
 wasm-clean:

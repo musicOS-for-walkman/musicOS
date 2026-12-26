@@ -1,0 +1,112 @@
+name: WASM Demo Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: wasm-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-wasm:
+    name: WebAssembly Demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install host tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg cmake fonttools curl patch ca-certificates
+
+      - name: Setup Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: latest
+
+      - name: Record Emscripten version
+        id: emver
+        run: |
+          ver="$(emcc --version | head -n1 | sha256sum | cut -c1-12)"
+          emcc --version | head -n1
+          echo "hash=$ver" >> "$GITHUB_OUTPUT"
+
+      - name: Cache WASM third-party libs and assets
+        uses: actions/cache@v4
+        with:
+          path: |
+            .tools/wasm-deps
+            .tmp/emcache
+            .tools/SourceHanSansCN-Light.otf
+            .tools/zx300-front.jpg
+          key: wasm-deps-${{ steps.emver.outputs.hash }}-${{ hashFiles('scripts/wasm-deps.sh', 'scripts/patches/**') }}
+          restore-keys: |
+            wasm-deps-${{ steps.emver.outputs.hash }}-
+
+      - name: Fetch pinned LVGL
+        run: ./player/scripts/fetch-lvgl.sh
+
+      - name: Build WASM FFmpeg & TagLib
+        run: |
+          EM_BIN="$(dirname "$(which emcc)")"
+          JOBS="$(nproc)" EM_BIN="$EM_BIN" ./scripts/wasm-deps.sh
+
+      - name: Generate subset UI font
+        run: |
+          mkdir -p .tools
+          if [ ! -f .tools/SourceHanSansCN-Light.otf ]; then
+            curl -fSL --retry 3 \
+              -o .tools/SourceHanSansCN-Light.otf.part \
+              https://github.com/adobe-fonts/source-han-sans/raw/release/SubsetOTF/CN/SourceHanSansCN-Light.otf
+            mv .tools/SourceHanSansCN-Light.otf.part .tools/SourceHanSansCN-Light.otf
+          fi
+          ./scripts/wasm-font.sh .tools/SourceHanSansCN-Light.otf
+
+      - name: Prepare NW-ZX300A bezel frame
+        run: |
+          if ! ./scripts/wasm-frame.sh; then
+            echo "::warning::Remote bezel image unavailable; generating fallback frame"
+            mkdir -p player/platform/wasm/assets
+            ffmpeg -v error -nostdin -y \
+              -f lavfi -i "color=c=#1c1d22:s=442x917:d=1,drawbox=x=12:y=12:w=418:h=893:color=#2e3038:t=4,drawbox=x=61:y=93:w=317:h=526:color=#050507:t=fill" \
+              -frames:v 1 -q:v 2 player/platform/wasm/assets/frame-zx300.jpg
+            cp player/platform/wasm/assets/frame-zx300.jpg player/platform/wasm/assets/frame-original.jpg
+          fi
+
+      - name: Generate CC0 synthetic demo media
+        run: ./scripts/wasm-demo-synth.sh
+
+      - name: Build WASM player
+        run: |
+          EM_CACHE="$PWD/.tmp/emcache" make -C player wasm -j"$(nproc)"
+
+      - name: Verify and stage public bundle
+        run: |
+          mkdir -p dist-public
+          for f in index.html index.js index.wasm index.data wasm-audio-worklet.js frame-zx300.jpg; do
+            test -s "player/dist/$f" || { echo "missing or empty: player/dist/$f" >&2; exit 1; }
+            cp "player/dist/$f" "dist-public/$f"
+          done
+          if grep -q '{{{ SCRIPT }}}' dist-public/index.html; then
+            echo "index.html still contains unexpanded Emscripten placeholder" >&2
+            exit 1
+          fi
+          ls -lh dist-public/
+
+      - name: Upload WASM demo artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: musicos-wasm-demo
+          path: dist-public/
+          retention-days: 30
+          if-no-files-found: error
