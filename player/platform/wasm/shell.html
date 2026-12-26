@@ -727,7 +727,8 @@
       var q = new URLSearchParams(location.search).get('media');
       if (q) return q;
     } catch (e) {}
-    return /*__MUSICOS_MEDIA_BASE__*/ '';
+    var cfg = '__MUSICOS_MEDIA_BASE__';
+    return cfg.indexOf('__MUSICOS_') === 0 ? '' : cfg;
   })();
 
   // Emscripten module hooks must exist before the generated script runs.

@@ -53,11 +53,14 @@ def find_audio_files(src: Path) -> list[Path]:
     return files
 
 
-def transcode_track(src_file: Path, dst_file: Path, bitrate: str, force: bool) -> tuple[Path, bool]:
+def transcode_track(src_file: Path, dst_file: Path, bitrate: str, force: bool, copy_m4a: bool) -> tuple[Path, bool]:
     dst_file.parent.mkdir(parents=True, exist_ok=True)
     if not force and dst_file.exists() and dst_file.stat().st_size > 0:
         if dst_file.stat().st_mtime >= src_file.stat().st_mtime:
             return dst_file, False
+    if copy_m4a and src_file.suffix.lower() == ".m4a":
+        shutil.copy2(src_file, dst_file)
+        return dst_file, True
     tmp = dst_file.with_suffix(".tmp.m4a")
     cmd = [
         "ffmpeg", "-v", "error", "-nostdin", "-y",
@@ -287,6 +290,7 @@ def main() -> int:
     ap.add_argument("--cover-size", type=int, default=512, help="Max cover.jpg dimension in px (default: 512)")
     ap.add_argument("--jobs", type=int, default=max(1, min(8, os.cpu_count() or 4)), help="Parallel ffmpeg jobs")
     ap.add_argument("--force", action="store_true", help="Re-transcode existing output files")
+    ap.add_argument("--copy-m4a", action="store_true", help="Copy existing .m4a inputs without re-encoding")
     args = ap.parse_args()
 
     if shutil.which("ffmpeg") is None:
@@ -321,7 +325,7 @@ def main() -> int:
     converted = 0
     skipped = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        futs = [pool.submit(transcode_track, s, d, args.bitrate, args.force) for s, d in tasks]
+        futs = [pool.submit(transcode_track, s, d, args.bitrate, args.force, args.copy_m4a) for s, d in tasks]
         for fut in concurrent.futures.as_completed(futs):
             _, did = fut.result()
             if did:
