@@ -941,14 +941,14 @@ void btsink_backend_get_status(BtSinkStatus *out) {
     out->discoverable = s.discoverable;
     out->transport_ready = 1;
 
-    /* paired peers, as on the waiting page */
+    /* paired peers, as on the waiting page (exclude A2DP-sink-only headphones) */
     for (int i = 0; i < s.device_count && out->peer_count < BT_SINK_MAX_PEERS; i++) {
-        if (!s.devices[i].paired) continue;
+        if (!s.devices[i].paired || (s.devices[i].a2dp_sink && !s.devices[i].a2dp_source)) continue;
         BtSinkPeer *p = &out->peers[out->peer_count++];
         snprintf(p->name, sizeof(p->name), "%s",
                  s.devices[i].name[0] ? s.devices[i].name : "@i18n:BTSINK_DEFAULT_DEV");
         snprintf(p->address, sizeof(p->address), "%s", s.devices[i].address);
-        p->connected = s.devices[i].connected;
+        p->connected = s.sink_connected && !strcmp(s.devices[i].address, s.sink_addr);
     }
 
     if (!g_created) {

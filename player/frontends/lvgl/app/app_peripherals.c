@@ -30,8 +30,14 @@ void periph_bt_status(PlayerUI *ui, SettingsBtStatus *st) {
     st->scanning = !strcmp(b->state, "scanning") || b->discovering;
     st->pairing = !strcmp(b->state, "pairing");
     st->connecting = !strcmp(b->state, "connecting");
-    st->connected = !strcmp(b->state, "connected") || b->current[0];
-    snprintf(st->current, sizeof(st->current), "%s", b->current);
+    /* Transmitter UI only treats a real A2DP-source transport as connected; a
+     * phone linked in reverse for Bluetooth Receiver lives in sink_connected. */
+    st->connected = b->source_connected && b->source_addr[0];
+    snprintf(st->current, sizeof(st->current), "%s",
+             st->connected ? b->source_addr : "");
+    st->sink_connected = b->sink_connected && b->sink_addr[0];
+    snprintf(st->sink_addr, sizeof(st->sink_addr), "%s",
+             st->sink_connected ? b->sink_addr : "");
     snprintf(st->codec, sizeof(st->codec), "%s", b->codec[0] ? b->codec : "SBC");
     snprintf(st->available_codecs, sizeof(st->available_codecs), "%s",
              b->available_codecs);
@@ -49,9 +55,11 @@ void periph_bt_status(PlayerUI *ui, SettingsBtStatus *st) {
         snprintf(d->address, sizeof(d->address), "%s", b->devices[i].address);
         snprintf(d->name, sizeof(d->name), "%s", b->devices[i].name);
         d->paired = b->devices[i].paired;
-        d->connected = b->devices[i].connected;
+        d->connected = st->connected && !strcmp(d->address, st->current);
+        d->a2dp_sink = b->devices[i].a2dp_sink ? 1 : 0;
+        d->a2dp_source = b->devices[i].a2dp_source ? 1 : 0;
         d->rssi = b->devices[i].rssi;
-        if (!strcmp(d->address, b->current))
+        if (st->connected && !strcmp(d->address, st->current))
             snprintf(st->current_name, sizeof(st->current_name), "%s", d->name);
     }
     if (!st->current_name[0] && st->current[0])

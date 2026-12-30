@@ -12,7 +12,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <unistd.h>
+
+#define BT_UUID_A2DP_SINK    "0000110b-0000-1000-8000-00805f9b34fb"
+#define BT_UUID_AVRCP_TARGET "0000110c-0000-1000-8000-00805f9b34fb"
 
 const char *agent_xml =
     "<node>"
@@ -102,27 +106,113 @@ int do_pair(const char *addr)
     return g_bt_pair_ok;
 }
 
+static int device_uuids_support(const char *path, const char *uuid, int *known)
+{
+    if (known) *known = 0;
+    GError *err = NULL;
+    GVariant *v = call_sync("org.bluez", path,
+                            "org.freedesktop.DBus.Properties", "Get",
+                            g_variant_new("(ss)", "org.bluez.Device1", "UUIDs"),
+                            G_VARIANT_TYPE("(v)"), 2000, &err);
+    if (!v) {
+        if (err) g_error_free(err);
+        return 0;
+    }
+    GVariant *inner = NULL;
+    g_variant_get(v, "(v)", &inner);
+    int found = 0;
+    if (inner && g_variant_is_of_type(inner, G_VARIANT_TYPE_STRING_ARRAY)) {
+        GVariantIter iter;
+        const gchar *u = NULL;
+        int count = 0;
+        g_variant_iter_init(&iter, inner);
+        while (g_variant_iter_next(&iter, "&s", &u)) {
+            if (!u || !u[0]) continue;
+            count++;
+            if (!strcasecmp(u, uuid)) found = 1;
+        }
+        if (known && count > 0) *known = 1;
+    }
+    if (inner) g_variant_unref(inner);
+    g_variant_unref(v);
+    return found;
+}
+
+static int err_is_profile_unavailable(const char *msg)
+{
+    if (!msg) return 0;
+    return strstr(msg, "NotAvailable") != NULL ||
+           strstr(msg, "NotSupported") != NULL ||
+           strstr(msg, "DoesNotExist") != NULL ||
+           strstr(msg, "No such profile") != NULL ||
+           strstr(msg, "profile-unavailable") != NULL;
+}
+
 int do_connect(const char *addr)
 {
     char *path = device_path_for(addr);
     if (!path) return -1;
+    snap_clear_error();
     snap_state(BT_STATE_CONNECTING);
+
+    /* Transmitter mode must only connect peers that expose A2DP Audio Sink.
+     * Calling generic Device1.Connect() against a phone would negotiate our
+     * own A2DP Sink endpoint in reverse instead of rejecting it. */
+    int known = 0;
+    int has_sink = device_uuids_support(path, BT_UUID_A2DP_SINK, &known);
+    if (known && !has_sink) {
+        LOG_I("bt", "connect %s: missing A2DP Sink UUID\n", addr);
+        free(path);
+        snap_error("@i18n:BT_NOT_A2DP_SINK");
+        return -1;
+    }
+
     GError *err = NULL;
     GVariant *v = call_sync("org.bluez", path, "org.bluez.Device1",
-                            "Connect", NULL, NULL, 30000, &err);
-    free(path);
+                            "ConnectProfile",
+                            g_variant_new("(s)", BT_UUID_A2DP_SINK),
+                            NULL, 30000, &err);
     if (!v) {
-        snap_error(err ? err->message : "Connect failed");
+        const char *m = err ? err->message : NULL;
+        if (err_is_profile_unavailable(m))
+            snap_error("@i18n:BT_NOT_A2DP_SINK");
+        else
+            snap_error(m ? m : "Connect failed");
         if (err) g_error_free(err);
+        free(path);
         return -1;
     }
     g_variant_unref(v);
+
+    /* Best-effort AVRCP target profile for absolute volume / media keys. */
+    int avrcp_known = 0;
+    if (!known || device_uuids_support(path, BT_UUID_AVRCP_TARGET, &avrcp_known)) {
+        GError *aerr = NULL;
+        GVariant *av = call_sync("org.bluez", path, "org.bluez.Device1",
+                                 "ConnectProfile",
+                                 g_variant_new("(s)", BT_UUID_AVRCP_TARGET),
+                                 NULL, 3000, &aerr);
+        if (av) g_variant_unref(av);
+        if (aerr) g_error_free(aerr);
+    }
+    free(path);
+
     set_device_trusted(addr);
     pthread_mutex_lock(&g_bt_snap_mu);
     snprintf(g_bt_snap.current, sizeof(g_bt_snap.current), "%s", addr);
+    snprintf(g_bt_snap.source_addr, sizeof(g_bt_snap.source_addr), "%s", addr);
+    g_bt_snap.source_connected = 1;
     g_bt_snap.state = BT_STATE_CONNECTED;
     pthread_mutex_unlock(&g_bt_snap_mu);
-    refresh_snapshot();
+
+    for (int tries = 0; tries < 4; tries++) {
+        refresh_snapshot();
+        pthread_mutex_lock(&g_bt_snap_mu);
+        int ready = g_bt_snap.source_connected;
+        pthread_mutex_unlock(&g_bt_snap_mu);
+        if (ready) break;
+        usleep(250000);
+    }
     return 0;
 }
 
@@ -138,7 +228,9 @@ void do_disconnect(const char *address)
         snprintf(addr, sizeof(addr), "%s", address);
     } else {
         pthread_mutex_lock(&g_bt_snap_mu);
-        snprintf(addr, sizeof(addr), "%s", g_bt_snap.current);
+        const char *src = g_bt_snap.source_addr[0] ? g_bt_snap.source_addr
+                                                   : g_bt_snap.current;
+        snprintf(addr, sizeof(addr), "%s", src);
         pthread_mutex_unlock(&g_bt_snap_mu);
     }
     if (!addr[0]) return;
@@ -156,10 +248,15 @@ void do_disconnect(const char *address)
         g_variant_unref(v);
     }
     pthread_mutex_lock(&g_bt_snap_mu);
+    if (!strcmp(g_bt_snap.source_addr, addr)) {
+        g_bt_snap.source_addr[0] = 0;
+        g_bt_snap.source_connected = 0;
+    }
     if (!strcmp(g_bt_snap.current, addr)) {
         g_bt_snap.current[0] = 0;
         g_bt_snap.state = BT_STATE_READY;
     }
+    g_bt_snap.error[0] = 0;
     pthread_mutex_unlock(&g_bt_snap_mu);
 }
 

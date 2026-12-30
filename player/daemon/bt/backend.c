@@ -1224,6 +1224,7 @@ int bt_backend_request_pair(const char *address)
     snprintf(c.address, sizeof(c.address), "%s", address ? address : "");
     if (!c.address[0]) return -1;
     if (already_queued(CMD_PAIR, c.address)) return 0;
+    snap_clear_error();
     int paired = 0;
     pthread_mutex_lock(&g_bt_snap_mu);
     for (int i = 0; i < g_bt_snap.device_count; i++)
@@ -1244,6 +1245,7 @@ int bt_backend_request_connect(const char *address)
     snprintf(c.address, sizeof(c.address), "%s", address ? address : "");
     if (!c.address[0]) return -1;
     if (already_queued(CMD_CONNECT, c.address)) return 0;
+    snap_clear_error();
     int rc = submit_async(&c);
     if (rc == 0) snap_state(BT_STATE_CONNECTING);
     return rc;

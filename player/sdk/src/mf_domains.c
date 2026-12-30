@@ -137,6 +137,8 @@ static void parse_bt(const JsonVal *obj, MfBtView *out) {
             mf__json_str(json_get(d, "name"), dev->name, sizeof(dev->name));
             dev->paired = json_boolv(d, "paired", false);
             dev->connected = json_boolv(d, "connected", false);
+            dev->a2dp_sink = json_boolv(d, "a2dp_sink", false);
+            dev->a2dp_source = json_boolv(d, "a2dp_source", false);
             dev->rssi = json_i32(d, "rssi", 0);
             n++;
         }

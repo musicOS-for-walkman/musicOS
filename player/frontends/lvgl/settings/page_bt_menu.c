@@ -145,17 +145,29 @@ void build_bluetooth(SettingsUI *s) {
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_BT_AUTO_OFF);
 }
 
-static void bt_add_paired_rows(SettingsUI *s, int y) {
+static void bt_add_paired_rows(SettingsUI *s, int y, int for_sink) {
     int shown = 0;
     for (int i = 0; i < s->bt.device_count; i++) {
         SettingsBtDevice *d = &s->bt.devices[i];
         if (!d->paired) continue;
+        /* Separate transmitter targets (A2DP Sink headphones/speakers) from
+         * receiver sources (A2DP Source phones/PCs); dual-role or unknown-UUID
+         * devices stay visible so they can still be managed or forgotten. */
+        if (for_sink) {
+            if (d->a2dp_sink && !d->a2dp_source) continue;
+        } else {
+            if (d->a2dp_source && !d->a2dp_sink) continue;
+        }
         lv_obj_t *row = ui_obj_new(s->host, 0, y, UI_SCREEN_W, 96);
         lv_obj_t *name = ui_label_new(row, d->name[0] ? d->name : TR(STR_BT_DEVICE_FALLBACK),
                                       s->fonts->text_lg, C_STRONG, 24, 15);
         ui_label_dot(name, 308, 34, LV_TEXT_ALIGN_LEFT);
         ui_label_new(row, d->address, s->fonts->text_sm, C_DIM, 24, 54);
-        if (d->connected) {
+        int is_conn = for_sink
+            ? (s->bt.sink_connected && !strcmp(d->address, s->bt.sink_addr))
+            : (d->connected ||
+               (s->bt.connected && !strcmp(d->address, s->bt.current)));
+        if (is_conn) {
             lv_obj_t *conn = ui_label_new(row, TR(STR_CONNECTED),
                                           s->fonts->text_xs, C_ACCENT, 208, 56);
             ui_label_dot(conn, 128, 22, LV_TEXT_ALIGN_LEFT);
@@ -186,7 +198,7 @@ void build_bt_source(SettingsUI *s) {
     }
 
     y = add_section(s, y, TR(STR_BT_PAIRED_DEVICES));
-    bt_add_paired_rows(s, y);
+    bt_add_paired_rows(s, y, 0);
 }
 
 void build_bt_sink(SettingsUI *s) {
@@ -196,7 +208,7 @@ void build_bt_sink(SettingsUI *s) {
     y += 72;
 
     y = add_section(s, y, TR(STR_BT_PAIRED_DEVICES));
-    bt_add_paired_rows(s, y);
+    bt_add_paired_rows(s, y, 1);
 }
 
 void build_bt_auto_off(SettingsUI *s) {

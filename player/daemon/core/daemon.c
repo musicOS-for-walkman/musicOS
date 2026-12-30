@@ -282,6 +282,7 @@ MusicosDaemon *daemon_start(const DaemonOptions *opt) {
     if (!d) return NULL;
     d->bt_indicator_on = -1;
     d->bt_indicator_active = -1;
+    d->bt_indicator_state = -1;
     d->wifi_ind_state = -1;
     d->wifi_ind_powered = -1;
     d->wifi_ind_connected = -1;

@@ -209,6 +209,7 @@ static void live_row_cb(lv_event_t *e) {
     int (*act)(void *, const char *) =
         (paired && s->hooks.bt_connect) ? s->hooks.bt_connect : s->hooks.bt_pair;
     if (act && act(s->hooks.ctx, addr) >= 0) {
+        s->bt.error[0] = 0;
         s->bt.pairing = paired ? 0 : 1;
         s->bt.connecting = paired ? 1 : 0;
         s->bt_modal_dismissed = 0;
@@ -361,8 +362,13 @@ static void bt_conn_card_drop(SettingsUI *s) {
     s->pg.bt.conn_line = NULL;
 }
 
-static void bt_dev_row_make(SettingsUI *s, lv_obj_t *body, int i) {
-    SettingsBtDevice *d = &s->bt.devices[i];
+static int bt_dev_is_source_target(const SettingsBtDevice *d) {
+    /* Hide pure A2DP-source-only peers (phones/PCs) from transmitter lists. */
+    return !(d->a2dp_source && !d->a2dp_sink);
+}
+
+static void bt_dev_row_make(SettingsUI *s, lv_obj_t *body, int slot,
+                            SettingsBtDevice *d) {
     lv_obj_t *row = ui_obj_new(body, 0, 0, UI_SCREEN_W, 84);
     lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
     ui_mark_interactive(row);
@@ -381,61 +387,49 @@ static void bt_dev_row_make(SettingsUI *s, lv_obj_t *body, int i) {
     lv_obj_t *line = ui_obj_new(row, 64, 83, 392, 1);
     lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
     lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-    s->pg.bt.dev[i].row = row;
-    s->pg.bt.dev[i].icon = icon;
-    s->pg.bt.dev[i].name = n;
-    s->pg.bt.dev[i].state = st;
+    s->pg.bt.dev[slot].row = row;
+    s->pg.bt.dev[slot].icon = icon;
+    s->pg.bt.dev[slot].name = n;
+    s->pg.bt.dev[slot].state = st;
 }
 
-static void bt_dev_row_update(SettingsUI *s, int i) {
-    SettingsBtDevice *d = &s->bt.devices[i];
-    lv_obj_t *row = s->pg.bt.dev[i].row;
+static void bt_dev_row_update(SettingsUI *s, int slot, SettingsBtDevice *d) {
+    lv_obj_t *row = s->pg.bt.dev[slot].row;
     if (!row) return;
     lv_obj_set_user_data(row, d->address);
-    live_headphone_set_color(s->pg.bt.dev[i].icon,
+    live_headphone_set_color(s->pg.bt.dev[slot].icon,
                              d->connected ? C_ACCENT : C_DIM);
-    if (s->pg.bt.dev[i].name) {
-        lv_label_set_text(s->pg.bt.dev[i].name, d->name);
-        lv_obj_set_style_text_color(s->pg.bt.dev[i].name,
+    if (s->pg.bt.dev[slot].name) {
+        lv_label_set_text(s->pg.bt.dev[slot].name, d->name);
+        lv_obj_set_style_text_color(s->pg.bt.dev[slot].name,
                                     d->connected ? C_STRONG : C_TEXT, 0);
     }
-    if (s->pg.bt.dev[i].state) {
-        lv_label_set_text(s->pg.bt.dev[i].state, bt_dev_state(d));
-        lv_obj_set_style_text_color(s->pg.bt.dev[i].state,
+    if (s->pg.bt.dev[slot].state) {
+        lv_label_set_text(s->pg.bt.dev[slot].state, bt_dev_state(d));
+        lv_obj_set_style_text_color(s->pg.bt.dev[slot].state,
                                     d->connected ? C_ACCENT : C_MUTED, 0);
     }
-}
-
-static void bt_dev_rows_drop(SettingsUI *s) {
-    for (int i = 0; i < SETTINGS_BT_MAX; i++) {
-        if (s->pg.bt.dev[i].row) lv_obj_delete(s->pg.bt.dev[i].row);
-        memset(&s->pg.bt.dev[i], 0, sizeof(s->pg.bt.dev[i]));
-    }
-    s->pg.bt.dev_count = 0;
 }
 
 /* Recompute the vertical stack after cards/rows appeared or disappeared. */
 static void bt_pair_layout(SettingsUI *s) {
     int err = s->bt.error[0] && !s->bt_error_dismissed;
-    int conn = s->bt.connected && !s->bt.error[0];
-    int list = !s->bt.error[0];
+    int conn = s->bt.connected;
     int y = 124;
     if (err) y = 222;
     if (conn) {
         if (s->pg.bt.conn_card) lv_obj_set_pos(s->pg.bt.conn_card, 24, y);
         y += 176;
     }
-    if (list) {
-        if (s->pg.bt.dev_section) lv_obj_set_pos(s->pg.bt.dev_section, 24, y);
-        y += 40;
-        if (s->pg.bt.dev_empty)
-            lv_obj_set_pos(s->pg.bt.dev_empty, 24, y);
-        for (int i = 0; i < s->pg.bt.dev_count; i++)
-            if (s->pg.bt.dev[i].row) {
-                lv_obj_set_pos(s->pg.bt.dev[i].row, 0, y);
-                y += 84;
-            }
-    }
+    if (s->pg.bt.dev_section) lv_obj_set_pos(s->pg.bt.dev_section, 24, y);
+    y += 40;
+    if (s->pg.bt.dev_empty)
+        lv_obj_set_pos(s->pg.bt.dev_empty, 24, y);
+    for (int i = 0; i < s->pg.bt.dev_count; i++)
+        if (s->pg.bt.dev[i].row) {
+            lv_obj_set_pos(s->pg.bt.dev[i].row, 0, y);
+            y += 84;
+        }
 }
 
 static void bt_pair_modal_make(SettingsUI *s) {
@@ -515,20 +509,21 @@ void build_bt_pair(SettingsUI *s) {
     }
 
     if (s->bt.error[0] && !s->bt_error_dismissed) bt_err_card_make(s, body);
-    if (s->bt.connected && !s->bt.error[0]) bt_conn_card_make(s, body);
+    if (s->bt.connected) bt_conn_card_make(s, body);
 
-    if (!s->bt.error[0]) {
+    {
         s->pg.bt.dev_section = ui_label_new(body, TR(STR_BT_AVAIL_DEVICES),
                                             s->fonts->text_sm, C_DIM, 24, 0);
-        if (s->bt.device_count == 0)
+        int shown = 0;
+        for (int i = 0; i < s->bt.device_count && shown < SETTINGS_BT_MAX; i++) {
+            if (!bt_dev_is_source_target(&s->bt.devices[i])) continue;
+            bt_dev_row_make(s, body, shown, &s->bt.devices[i]);
+            shown++;
+        }
+        if (shown == 0)
             s->pg.bt.dev_empty = ui_label_new(body, TR(STR_BT_NO_DEVICES),
                                               s->fonts->text_xs, C_DIM,
                                               24, 0);
-        int shown = 0;
-        for (int i = 0; i < s->bt.device_count && i < SETTINGS_BT_MAX; i++) {
-            bt_dev_row_make(s, body, i);
-            shown++;
-        }
         s->pg.bt.dev_count = shown;
     }
 
@@ -590,7 +585,7 @@ void refresh_bt(SettingsUI *s) {
                           i18n_localize(s->bt.error, err_buf, sizeof(err_buf)));
     }
 
-    int want_conn = s->bt.connected && !s->bt.error[0];
+    int want_conn = s->bt.connected;
     if (want_conn && !s->pg.bt.conn_card) bt_conn_card_make(s, body);
     else if (!want_conn && s->pg.bt.conn_card) bt_conn_card_drop(s);
     else if (want_conn) {
@@ -605,24 +600,20 @@ void refresh_bt(SettingsUI *s) {
                 s->bt.sample_rate ? s->bt.sample_rate : 44100);
     }
 
-    int want_list = !s->bt.error[0];
-    if (!want_list) {
-        if (s->pg.bt.dev_section) {
-            lv_obj_delete(s->pg.bt.dev_section);
-            s->pg.bt.dev_section = NULL;
-        }
-        if (s->pg.bt.dev_empty) {
-            lv_obj_delete(s->pg.bt.dev_empty);
-            s->pg.bt.dev_empty = NULL;
-        }
-        bt_dev_rows_drop(s);
-    } else {
+    {
         if (!s->pg.bt.dev_section)
             s->pg.bt.dev_section = ui_label_new(body, TR(STR_BT_AVAIL_DEVICES),
                                                 s->fonts->text_sm, C_DIM,
                                                 24, 0);
-        int want = s->bt.device_count > SETTINGS_BT_MAX ? SETTINGS_BT_MAX
-                                                        : s->bt.device_count;
+        int want = 0;
+        for (int i = 0; i < s->bt.device_count && want < SETTINGS_BT_MAX; i++) {
+            if (!bt_dev_is_source_target(&s->bt.devices[i])) continue;
+            if (!s->pg.bt.dev[want].row)
+                bt_dev_row_make(s, body, want, &s->bt.devices[i]);
+            else
+                bt_dev_row_update(s, want, &s->bt.devices[i]);
+            want++;
+        }
         if (want == 0 && !s->pg.bt.dev_empty)
             s->pg.bt.dev_empty = ui_label_new(body, TR(STR_BT_NO_DEVICES),
                                               s->fonts->text_xs, C_DIM,
@@ -630,10 +621,6 @@ void refresh_bt(SettingsUI *s) {
         else if (want > 0 && s->pg.bt.dev_empty) {
             lv_obj_delete(s->pg.bt.dev_empty);
             s->pg.bt.dev_empty = NULL;
-        }
-        for (int i = 0; i < want; i++) {
-            if (!s->pg.bt.dev[i].row) bt_dev_row_make(s, body, i);
-            else bt_dev_row_update(s, i);
         }
         for (int i = want; i < s->pg.bt.dev_count; i++)
             if (s->pg.bt.dev[i].row) {

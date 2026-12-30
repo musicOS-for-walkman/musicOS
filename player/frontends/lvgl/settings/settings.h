@@ -31,6 +31,8 @@ typedef struct {
     char name[SETTINGS_BT_NAME];
     int paired;
     int connected;
+    int a2dp_sink;
+    int a2dp_source;
     int rssi;
 } SettingsBtDevice;
 
@@ -44,6 +46,8 @@ typedef struct {
     int connected;
     char current[SETTINGS_BT_ADDR];
     char current_name[SETTINGS_BT_NAME];
+    int sink_connected;
+    char sink_addr[SETTINGS_BT_ADDR];
     char codec[16];
     char available_codecs[64];
     char preferred_codec[16];

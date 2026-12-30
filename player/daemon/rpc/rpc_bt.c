@@ -48,6 +48,7 @@ static void write_snapshot(JsonWriter *out, const BtSnapshot *s) {
     json_int(out, "sink_running", s->sink_running);
     json_str(out, "sink_addr", s->sink_addr);
     json_str(out, "sink_codec", s->sink_codec);
+    json_str(out, "error", s->error);
     BtAddonSnapshot addon;
     bt_addon_snapshot(&addon);
     json_str(out, "addon_pending", bt_addon_action_name(addon.pending));
@@ -65,6 +66,8 @@ static void write_snapshot(JsonWriter *out, const BtSnapshot *s) {
         json_str(out, "name", d->name);
         json_int(out, "paired", d->paired);
         json_int(out, "connected", d->connected);
+        json_int(out, "a2dp_sink", d->a2dp_sink);
+        json_int(out, "a2dp_source", d->a2dp_source);
         json_int(out, "rssi", d->rssi);
         json_obj_close(out);
     }

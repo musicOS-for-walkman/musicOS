@@ -76,6 +76,8 @@ struct MusicosDaemon {
     uint32_t next_heartbeat_ms;
     uint32_t next_bt_indicator_ms;
     int bt_indicator_on, bt_indicator_active;
+    int bt_indicator_state;
+    char bt_indicator_error[128];
     int last_scanning, last_scan_done, last_scan_total;
     unsigned last_lib_gen;
 };

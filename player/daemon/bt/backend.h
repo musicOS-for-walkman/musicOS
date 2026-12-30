@@ -31,6 +31,8 @@ typedef struct {
     char name[BT_NAME_LEN];
     int paired;
     int connected;
+    int a2dp_sink;   /* peer exposes A2DP Sink UUID 0x110b (headphones/speakers) */
+    int a2dp_source; /* peer exposes A2DP Source UUID 0x110a (phones/PCs) */
     int rssi;
 } BtDevice;
 

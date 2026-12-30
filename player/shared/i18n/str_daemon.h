@@ -86,6 +86,7 @@ I18N_TOKEN(STR_DM_STOR_ADB_RESTORE_ERR, "STOR_ADB_RESTORE_ERR", "恢复 USB 调�
 
 /* Bluetooth & BT sink */
 I18N_TOKEN(STR_DM_BT_PAIR_REJECTED, "BT_PAIR_REJECTED", "配对失败：对方未响应或拒绝配对", "Pairing failed: no response or rejected")
+I18N_TOKEN(STR_DM_BT_NOT_A2DP_SINK, "BT_NOT_A2DP_SINK", "不支持蓝牙音频输出", "Not an audio output device")
 I18N_TOKEN(STR_DM_BT_POWER_TIMEOUT, "BT_POWER_TIMEOUT", "BlueZ 未能在 3 秒内打开蓝牙适配器", "BlueZ failed to power on adapter in 3 s")
 I18N_TOKEN(STR_DM_BTSINK_STREAM_DISC, "BTSINK_STREAM_DISC", "接收流中断：蓝牙音频设备已断开", "Stream interrupted: Bluetooth device disconnected")
 I18N_TOKEN(STR_DM_BTSINK_STREAM_ERR, "BTSINK_STREAM_ERR", "接收流中断：{0}", "Stream interrupted: {0}")

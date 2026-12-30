@@ -461,7 +461,23 @@ void refresh_snapshot(void)
             cand.paired = paired;
             cand.connected = connected;
             cand.rssi = rssi;
-            if (connected) snprintf(s.current, sizeof(s.current), "%s", addr);
+            {
+                GVariant *uuids_v = g_variant_lookup_value(
+                    dp, "UUIDs", G_VARIANT_TYPE_STRING_ARRAY);
+                if (uuids_v) {
+                    GVariantIter uiter;
+                    const gchar *u = NULL;
+                    g_variant_iter_init(&uiter, uuids_v);
+                    while (g_variant_iter_next(&uiter, "&s", &u)) {
+                        if (!u || !u[0]) continue;
+                        if (!strcasecmp(u, "0000110b-0000-1000-8000-00805f9b34fb"))
+                            cand.a2dp_sink = 1;
+                        else if (!strcasecmp(u, "0000110a-0000-1000-8000-00805f9b34fb"))
+                            cand.a2dp_source = 1;
+                    }
+                    g_variant_unref(uuids_v);
+                }
+            }
 
             if (s.device_count < BT_MAX_DEVICES) {
                 s.devices[s.device_count++] = cand;
@@ -484,16 +500,23 @@ void refresh_snapshot(void)
         qsort(s.devices, (size_t)s.device_count, sizeof(s.devices[0]),
               bt_device_cmp);
 
-    if (s.current[0]) {
+    /* Classify A2DP source and sink transports independently: a phone linked
+     * only as an A2DP sink peer must not populate s.current or mark the
+     * transmitter state as BT_STATE_CONNECTED. */
+    refresh_codec(&s);
+    if (s.source_connected && s.source_addr[0]) {
+        snprintf(s.current, sizeof(s.current), "%s", s.source_addr);
         s.state = BT_STATE_CONNECTED;
-        refresh_codec(&s);
     } else {
+        s.current[0] = 0;
         s.state = BT_STATE_READY;
     }
     refresh_sink(&s);
     refresh_sink_player(&s);
 
     pthread_mutex_lock(&g_bt_snap_mu);
+    if (!s.source_connected && g_bt_snap.error[0])
+        snprintf(s.error, sizeof(s.error), "%s", g_bt_snap.error);
     g_bt_snap = s;
     pthread_mutex_unlock(&g_bt_snap_mu);
 }

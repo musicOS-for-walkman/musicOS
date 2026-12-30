@@ -169,6 +169,8 @@ typedef struct MfBtDevice {
     char name[MF_MAX_BT_NAME];
     bool paired;
     bool connected;
+    bool a2dp_sink;
+    bool a2dp_source;
     int32_t rssi;
 } MfBtDevice;
 

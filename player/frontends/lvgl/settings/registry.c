@@ -109,9 +109,11 @@ int settings_bt_equal(const SettingsBtStatus *a, const SettingsBtStatus *b) {
         a->powered != b->powered || a->scanning != b->scanning ||
         a->pairing != b->pairing || a->connecting != b->connecting ||
         a->connected != b->connected ||
+        a->sink_connected != b->sink_connected ||
         a->auto_off_s != b->auto_off_s || a->device_count != b->device_count)
         return 0;
-    if (strcmp(a->current, b->current) || strcmp(a->error, b->error) ||
+    if (strcmp(a->current, b->current) || strcmp(a->sink_addr, b->sink_addr) ||
+        strcmp(a->error, b->error) ||
         strcmp(a->codec, b->codec) ||
         strcmp(a->preferred_codec, b->preferred_codec) ||
         strcmp(a->ldac_quality, b->ldac_quality) ||
@@ -122,7 +124,8 @@ int settings_bt_equal(const SettingsBtStatus *a, const SettingsBtStatus *b) {
         const SettingsBtDevice *x = &a->devices[i];
         const SettingsBtDevice *y = &b->devices[i];
         if (strcmp(x->address, y->address) || strcmp(x->name, y->name) ||
-            x->paired != y->paired || x->connected != y->connected)
+            x->paired != y->paired || x->connected != y->connected ||
+            x->a2dp_sink != y->a2dp_sink || x->a2dp_source != y->a2dp_source)
             return 0;
     }
     return 1;

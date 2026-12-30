@@ -212,9 +212,14 @@ void daemon_poll(MusicosDaemon *d, int timeout_ms) {
             } else {
                 d->bt_codec_applied_addr[0] = 0;
             }
-            if (on != d->bt_indicator_on || active != d->bt_indicator_active) {
+            if (on != d->bt_indicator_on || active != d->bt_indicator_active ||
+                (int)bs.state != d->bt_indicator_state ||
+                strcmp(bs.error, d->bt_indicator_error) != 0) {
                 d->bt_indicator_on = on;
                 d->bt_indicator_active = active;
+                d->bt_indicator_state = (int)bs.state;
+                snprintf(d->bt_indicator_error, sizeof(d->bt_indicator_error),
+                         "%s", bs.error);
                 char doc[64];
                 snprintf(doc, sizeof(doc), "{\"on\":%d,\"active\":%d}",
                          on ? 1 : 0, active ? 1 : 0);
