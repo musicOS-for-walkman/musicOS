@@ -95,7 +95,7 @@ ZIG_ENV   := TMPDIR=$(ZIG_TMP) ZIG_GLOBAL_CACHE_DIR=$(ZIG_CACHE) ZIG_LOCAL_CACHE
 LVGL_SRCS := $(shell find $(LVGL_DIR)/src -name '*.c' 2>/dev/null)
 LVGL_OBJS := $(patsubst $(LVGL_DIR)/src/%.c,$(BUILD)/lvgl/%.o,$(LVGL_SRCS))
 
-.PHONY: all fetch clean lvgl host host-deps wasm wasm-clean airplayd-dev airplayd-host airplay-test shell-dump-regress shell-dump-regress-record power-test display-config-test audio-test sink-test visualizer-test eq-test jack-test queue-order-test volume-cal-test loudness-calc-test loudness-test loudness-target-test mix-test mix-engine-test volume-fader-test tone-test rate-probe rate-probe-host ui-ref ui-ref-dev ref-test ref-audit ui-classic ui-classic-dev classic-audit classic-wheel-test platform-test
+.PHONY: all fetch fx-dev fx-test clean lvgl host host-deps wasm wasm-clean airplayd-dev airplayd-host airplay-test shell-dump-regress shell-dump-regress-record power-test display-config-test audio-test sink-test visualizer-test eq-test jack-test queue-order-test volume-cal-test loudness-calc-test loudness-test loudness-target-test mix-test mix-engine-test volume-fader-test tone-test rate-probe rate-probe-host ui-ref ui-ref-dev ref-test ref-audit ui-classic ui-classic-dev classic-audit classic-wheel-test platform-test
 
 ifeq ($(LVGL_SRCS),)
 all: fetch
@@ -163,6 +163,7 @@ CORESRCS := \
 	daemon/audio/mix.c daemon/audio/sfx.c daemon/audio/volume.c daemon/audio/volume_cal.c \
 	daemon/audio/volume_state.c daemon/audio/writer.c daemon/audio/decoder.c \
 	daemon/audio/tap.c daemon/audio/out_alsa.c daemon/audio/out_airplay.c \
+	daemon/audio/fx.c daemon/audio/fx_stage.c \
 	daemon/media/media.c \
 	daemon/library/library.c daemon/library/order.c daemon/library/scan.c \
 	daemon/library/store.c daemon/library/dirconfig.c \
@@ -256,7 +257,7 @@ $(EGL_STUB_STAMP): ../scripts/gen-egl-stub.sh platform/include/musicos_platform/
 
 clean:
 	rm -rf build build-wm1a build-host build-host-wm1a build-host-asan build-wasm dist .tmp
-	rm -f $(HOST_BIN) musicos-player-host-wm1a musicos-ui-ref-host musicos-ui-classic-host 	      musicos-shell-host musicos-shell-min-host musicosd-host musicos-airplayd-host musicos-ctl 	      $(REF_DEV_BIN) $(CLASSIC_DEV_BIN) $(CLASSIC_WHEEL_TEST_BIN) $(RPC_TEST_BIN) $(RPC_INPROC_TEST_BIN) $(MF_TEST_BIN) 	      $(TAP_LIVE_TEST_BIN) $(SESSION_TEST_BIN) $(TAP_TEST_BIN) 	      $(LAUNCHER_TEST_BIN) $(JSON_TEST_BIN) $(PNG_TEST_BIN) $(ARTWORK_TEST_BIN) 	      $(SETTINGS_TEST_BIN) $(SETTINGS_FEATURES_TEST_BIN) $(POWER_TEST_BIN) $(WIFI_TEST_BIN) $(AIRPLAY_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(JACK_TEST_BIN) 	      $(AUDIO_TEST_BIN) $(MIX_ENGINE_TEST_BIN) $(SINK_TEST_BIN) 	      $(VOLUME_TEST_BIN) $(LOUDNESS_TARGET_TEST_BIN) $(VOLUME_CAL_TEST_BIN) 	      $(TONE_TEST_BIN) $(LOUDNESS_CALC_TEST_BIN) $(LOUDNESS_TEST_BIN) 	      $(MIX_TEST_BIN) $(VOLUME_FADER_TEST_BIN) $(VISUALIZER_TEST_BIN) 	      $(EQ_TEST_BIN) $(QUEUE_ORDER_TEST_BIN) $(AUDIO_POLICY_TEST_BIN) 	      $(RATE_PROBE_BIN) $(RATE_PROBE_HOST_BIN) $(PLATFORM_TEST_BIN)
+	rm -f $(HOST_BIN) musicos-player-host-wm1a musicos-ui-ref-host musicos-ui-classic-host 	      musicos-shell-host musicos-shell-min-host musicosd-host musicos-airplayd-host musicos-ctl 	      $(REF_DEV_BIN) $(CLASSIC_DEV_BIN) $(CLASSIC_WHEEL_TEST_BIN) $(RPC_TEST_BIN) $(RPC_INPROC_TEST_BIN) $(MF_TEST_BIN) 	      $(TAP_LIVE_TEST_BIN) $(SESSION_TEST_BIN) $(TAP_TEST_BIN) 	      $(LAUNCHER_TEST_BIN) $(JSON_TEST_BIN) $(PNG_TEST_BIN) $(ARTWORK_TEST_BIN) 	      $(SETTINGS_TEST_BIN) $(SETTINGS_FEATURES_TEST_BIN) $(POWER_TEST_BIN) $(WIFI_TEST_BIN) $(AIRPLAY_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(JACK_TEST_BIN) 	      $(AUDIO_TEST_BIN) $(FX_TEST_BIN) fx_stub $(MIX_ENGINE_TEST_BIN) $(SINK_TEST_BIN) 	      $(VOLUME_TEST_BIN) $(LOUDNESS_TARGET_TEST_BIN) $(VOLUME_CAL_TEST_BIN) 	      $(TONE_TEST_BIN) $(LOUDNESS_CALC_TEST_BIN) $(LOUDNESS_TEST_BIN) 	      $(MIX_TEST_BIN) $(VOLUME_FADER_TEST_BIN) $(VISUALIZER_TEST_BIN) 	      $(EQ_TEST_BIN) $(QUEUE_ORDER_TEST_BIN) $(AUDIO_POLICY_TEST_BIN) 	      $(RATE_PROBE_BIN) $(RATE_PROBE_HOST_BIN) $(PLATFORM_TEST_BIN)
 	rm -f *.rgba *.ppm sdlaudio.raw
 
 # ---------------------------------------------------------------------------
@@ -333,7 +334,7 @@ SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/s
                  frontends/lvgl/app/debug_state.c frontends/lvgl/app/shell_dump.c \
                  frontends/lvgl/app/app_peripherals.c frontends/lvgl/app/app_runtime.c \
                  frontends/lvgl/app/shell_restore.c frontends/lvgl/app/app_ports.c \
-                 frontends/lvgl/app/app_settings_wiring.c frontends/lvgl/app/app_browser_wiring.c \
+                 frontends/lvgl/app/app_settings_wiring.c frontends/lvgl/app/app_settings_rows.c frontends/lvgl/app/app_browser_wiring.c \
                  frontends/lvgl/app/app_eq_wiring.c frontends/lvgl/app/app_usbdac_wiring.c \
                  frontends/lvgl/app/app_btsink_wiring.c frontends/lvgl/app/display_lvgl.c \
                  frontends/lvgl/ui/ui_library.c frontends/lvgl/ui/ui_art.c frontends/lvgl/ui/ui_audio.c \
@@ -364,7 +365,7 @@ SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/s
                  frontends/lvgl/browser/browser.c frontends/lvgl/browser/browser_sheets.c \
                  frontends/lvgl/browser/m3u.c frontends/lvgl/browser/library.c \
                  frontends/lvgl/browser/queue.c frontends/lvgl/browser/files.c \
-                 frontends/lvgl/settings/ui.c frontends/lvgl/settings/page_system.c \
+                 frontends/lvgl/settings/ui.c frontends/lvgl/settings/page_system.c frontends/lvgl/settings/page_sound_fx.c \
                  frontends/lvgl/settings/page_sound.c frontends/lvgl/settings/page_cal.c \
                  frontends/lvgl/settings/page_bt.c frontends/lvgl/settings/page_bt_menu.c frontends/lvgl/settings/page_bt_codec.c frontends/lvgl/settings/page_wifi.c frontends/lvgl/settings/page_airplay.c frontends/lvgl/settings/page_web.c frontends/lvgl/settings/page_region.c frontends/lvgl/settings/page_connectivity.c frontends/lvgl/settings/page_info.c frontends/lvgl/settings/page_licenses.c \
                  frontends/lvgl/settings/page_logs.c frontends/lvgl/settings/page_storage.c \
@@ -781,6 +782,7 @@ audio-test: host-deps tests/audio_test.c daemon/audio/sample_convert.h daemon/au
             $(HOST_BUILD)/daemon/audio/audio_policy.o $(HOST_BUILD)/daemon/audio/volume_cal.o \
             $(HOST_BUILD)/daemon/audio/audio_settings.o $(HOST_BUILD)/daemon/audio/loudness_calc.o \
             $(HOST_BUILD)/daemon/audio/loudness.o $(HOST_BUILD)/daemon/audio/mix.o \
+            $(HOST_BUILD)/daemon/audio/fx.o $(HOST_BUILD)/daemon/audio/fx_stage.o \
             $(HOST_BUILD)/daemon/audio/sfx.o $(HOST_BUILD)/shared/wire/sfx_shm.o \
             $(HOST_BUILD)/daemon/audio/jack.o $(HOST_BUILD)/daemon/audio/out_sdl.o \
             $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
@@ -792,6 +794,7 @@ audio-test: host-deps tests/audio_test.c daemon/audio/sample_convert.h daemon/au
 	  $(HOST_BUILD)/daemon/audio/tap.o $(HOST_BUILD)/daemon/audio/volume.o $(HOST_BUILD)/daemon/audio/audio_policy.o \
 	  $(HOST_BUILD)/daemon/audio/volume_cal.o $(HOST_BUILD)/daemon/audio/audio_settings.o \
 	  $(HOST_BUILD)/daemon/audio/loudness_calc.o $(HOST_BUILD)/daemon/audio/loudness.o $(HOST_BUILD)/daemon/audio/mix.o \
+	  $(HOST_BUILD)/daemon/audio/fx.o $(HOST_BUILD)/daemon/audio/fx_stage.o \
 	  $(HOST_BUILD)/daemon/audio/sfx.o $(HOST_BUILD)/shared/wire/sfx_shm.o \
 	  $(HOST_BUILD)/daemon/audio/jack.o $(HOST_BUILD)/daemon/audio/out_sdl.o \
 	  $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
@@ -799,6 +802,39 @@ audio-test: host-deps tests/audio_test.c daemon/audio/sample_convert.h daemon/au
 	  $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o \
 	  -lSDL3 -lavformat -lavcodec -lswresample -lavutil -ltag -lunistring -lsqlite3 -lstdc++ -lpthread -lm -lz
 	@ls -lh $(AUDIO_TEST_BIN)
+
+# Sound Effects in the engine, against a stand-in helper.
+#   make fx-test && ./fx_test
+FX_TEST_BIN := fx_test
+
+fx-test: host-deps tests/fx_test.c tests/fx_stub.c daemon/audio/sample_convert.h daemon/audio/output.h \
+            $(HOST_BUILD)/shared/pathcfg.o $(HOST_BUILD)/daemon/audio/audio.o \
+            $(HOST_BUILD)/daemon/audio/decoder.o $(HOST_BUILD)/daemon/audio/writer.o \
+            $(HOST_BUILD)/daemon/audio/tap.o $(HOST_BUILD)/daemon/audio/volume.o \
+            $(HOST_BUILD)/daemon/audio/audio_policy.o $(HOST_BUILD)/daemon/audio/volume_cal.o \
+            $(HOST_BUILD)/daemon/audio/audio_settings.o $(HOST_BUILD)/daemon/audio/loudness_calc.o \
+            $(HOST_BUILD)/daemon/audio/loudness.o $(HOST_BUILD)/daemon/audio/mix.o \
+            $(HOST_BUILD)/daemon/audio/fx.o $(HOST_BUILD)/daemon/audio/fx_stage.o \
+            $(HOST_BUILD)/daemon/audio/sfx.o $(HOST_BUILD)/shared/wire/sfx_shm.o \
+            $(HOST_BUILD)/daemon/audio/jack.o $(HOST_BUILD)/daemon/audio/out_sdl.o \
+            $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
+            $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o \
+            $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o
+	$(HOST_CC) -O2 -g -Wall -Wextra -Wno-unused-parameter -DMUSICOS_HOST \
+	  -I. -o $(FX_TEST_BIN) tests/fx_test.c $(HOST_BUILD)/daemon/audio/audio.o \
+	  $(HOST_BUILD)/daemon/audio/decoder.o $(HOST_BUILD)/daemon/audio/writer.o \
+	  $(HOST_BUILD)/daemon/audio/tap.o $(HOST_BUILD)/daemon/audio/volume.o $(HOST_BUILD)/daemon/audio/audio_policy.o \
+	  $(HOST_BUILD)/daemon/audio/volume_cal.o $(HOST_BUILD)/daemon/audio/audio_settings.o \
+	  $(HOST_BUILD)/daemon/audio/loudness_calc.o $(HOST_BUILD)/daemon/audio/loudness.o $(HOST_BUILD)/daemon/audio/mix.o \
+	  $(HOST_BUILD)/daemon/audio/fx.o $(HOST_BUILD)/daemon/audio/fx_stage.o \
+	  $(HOST_BUILD)/daemon/audio/sfx.o $(HOST_BUILD)/shared/wire/sfx_shm.o \
+	  $(HOST_BUILD)/daemon/audio/jack.o $(HOST_BUILD)/daemon/audio/out_sdl.o \
+	  $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
+	  $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o $(HOST_BUILD)/shared/pathcfg.o \
+	  $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o \
+	  -lSDL3 -lavformat -lavcodec -lswresample -lavutil -ltag -lunistring -lsqlite3 -lstdc++ -lpthread -lm -lz
+	@ls -lh $(FX_TEST_BIN)
+	$(HOST_CC) -O2 -Wall -Wextra -I. -o fx_stub tests/fx_stub.c
 
 # Engine + mix session integration (ADR-0091 stage 3): the first acceptance
 # gate - local pause/seek/stop/restart never interrupts the external source.
@@ -812,6 +848,7 @@ mix-engine-test: host-deps tests/mix_engine_test.c daemon/audio/mix.h daemon/aud
             $(HOST_BUILD)/daemon/audio/audio_policy.o $(HOST_BUILD)/daemon/audio/volume_cal.o \
             $(HOST_BUILD)/daemon/audio/audio_settings.o $(HOST_BUILD)/daemon/audio/loudness_calc.o \
             $(HOST_BUILD)/daemon/audio/loudness.o $(HOST_BUILD)/daemon/audio/mix.o \
+            $(HOST_BUILD)/daemon/audio/fx.o $(HOST_BUILD)/daemon/audio/fx_stage.o \
             $(HOST_BUILD)/daemon/audio/sfx.o $(HOST_BUILD)/shared/wire/sfx_shm.o \
             $(HOST_BUILD)/daemon/audio/jack.o $(HOST_BUILD)/daemon/audio/out_sdl.o \
             $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
@@ -823,6 +860,7 @@ mix-engine-test: host-deps tests/mix_engine_test.c daemon/audio/mix.h daemon/aud
 	  $(HOST_BUILD)/daemon/audio/tap.o $(HOST_BUILD)/daemon/audio/volume.o $(HOST_BUILD)/daemon/audio/audio_policy.o \
 	  $(HOST_BUILD)/daemon/audio/volume_cal.o $(HOST_BUILD)/daemon/audio/audio_settings.o \
 	  $(HOST_BUILD)/daemon/audio/loudness_calc.o $(HOST_BUILD)/daemon/audio/loudness.o $(HOST_BUILD)/daemon/audio/mix.o \
+	  $(HOST_BUILD)/daemon/audio/fx.o $(HOST_BUILD)/daemon/audio/fx_stage.o \
 	  $(HOST_BUILD)/daemon/audio/sfx.o $(HOST_BUILD)/shared/wire/sfx_shm.o \
 	  $(HOST_BUILD)/daemon/audio/jack.o $(HOST_BUILD)/daemon/audio/out_sdl.o \
 	  $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
@@ -1421,6 +1459,21 @@ launcher-dev: tools/launcher/musicos_launcher.c $(LIBCORE) $(LIBWIRE)
 	$(CROSS_CC) $(CORE_CFLAGS) -O2 -Wall -Wextra -o $(LAUNCHER_DEV_BIN) $< \
 	  $(LIBCORE) $(LIBWIRE) -lpthread
 	@ls -lh $(LAUNCHER_DEV_BIN)
+
+# Sound effect helper.  It runs under the player's stock glibc 2.23, so it is
+# built without start files and linked against generated stand-ins for that
+# libc; no stock file is needed (docs/rfcs/0005-stock-sound-effects.md).
+#   make fx-dev
+FX_DEV_BIN  := $(BUILD)/musicos-fx
+FX_LINK_DIR := $(BUILD)/stock-libc-stub
+
+fx-dev: fx/musicos_fx.c fx/stock_libc.h shared/wire/fx_proto.h ../scripts/gen-stock-libc-stub.sh
+	@mkdir -p $(dir $(FX_DEV_BIN))
+	../scripts/gen-stock-libc-stub.sh --cc "$(CROSS_CC)" --out $(FX_LINK_DIR) fx/stock_libc.h
+	$(CROSS_CC) -nostdlib -O2 -mcpu=cortex-a7 -mfpu=neon-vfpv4 -marm \
+	  -fno-stack-protector -fno-builtin -Wall -Wextra -I. -o $(FX_DEV_BIN) fx/musicos_fx.c \
+	  $(FX_LINK_DIR)/libdl.so.2 $(FX_LINK_DIR)/libc.so.6 -lgcc -Wl,-z,noexecstack -s
+	@ls -lh $(FX_DEV_BIN)
 
 LAUNCHER_TEST_BIN := launcher_test
 

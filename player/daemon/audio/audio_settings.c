@@ -49,6 +49,14 @@ static atomic_int g_ui_sfx;                      /* RFC-0001: default 0 (off) */
 static atomic_int g_ui_sfx_routes = (1 << AUDIO_SFX_ROUTE_WIRED);
 static atomic_int g_ui_sfx_gain_db = -12;        /* -24..0 dB */
 static atomic_int g_ui_sfx_gain_q15 = 8231;      /* round(10^(-12/20) * 32768) */
+static const struct { const char *key; int min, max; } k_fx[AUDIO_FX_KEYS] = {
+    [AUDIO_FX_BYPASS] = { "fx_bypass", 0, 1 },
+    [AUDIO_FX_VINYL] = { "fx_vinyl", 0, 1 },
+    [AUDIO_FX_VINYL_TYPE] = { "fx_vinyl_type", 1, 4 },
+    [AUDIO_FX_DSEE] = { "fx_dsee", 0, 1 },
+    [AUDIO_FX_DSEE_MODE] = { "fx_dsee_mode", 0, 4 },
+};
+static atomic_int g_fx[AUDIO_FX_KEYS] = { [AUDIO_FX_VINYL_TYPE] = 1 };
 /* D4 source faders as Q20 multipliers (default unity/2 = the -6.02 dB
  * never-clip position); persisted so they survive a restart (review P2). */
 static atomic_int g_fader_q20[2] = {
@@ -224,6 +232,14 @@ static void load_once(void) {
                                                   ? 1 : 0], (int)v);
                 continue;
             }
+            for (int i = 0; i < AUDIO_FX_KEYS; i++) {
+                if (strcmp(key, k_fx[i].key) != 0) continue;
+                char *end = NULL;
+                long v = strtol(value, &end, 10);
+                if (end != value && v >= k_fx[i].min && v <= k_fx[i].max)
+                    atomic_store(&g_fx[i], (int)v);
+                break;
+            }
             for (int r = 0; r < AUDIO_LOUDNESS_ROUTE_COUNT; r++) {
                 if (strcmp(key, k_target_key[r]) != 0) continue;
                 char *end = NULL;
@@ -260,7 +276,9 @@ static int write_settings(void) {
             "mix_fader_local=%d\nmix_fader_external=%d\n"
             "balance=%d\nmono=%d\n"
             "ui_sfx=%d\nui_sfx_wired=%d\nui_sfx_bt=%d\nui_sfx_airplay=%d\n"
-            "ui_sfx_gain_db=%d\n",
+            "ui_sfx_gain_db=%d\n"
+            "fx_bypass=%d\nfx_vinyl=%d\nfx_vinyl_type=%d\n"
+            "fx_dsee=%d\nfx_dsee_mode=%d\n",
             g_high_gain, g_loudness,
             g_target[AUDIO_LOUDNESS_ROUTE_PLAYBACK],
             g_target[AUDIO_LOUDNESS_ROUTE_USBDAC],
@@ -273,7 +291,10 @@ static int write_settings(void) {
             (atomic_load(&g_ui_sfx_routes) >> AUDIO_SFX_ROUTE_WIRED) & 1,
             (atomic_load(&g_ui_sfx_routes) >> AUDIO_SFX_ROUTE_BT) & 1,
             (atomic_load(&g_ui_sfx_routes) >> AUDIO_SFX_ROUTE_AIRPLAY) & 1,
-            atomic_load(&g_ui_sfx_gain_db)) != 0) {
+            atomic_load(&g_ui_sfx_gain_db),
+            atomic_load(&g_fx[AUDIO_FX_BYPASS]), atomic_load(&g_fx[AUDIO_FX_VINYL]),
+            atomic_load(&g_fx[AUDIO_FX_VINYL_TYPE]), atomic_load(&g_fx[AUDIO_FX_DSEE]),
+            atomic_load(&g_fx[AUDIO_FX_DSEE_MODE])) != 0) {
         LOG_I("audio", "cannot persist audio.conf\n");
         return -1;
     }
@@ -555,4 +576,23 @@ int audio_settings_ui_sfx_gain_db_write(int db) {
 int audio_settings_ui_sfx_gain_q15(void) {
     load_once();
     return atomic_load(&g_ui_sfx_gain_q15);
+}
+
+int audio_settings_fx(AudioFxKey key) {
+    if (key < 0 || key >= AUDIO_FX_KEYS) return 0;
+    load_once();
+    return atomic_load(&g_fx[key]);
+}
+
+int audio_settings_fx_write(AudioFxKey key, int value) {
+    if (key < 0 || key >= AUDIO_FX_KEYS || value < k_fx[key].min ||
+        value > k_fx[key].max) return -1;
+    load_once();
+    pthread_mutex_lock(&g_mu);
+    int old = atomic_load(&g_fx[key]);
+    atomic_store(&g_fx[key], value);
+    int rc = write_settings();
+    if (rc != 0) atomic_store(&g_fx[key], old);
+    pthread_mutex_unlock(&g_mu);
+    return rc != 0 ? -1 : 0;
 }

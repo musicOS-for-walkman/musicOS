@@ -5,8 +5,10 @@
  * blocks on a 500 ms write.
  */
 #include "daemon/audio/engine.h"
+#include "daemon/audio/fx.h"
 #include "daemon/audio/mix.h"
 #include "daemon/audio/sfx.h"
+#include "shared/wire/fx_proto.h"
 
 #include <errno.h>
 #include <math.h>
@@ -124,7 +126,8 @@ void *writer_thread(void *arg) {
     size_t out_frames = (size_t)(g_eng.rate / 100); /* 10 ms */
     if (out_frames < 256) out_frames = 256;
     if (out_frames > OUT_MAX_FRAMES) out_frames = OUT_MAX_FRAMES;
-    int32_t *out = (int32_t *)malloc(out_frames * (size_t)channels * sizeof(int32_t));
+    size_t out_cap = out_frames > FX_MAX_FRAMES ? out_frames : FX_MAX_FRAMES;
+    int32_t *out = (int32_t *)malloc(out_cap * (size_t)channels * sizeof(int32_t));
     if (!out) {
         if (!mix_output) ops->close(0);
         pthread_mutex_lock(&g_eng.mu);
@@ -295,7 +298,24 @@ void *writer_thread(void *arg) {
             continue;
         }
 
-        while (g_eng.run && g_eng.fifo_count == 0 && !g_eng.decode_done &&
+        /* Vinyl works in fixed blocks: wait for a whole one, except at the end
+         * of the stream.  It may talk to its helper here, so not under mu. */
+        int fx_local = !g_eng.mix_output && !g_eng.bt_output &&
+                       !g_eng.airplay_output && !g_eng.cal_active;
+        int fx_rate = g_eng.rate;
+        g_eng.writer_ops = 1;
+        pthread_mutex_unlock(&g_eng.mu);
+        int fx_block = vinyl_stage_block(fx_rate, channels, fx_local);
+        size_t need = fx_block ? (size_t)fx_block : 1;
+        pthread_mutex_lock(&g_eng.mu);
+        g_eng.writer_ops = 0;
+        if (g_eng.handover || g_eng.pause_req || g_eng.seek_req ||
+            g_eng.seek_in_progress) {
+            pthread_cond_broadcast(&g_eng.cv);
+            pthread_mutex_unlock(&g_eng.mu);
+            continue;
+        }
+        while (g_eng.run && g_eng.fifo_count < need && !g_eng.decode_done &&
                !g_eng.seek_req && !g_eng.seek_in_progress)
             pthread_cond_wait(&g_eng.cv, &g_eng.mu);
         if (!g_eng.run) { pthread_mutex_unlock(&g_eng.mu); break; }
@@ -310,7 +330,8 @@ void *writer_thread(void *arg) {
         }
 
         size_t take = g_eng.fifo_count;
-        if (take > out_frames) take = out_frames;
+        size_t chunk = fx_block ? need : out_frames;
+        if (take > chunk) take = chunk;
         /* The calibration trim is applied here, next to the output, not in
          * the decoder: the FIFO is up to one second deep, so a trim change in
          * fifo_push() would reach the DAC a second after the matching DAC-step
@@ -340,6 +361,7 @@ void *writer_thread(void *arg) {
         g_eng.writer_ops = 1;
         pthread_mutex_unlock(&g_eng.mu);
 
+        if (fx_block) vinyl_stage_run(out, take, fx_block);
         if (need_start && !mix) (void)ops->start();
 
         /* Publish the chunk to the visualizer tap before the backend call.

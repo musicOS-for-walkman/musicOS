@@ -19,6 +19,7 @@
 #include "daemon/audio/audio.h"
 #include "shared/log.h"
 #include "daemon/audio/engine.h"
+#include "daemon/audio/fx.h"
 #include "daemon/audio/mix.h"
 #include "daemon/audio/sfx.h"
 #include "daemon/media/media.h"
@@ -125,6 +126,7 @@ static int start_decoder(MediaDecoder *dec, const char *display_path,
     audio_sfx_idle_preempt();
     audio_ring_clear();
     if (!cal_mode) audio_cal_set_raw_step(-1);
+    int fx = dsee_stage_open(dec->rate, dec->channels, !cal_mode && !pcm_is_bt() && !g_eng.mix_output);
 
     pthread_mutex_lock(&g_eng.mu);
     snprintf(g_eng.path, sizeof(g_eng.path), "%s", path_copy);
@@ -155,11 +157,10 @@ static int start_decoder(MediaDecoder *dec, const char *display_path,
         g_eng.spec.channels = 2;
         g_eng.spec.bits = 16;
     } else {
-        g_eng.rate = g_eng.src_rate;
-        g_eng.channels = g_eng.src_channels;
+        g_eng.rate = g_eng.src_rate * fx;
+        g_eng.spec.channels = g_eng.channels = g_eng.src_channels;
         g_eng.spec.rate = (unsigned)g_eng.rate;
-        g_eng.spec.channels = g_eng.channels;
-        g_eng.spec.bits = g_eng.src_bits;
+        g_eng.spec.bits = fx > 1 && g_eng.src_bits < 24 ? 24 : g_eng.src_bits;
     }
     g_eng.track_start_sec = seconds < 0 ? 0 : seconds;
     g_eng.track_start_written = 0;
@@ -827,6 +828,6 @@ int audio_output_device_busy(void) {
     return b || mix_is_open() || audio_external_output_active();
 }
 int audio_output_is_remote(void) {
-    pthread_mutex_lock(&g_eng.mu); int r = g_eng.bt_output || g_eng.airplay_output; pthread_mutex_unlock(&g_eng.mu);
+    pthread_mutex_lock(&g_eng.mu); int r = pcm_is_bt(); pthread_mutex_unlock(&g_eng.mu);
     return r;
 }

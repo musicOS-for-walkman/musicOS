@@ -15,4 +15,11 @@ void app_mark_resync(void);
 int app_settings_get_usbdac_latency(void *ctx);
 int app_settings_set_usbdac_latency(void *ctx, int ms);
 
+/* The service's settings rows by key (app_settings_rows.c). */
+int settings_read(PlayerUI *ui, const char *key, int *out);
+int settings_write(PlayerUI *ui, const char *key, int value);
+/* Sound Effects hooks (app_settings_rows.c). */
+int settings_get_fx_cb(void *ctx, const char *key);
+int settings_set_fx_cb(void *ctx, const char *key, int value);
+
 #endif /* PLAYER_APP_APP_PORTS_INTERNAL_H */

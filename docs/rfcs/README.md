@@ -27,3 +27,4 @@ Skip RFCs for routine bug fixes, internal refactors, or single-frontend visual a
 | [0001](0001-frontend-sfx-shm.md) | Generic Frontend SFX PCM SHM Channel | Implemented |
 | [0002](0002-frontend-custom-settings.md) | Third-Party Frontend Custom Settings & Declarative Schema | Implemented |
 | [0003](0003-optional-codec-addons.md) | Clean Public Base Rootfs & Local Optional Codec Addons | Implemented |
+| [0005](0005-stock-sound-effects.md) | Stock Sound Effects (Vinyl Processor and DSEE HX) | Draft |

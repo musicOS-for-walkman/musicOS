@@ -81,4 +81,18 @@ int audio_settings_ui_sfx_gain_db(void);
 int audio_settings_ui_sfx_gain_db_write(int db);
 int audio_settings_ui_sfx_gain_q15(void);
 
+/* Sound Effects (fx.h).  Types and modes keep their value while the effect is
+ * off.  Writes persist audio.conf; out-of-range values return -1. */
+typedef enum {
+    AUDIO_FX_BYPASS = 0,    /* 0/1: all effects off without losing choices */
+    AUDIO_FX_VINYL,         /* 0/1 */
+    AUDIO_FX_VINYL_TYPE,    /* 1 standard, 2 arm, 3 turntable, 4 surface */
+    AUDIO_FX_DSEE,          /* 0/1 */
+    AUDIO_FX_DSEE_MODE,     /* 0 standard, 1 female, 2 male, 3 percussion,
+                             * 4 strings */
+    AUDIO_FX_KEYS
+} AudioFxKey;
+int audio_settings_fx(AudioFxKey key);
+int audio_settings_fx_write(AudioFxKey key, int value);
+
 #endif /* PLAYER_AUDIO_AUDIO_SETTINGS_H */

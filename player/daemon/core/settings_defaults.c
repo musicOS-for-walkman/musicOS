@@ -13,6 +13,8 @@
 
 #include "daemon/audio/audio.h"
 #include "daemon/audio/audio_settings.h"
+#include "daemon/audio/fx.h"
+#include "daemon/core/queue.h"
 #include "daemon/core/route.h"
 #include "daemon/core/session.h"
 #include "shared/log.h"
@@ -178,6 +180,52 @@ static int set_ui_sfx_gain_db(void *ctx, int db) {
     return audio_settings_ui_sfx_gain_db_write(db) == 0 ? 1 : -1;
 }
 
+/* --- sound.fx_* (Vinyl Processor, DSEE HX) ----------------------------- */
+
+static const int k_fx_vinyl_types[] = { 1, 2, 3, 4 };
+static const char *const k_fx_vinyl_labels[] = {
+    "@i18n:SET_FX_STANDARD", "@i18n:SET_FX_ARM", "@i18n:SET_FX_TURNTABLE",
+    "@i18n:SET_FX_SURFACE",
+};
+static const int k_fx_dsee_modes[] = { 0, 1, 2, 3, 4 };
+static const char *const k_fx_dsee_labels[] = {
+    "@i18n:SET_FX_STANDARD", "@i18n:SET_FX_FEMALE", "@i18n:SET_FX_MALE",
+    "@i18n:SET_FX_PERCUSSION", "@i18n:SET_FX_STRINGS",
+};
+static const int k_fx_key[] = { AUDIO_FX_BYPASS, AUDIO_FX_VINYL,
+                                AUDIO_FX_VINYL_TYPE, AUDIO_FX_DSEE,
+                                AUDIO_FX_DSEE_MODE };
+
+static PlayerCore *g_fx_core;
+
+static int get_fx(void *ctx) {
+    return audio_settings_fx((AudioFxKey)*(const int *)ctx);
+}
+
+static int set_fx(void *ctx, int value) {
+    AudioFxKey key = (AudioFxKey)*(const int *)ctx;
+    int old = audio_settings_fx(key);
+    if (audio_settings_fx_write(key, value) != 0) return -1;
+    if (value == old) return 1;
+    int dsee_on = audio_settings_fx(AUDIO_FX_DSEE);
+    int bypass = audio_settings_fx(AUDIO_FX_BYPASS);
+    if (key == AUDIO_FX_DSEE ? !bypass
+        : key == AUDIO_FX_BYPASS ? dsee_on
+        : key == AUDIO_FX_DSEE_MODE && dsee_on && !bypass)
+        audio_fx_dsee_changed();
+    else
+        audio_fx_apply();
+    /* Reopening the track dropped the prefetched next one. */
+    if (g_fx_core && audio_active()) core_queue_arm_engine(g_fx_core);
+    return 1;
+}
+
+/* Read-only: vinyl's FxStatus + 8 x DSEE HX's. */
+static int get_fx_status(void *ctx) {
+    (void)ctx;
+    return (int)audio_fx_status(FX_VINYL) + 8 * (int)audio_fx_status(FX_DSEE);
+}
+
 /* A row plus where its context comes from.  Keeping `core_ctx` next to the
  * descriptor (instead of inferring it from a NULL ctx) is what makes a second
  * registration safe: re-running with a new PlayerCore must re-bind the
@@ -235,10 +283,28 @@ void core_settings_register_defaults(PlayerCore *core) {
                    (void *)&k_sfx_route_airplay),
         ROW_CORE("@i18n:SET_GRP_SOUND", "sound.ui_sfx_gain_db", "@i18n:SET_UI_SFX_GAIN",
                  SETTINGS_INT, -24, 0, get_ui_sfx_gain_db, set_ui_sfx_gain_db),
+        ROW_STATIC("@i18n:SET_GRP_SOUND", "sound.fx_bypass", "@i18n:SET_FX_BYPASS",
+                   SETTINGS_BOOL, 0, 1, NULL, NULL, 0, get_fx, set_fx,
+                   (void *)&k_fx_key[0]),
+        ROW_STATIC("@i18n:SET_GRP_SOUND", "sound.fx_vinyl", "@i18n:SET_FX_VINYL",
+                   SETTINGS_BOOL, 0, 1, NULL, NULL, 0, get_fx, set_fx,
+                   (void *)&k_fx_key[1]),
+        ROW_STATIC("@i18n:SET_GRP_SOUND", "sound.fx_vinyl_type", "@i18n:SET_FX_VINYL_TYPE",
+                   SETTINGS_ENUM_INT, 1, 4, k_fx_vinyl_types, k_fx_vinyl_labels, 4,
+                   get_fx, set_fx, (void *)&k_fx_key[2]),
+        ROW_STATIC("@i18n:SET_GRP_SOUND", "sound.fx_dsee", "@i18n:SET_FX_DSEE",
+                   SETTINGS_BOOL, 0, 1, NULL, NULL, 0, get_fx, set_fx,
+                   (void *)&k_fx_key[3]),
+        ROW_STATIC("@i18n:SET_GRP_SOUND", "sound.fx_dsee_mode", "@i18n:SET_FX_DSEE_MODE",
+                   SETTINGS_ENUM_INT, 0, 4, k_fx_dsee_modes, k_fx_dsee_labels, 5,
+                   get_fx, set_fx, (void *)&k_fx_key[4]),
+        ROW_CORE("@i18n:SET_GRP_SOUND", "sound.fx_status", "@i18n:SET_FX_STATUS",
+                 SETTINGS_INT, 0, 63, get_fx_status, NULL),
         ROW_CORE("@i18n:SET_GRP_STORAGE", "storage.auto_mount", "@i18n:SET_AUTO_MOUNT",
                  SETTINGS_BOOL, 0, 1, get_auto_mount, set_auto_mount),
     };
 
+    g_fx_core = core;
     core_settings_reset();
     int n = (int)(sizeof(rows) / sizeof(rows[0]));
     for (int i = 0; i < n; i++) {

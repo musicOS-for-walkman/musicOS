@@ -62,28 +62,6 @@ static int settings_mount_sd_cb(void *ctx) {
     return ui_lib_scanning() ? 1 : -1;
 }
 
-/* Settings read/write go through the committed schema in every frontend
- * build; the split shell's daemon owns the rows (ADR-0100 Phase 3e). */
-static int settings_read(PlayerUI *ui, const char *key, int *out) {
-    const MfSettingsSchema *schema = ui && ui->mf ? mf_settings_schema(ui->mf) : NULL;
-    if (schema) {
-        for (int i = 0; i < schema->count; i++)
-            if (!strcmp(schema->items[i].key, key)) {
-                *out = schema->items[i].value;
-                return 1;
-            }
-    }
-    return 0;
-}
-
-static int settings_write(PlayerUI *ui, const char *key, int value) {
-    if (ui && ui->mf) {
-        MfOpId op = 0;
-        return mf_cmd_settings_set(ui->mf, key, value, &op) == MF_OK ? 1 : 0;
-    }
-    return 0;
-}
-
 static int settings_get_auto_mount_cb(void *ctx) {
     int v = 0;
     return settings_read((PlayerUI *)ctx, "storage.auto_mount", &v) == 1 ? v : 0;
@@ -446,6 +424,8 @@ void player_ui_open_settings(PlayerUI *ui, const char *page) {
             .set_balance = settings_set_balance_cb,
             .get_mono = settings_get_mono_cb,
             .set_mono = settings_set_mono_cb,
+            .get_fx = settings_get_fx_cb,
+            .set_fx = settings_set_fx_cb,
             .set_adbd = settings_set_adbd_cb,
             .get_usbdac_latency = app_settings_get_usbdac_latency,
             .set_usbdac_latency = app_settings_set_usbdac_latency,

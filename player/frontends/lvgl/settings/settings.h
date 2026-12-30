@@ -217,6 +217,9 @@ typedef struct {
     int (*set_balance)(void *ctx, int balance);
     int (*get_mono)(void *ctx);
     int (*set_mono)(void *ctx, int on);
+    /* Sound Effects: the service's "sound.fx_*" rows by key. */
+    int (*get_fx)(void *ctx, const char *key);
+    int (*set_fx)(void *ctx, const char *key, int value);
     int (*set_adbd)(void *ctx, int on);
     /* USB DAC latency (buffer_ms).  get returns the persisted value; set
      * applies and persists it, returning the applied ms or -1. */

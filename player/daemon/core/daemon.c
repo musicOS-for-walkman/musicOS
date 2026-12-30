@@ -42,6 +42,7 @@
 #include "daemon/audio/loudness.h"
 #include "daemon/core/usbdac_handover.h"
 #include "daemon/audio/audio_settings.h"
+#include "daemon/audio/fx.h"
 #include "daemon/usbdac/backend.h"
 #include "daemon/audio/audio.h"
 
@@ -292,6 +293,7 @@ MusicosDaemon *daemon_start(const DaemonOptions *opt) {
 
     player_core_init(&d->core);
     core_settings_register_defaults(&d->core);
+    audio_fx_apply();   /* before the session reopens a track */
     rpc_region_init();
     const PlayerCoreHooks hooks = {
         .changed = daemon_changed,
@@ -475,6 +477,7 @@ void daemon_stop(MusicosDaemon *d) {
      * progress to zero on every clean shutdown (2026-12-03 review P1-12). */
     audio_stop();
     session_save(&d->core);
+    fx_client_shutdown();
     volume_state_flush();
     audio_settings_flush();
     core_eq_service_shutdown();

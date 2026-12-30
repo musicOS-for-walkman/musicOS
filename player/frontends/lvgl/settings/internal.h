@@ -53,6 +53,7 @@ typedef enum {
     PAGE_PLAYBACK,
     PAGE_SOUND,
     PAGE_SOUND_BALANCE,
+    PAGE_SOUND_FX,
     PAGE_LOUDNESS_TARGET,
     PAGE_CAL,
     PAGE_USB,
@@ -301,6 +302,18 @@ typedef struct {              /* PAGE_SOUND / PAGE_SOUND_BALANCE / PAGE_LOUDNESS
     int mono_updating;
 } SettingsSoundRefs;
 
+/* Same order as AudioFxKey in the service. */
+enum { SETTINGS_FX_BYPASS = 0, SETTINGS_FX_VINYL, SETTINGS_FX_VINYL_TYPE,
+       SETTINGS_FX_DSEE, SETTINGS_FX_DSEE_MODE, SETTINGS_FX_KEYS };
+typedef struct {              /* PAGE_SOUND_FX */
+    lv_obj_t *sw[SETTINGS_FX_KEYS];
+    lv_obj_t *vinyl_status, *dsee_status;
+    lv_obj_t *vinyl_ok[4], *dsee_ok[5];
+    int val[SETTINGS_FX_KEYS];
+    uint32_t changed_ms;
+    int hold, updating;
+} SettingsFxRefs;
+
 typedef struct {              /* PAGE_BLUETOOTH and its sub-pages */
     lv_obj_t *power_switch;
     int power_updating;
@@ -412,6 +425,7 @@ struct SettingsUI {
         SettingsDisplayRefs display;
         SettingsPowerRefs power;
         SettingsSoundRefs sound;
+        SettingsFxRefs fx;
         SettingsBtRefs bt;
         SettingsWifiRefs wifi;
         SettingsAirplayRefs airplay;
@@ -540,6 +554,8 @@ void build_power(SettingsUI *s);
 void build_playback(SettingsUI *s);
 void build_sound(SettingsUI *s);
 void build_sound_balance(SettingsUI *s);
+void build_sound_fx(SettingsUI *s);
+void refresh_sound_fx(SettingsUI *s);
 void build_loudness_target(SettingsUI *s);
 void build_region(SettingsUI *s);
 void refresh_region(SettingsUI *s);

@@ -49,6 +49,8 @@ const SettingsPageDef SETTINGS_PAGE_DEFS[] = {
       { PAGE_ROOT }, 1 },
     { PAGE_SOUND_BALANCE, STR_SET_PAGE_SOUND_BALANCE, STR_NONE,
       build_sound_balance, NULL, 0, { PAGE_ROOT, PAGE_SOUND }, 2 },
+    { PAGE_SOUND_FX, STR_SET_PAGE_SOUND_FX, STR_NONE, build_sound_fx,
+      refresh_sound_fx, 0, { PAGE_ROOT, PAGE_SOUND }, 2 },
     { PAGE_LOUDNESS_TARGET, STR_SET_PAGE_LOUDNESS_TARGET, STR_NONE,
       build_loudness_target, NULL, 0, { PAGE_ROOT, PAGE_SOUND }, 2 },
     { PAGE_CAL, STR_SET_PAGE_CAL, STR_NONE, build_cal,

@@ -338,6 +338,11 @@ void build_sound(SettingsUI *s) {
     if (r.value) ui_label_set_if_changed(r.value, step_buf);
     y += 84;
 
+    SettingsRow fx = add_row(s, y, 84, LV_SYMBOL_AUDIO, TR(STR_SET_PAGE_SOUND_FX),
+                             NULL, NULL, 1, nav_row_cb, s);
+    lv_obj_set_user_data(fx.row, (void *)(intptr_t)PAGE_SOUND_FX);
+    y += 84;
+
     y = add_section(s, y + 16, TR(STR_SET_SND_SEC_HEADPHONE));
     SettingsRow gain_row = add_row(
         s, y, 84, LV_SYMBOL_AUDIO, TR(STR_SET_SND_HIGH_GAIN),

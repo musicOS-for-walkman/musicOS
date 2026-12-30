@@ -6,6 +6,7 @@
  */
 #include "daemon/audio/audio.h"
 #include "daemon/audio/engine.h"
+#include "daemon/audio/fx.h"
 #include "shared/log.h"
 
 #include <libavutil/channel_layout.h>
@@ -94,9 +95,11 @@ int decoder_next_track(void) {
     pthread_mutex_lock(&g_eng.mu);
     /* Local output needs an identical source spec to keep the PCM open.
      * BT output is always resampled to the negotiated codec rate, so a
-     * different source rate/channel count is still a gapless switch. */
+     * different source rate/channel count is still a gapless switch.
+     * With DSEE HX the output runs at a multiple of the source rate, so the
+     * sources are compared with each other. */
     int same = (g_eng.bt_output || g_eng.airplay_output) ? 1
-               : (nd->rate == g_eng.rate && nd->channels == g_eng.channels &&
+               : (nd->rate == g_eng.src_rate && nd->channels == g_eng.channels &&
                   nd->bits == g_eng.src_bits);
     if (!g_eng.run || !same) {
         pthread_mutex_unlock(&g_eng.mu);
@@ -110,7 +113,8 @@ int decoder_next_track(void) {
         return 0;
     }
 
-    size_t target = g_eng.stream_written + g_eng.fifo_count + g_eng.writer_inflight;
+    size_t target = g_eng.stream_written + g_eng.fifo_count + g_eng.writer_inflight +
+                    dsee_stage_pending();
     g_eng.boundary_pending = 1;
     g_eng.boundary_target = target;
     snprintf(g_eng.boundary_path, sizeof(g_eng.boundary_path), "%s", next);
@@ -239,6 +243,7 @@ void *decoder_thread(void *arg) {
         if (do_seek && g_eng.dec) {
             int ok = g_eng.dec->seek(g_eng.dec, sec);
             if (ok < 0) LOG_I("audio", "seek failed %.3fs\n", sec);
+            dsee_stage_seek();
             pthread_mutex_lock(&g_eng.mu);
             g_eng.fifo_count = 0;
             g_eng.fifo_rd = g_eng.fifo_wr = 0;
@@ -255,7 +260,10 @@ void *decoder_thread(void *arg) {
             if (bt && swr)
                 rs_flush(swr, swr_in_rate, swr_out_rate, swr_out_channels,
                          rs, RS_MAX_FRAMES, audio_hw_volume_active() || bt);
-            if (!decoder_next_track()) break;
+            if (!decoder_next_track()) {
+                dsee_stage_finish(audio_hw_volume_active());
+                break;
+            }
             continue;
         }
         int hw = audio_hw_volume_active() || bt;
@@ -279,7 +287,7 @@ void *decoder_thread(void *arg) {
         } else {
             /* BT source volume lives in BlueALSA/AVRCP; scaling here as well
              * would attenuate twice (and would not touch the headset volume). */
-            if (fifo_push(buf, (size_t)n, out_channels, hw) < 0) break;
+            if (dsee_stage_push(buf, (size_t)n, hw) < 0) break;
         }
     }
     if (swr) swr_free(&swr);
