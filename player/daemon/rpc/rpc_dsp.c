@@ -375,6 +375,32 @@ static int m_dsp_addon_decide(RpcServer *srv, RpcClient *c, const JsonVal *param
     return reply_snapshot(srv, out, 1);
 }
 
+static int m_dsp_addon_remove(RpcServer *srv, RpcClient *c, const JsonVal *params,
+                              JsonWriter *out, const char **code, const char **msg) {
+    if (!c || (c->role != RPC_ROLE_PRIMARY && c->role != RPC_ROLE_CONTROLLER)) {
+        fail(code, msg, "ROLE_TAKEN",
+             "addon removal restricted to primary or controller");
+        return -1;
+    }
+    char pid[48] = "";
+    if (!params ||
+        !json_str_to(json_get(params, "provider_id"), pid, sizeof(pid)) || !pid[0]) {
+        fail(code, msg, "BAD_PARAMS", "provider_id is required");
+        return -1;
+    }
+    int rc = dsp_addon_remove_installed(pid, g_dsp_addon_err, sizeof(g_dsp_addon_err));
+    if (rc != 0) {
+        const char *ec = rc == -EBUSY  ? "BUSY"
+                       : rc == -ENOENT ? "NOT_FOUND"
+                       : rc == -EINVAL ? "BAD_PARAMS"
+                                       : "IO_ERROR";
+        fail(code, msg, ec,
+             g_dsp_addon_err[0] ? g_dsp_addon_err : "DSP addon removal failed");
+        return -1;
+    }
+    return reply_snapshot(srv, out, 1);
+}
+
 static int parse_opt_bool(const JsonVal *obj, const char *key, int *has_out, int *val_out) {
     const JsonVal *v = obj ? json_get(obj, key) : NULL;
     if (!v) return 0;
@@ -415,5 +441,6 @@ const RpcMethod rpc_dsp_methods[] = {
     { "dsp.reset",        m_dsp_reset },
     { "dsp.set_routes",   m_dsp_set_routes },
     { "dsp.addon_decide", m_dsp_addon_decide },
+    { "dsp.addon_remove", m_dsp_addon_remove },
     { NULL, NULL },
 };

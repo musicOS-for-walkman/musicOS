@@ -352,6 +352,54 @@ int main(void) {
     dv = mf_dsp_view(mf);
     CHECK(dv && dv->routes.mix == 0 && dv->routes.usbdac == 1 && dv->routes.btsink == 0);
 
+    /* 9. Direct in-page uninstall of an installed add-on via mf_cmd_dsp_addon_remove. */
+    /* Reject removing built-in provider (not under addon_dir). */
+    op = 0;
+    CHECK(mf_cmd_dsp_addon_remove(mf, "reverb", &op) == MF_OK);
+    CHECK(wait_op(mf, op, 1000) == MF_OP_REJECTED);
+
+    /* Reinstall myaddon, then uninstall directly without a .remove drop-in file. */
+    snprintf(tar_cmd, sizeof(tar_cmd), "tar -czf '%s' -C '%s' .", drop_tar, stage);
+    CHECK(system(tar_cmd) == 0);
+    CHECK(dsp_addon_tick(0, 1, &woke, rel_id, sizeof(rel_id)) == 1);
+    op = 0;
+    CHECK(mf_cmd_dsp_addon_decide(mf, "myaddon", "install", true, &op) == MF_OK);
+    CHECK(wait_op(mf, op, 1000) == MF_OP_APPLIED);
+    done = 0;
+    for (int t = 0; t < 3000; t += 20) {
+        if (dsp_addon_tick(0, 0, &woke, rel_id, sizeof(rel_id))) {
+            if (rel_id[0]) dsp_supervisor_reload_providers(rel_id);
+            rpc_dsp_emit_changed(srv);
+        }
+        (void)mf_tick(mf);
+        dv = mf_dsp_view(mf);
+        if (dv && !dv->addon.busy && !strcmp(dv->addon.result, "installed")) {
+            done = 1;
+            break;
+        }
+        sleep_ms(20);
+    }
+    CHECK(done == 1 && stat(inst_dir, &st) == 0);
+    op = 0;
+    CHECK(mf_cmd_dsp_addon_remove(mf, "myaddon", &op) == MF_OK);
+    CHECK(wait_op(mf, op, 1000) == MF_OP_APPLIED);
+    removed = 0;
+    for (int t = 0; t < 3000; t += 20) {
+        if (dsp_addon_tick(0, 0, &woke, rel_id, sizeof(rel_id))) {
+            if (rel_id[0]) dsp_supervisor_reload_providers(rel_id);
+            rpc_dsp_emit_changed(srv);
+        }
+        (void)mf_tick(mf);
+        dv = mf_dsp_view(mf);
+        if (dv && !dv->addon.busy && !strcmp(dv->addon.result, "removed")) {
+            removed = 1;
+            break;
+        }
+        sleep_ms(20);
+    }
+    CHECK(removed == 1 && lstat(inst_dir, &st) != 0);
+    CHECK(dv && dv->provider_count == 1 && !strcmp(dv->providers[0].id, "reverb"));
+
     mf_close(mf);
     musicos_inproc_bridge_close(bridge);
     dsp_supervisor_shutdown();

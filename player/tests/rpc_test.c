@@ -1440,6 +1440,24 @@ int main(void) {
         CHECK(raw_probe_lines(obs_dsp_addon, reply, sizeof(reply), 2) > 0);
         CHECK(strstr(reply, "\"id\":2,\"error\":{\"code\":\"ROLE_TAKEN\"") != NULL);
 
+        const char *webd_dsp_rm =
+            "{\"id\":1,\"method\":\"session.hello\",\"params\":{"
+            "\"client\":\"musicos-webd\",\"role\":\"webd\","
+            "\"protocol_version\":2,\"subscribe\":[]}}\n"
+            "{\"id\":2,\"method\":\"dsp.addon_remove\",\"params\":{"
+            "\"provider_id\":\"reverb\"}}\n";
+        CHECK(raw_probe_lines(webd_dsp_rm, reply, sizeof(reply), 2) > 0);
+        CHECK(strstr(reply, "\"id\":2,\"error\":{\"code\":\"ROLE_TAKEN\"") != NULL);
+
+        const char *obs_dsp_rm =
+            "{\"id\":1,\"method\":\"session.hello\",\"params\":{"
+            "\"client\":\"obs\",\"role\":\"observer\","
+            "\"protocol_version\":2,\"subscribe\":[]}}\n"
+            "{\"id\":2,\"method\":\"dsp.addon_remove\",\"params\":{"
+            "\"provider_id\":\"reverb\"}}\n";
+        CHECK(raw_probe_lines(obs_dsp_rm, reply, sizeof(reply), 2) > 0);
+        CHECK(strstr(reply, "\"id\":2,\"error\":{\"code\":\"ROLE_TAKEN\"") != NULL);
+
         /* Option 2: Cancel & Delete removes bluealsa.tar.gz without running script. */
         CHECK(musicos_client_call(c, "bt.addon_decide",
                                   "{\"action\":\"install\",\"confirm\":false}",

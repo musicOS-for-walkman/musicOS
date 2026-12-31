@@ -45,6 +45,11 @@ void dsp_addon_snapshot(DspAddonSnapshot *out);
 int dsp_addon_decide(const char *provider_id, DspAddonAction action,
                      int confirm, char *err_buf, size_t err_cap);
 
+/* Directly uninstall an installed third-party DSP add-on (`dsp.addon_remove`,
+ * restricted to `primary` / `controller` roles). */
+int dsp_addon_remove_installed(const char *provider_id,
+                               char *err_buf, size_t err_cap);
+
 /* Reset state (for unit tests). */
 void dsp_addon_reset(void);
 

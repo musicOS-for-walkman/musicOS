@@ -89,6 +89,11 @@ start)
 	# The SHM tap lives in /dev/shm; devtmpfs does not create it.
 	mkdir -p /dev/shm || true
 	mkdir -p "$(dirname "$LOG")" 2>/dev/null || true
+	# External DSP providers drop privileges to musicos-dsp (uid 3021); ensure
+	# /opt3/musicOS is traversable (+x) without exposing directory listings.
+	if [ -d /opt3/musicOS/addons/dsp ]; then
+		chmod a+x /opt3/musicOS /opt3/musicOS/addons /opt3/musicOS/addons/dsp 2>/dev/null || true
+	fi
 	rm -f "$STOP_SENTINEL"
 	# 9>&- keeps the start lock out of the daemon: an inherited fd would hold
 	# the flock forever and block S91's start (P01).

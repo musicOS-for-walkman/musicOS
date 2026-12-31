@@ -150,4 +150,9 @@ MfError mf_cmd_dsp_addon_decide(MfClient *mf, const char *provider_id,
                                 const char *action, bool confirm,
                                 MfOpId *op_out);
 
+/* Directly uninstall an installed third-party DSP add-on (`dsp.addon_remove`).
+ * Restricted to `primary` / `controller` roles. */
+MfError mf_cmd_dsp_addon_remove(MfClient *mf, const char *provider_id,
+                                MfOpId *op_out);
+
 #endif /* MUSICOS_FRONTEND_MF_DSP_H */

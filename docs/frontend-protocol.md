@@ -203,6 +203,7 @@ Request parameters: `protocol_version: 2` (integer, must equal `2`), `client` (s
 | `dsp.reset` | W | Reset one effect (`effect_id`) or an entire provider (`provider_id`) back to declared defaults (`primary` / `controller` / `webd`; emits `dsp.changed`) |
 | `dsp.set_routes` | W | Toggle optional Phase 3b extra-route DSP opt-in switches (`mix`, `usbdac`, `btsink`; each default `false`; 1x same-rate; `primary` / `controller` / `webd`; emits `dsp.changed`) |
 | `dsp.addon_decide` | W | Confirm (`apply-install`/`apply-remove`) or cancel and delete a pending DSP provider add-on drop-in (`provider_id`, `action: "install"\|"remove"`, `confirm: 0\|1`; `primary` / `controller` only; emits `dsp.changed`) |
+| `dsp.addon_remove` | W | Directly uninstall an installed third-party DSP provider add-on (`provider_id`; invokes `musicos-dsp-addon apply-remove` asynchronously and hot-reloads providers; `primary` / `controller` only; emits `dsp.changed`) |
 
 ### Queue origin
 

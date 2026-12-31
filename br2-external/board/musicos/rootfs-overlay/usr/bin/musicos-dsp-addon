@@ -256,6 +256,17 @@ apply_install() {
 		log_warn "$ADDON_BASE is not writable; skipping drop-in install"
 		return 1
 	fi
+	# Unprivileged provider processes (musicos-dsp, uid 3021) must be able to
+	# traverse parent directories up to $ADDON_BASE without needing read/list
+	# permission on /opt3/musicOS (which is often 0700 on existing devices).
+	case "$ADDON_BASE" in
+		/opt3/musicOS/*)
+			chmod a+x /opt3/musicOS /opt3/musicOS/addons "$ADDON_BASE" 2>/dev/null || true
+			;;
+		*)
+			chmod a+x "$ADDON_BASE" 2>/dev/null || true
+			;;
+	esac
 
 	if ! err="$(validate_dropin_tar "$archive")"; then
 		reject_dropin "$archive" "$err"
@@ -288,6 +299,7 @@ apply_install() {
 		mv "$addon_dir" "$addon_dir.old"
 	fi
 	if mv "$payload" "$addon_dir"; then
+		chmod 0755 "$addon_dir" 2>/dev/null || true
 		rm -rf "$addon_dir.old" "$staging"
 		sync 2>/dev/null || true
 		log_info "installed drop-in DSP addon '$pid'"

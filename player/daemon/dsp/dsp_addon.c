@@ -278,6 +278,60 @@ void dsp_addon_snapshot(DspAddonSnapshot *out) {
     snprintf(out->error, sizeof(out->error), "%s", g_addon.error);
 }
 
+static const char *addon_base_dir(void) {
+    const char *env = getenv("MUSICOS_DSP_ADDON_DIR");
+    if (env && env[0]) return env;
+#ifdef MUSICOS_DEVICE
+    return "/opt3/musicOS/addons/dsp";
+#else
+    return NULL;
+#endif
+}
+
+static int launch_addon_helper(DspAddonAction action, const char *provider_id,
+                               const char *fname, char *err_buf, size_t err_cap) {
+    const char *script = helper_script_path();
+    if (!script || access(script, X_OK) != 0) {
+        if (err_buf && err_cap)
+            snprintf(err_buf, err_cap, "DSP addon helper script not executable");
+        snprintf(g_addon.result, sizeof(g_addon.result), "failed");
+        snprintf(g_addon.error, sizeof(g_addon.error),
+                 "DSP addon helper script not executable");
+        g_addon.result_seq++;
+        return -EIO;
+    }
+
+    const char *subcmd = (action == DSP_ADDON_REMOVE) ? "apply-remove"
+                                                      : "apply-install";
+    char *argv[] = { (char *)script, (char *)subcmd, (char *)provider_id, NULL };
+    pid_t pid = proc_spawn(script, argv, PROC_SPAWN_QUIET);
+    if (pid <= 0) {
+        if (err_buf && err_cap)
+            snprintf(err_buf, err_cap, "failed to launch %s", subcmd);
+        snprintf(g_addon.result, sizeof(g_addon.result), "failed");
+        snprintf(g_addon.error, sizeof(g_addon.error),
+                 "failed to launch DSP addon helper");
+        g_addon.result_seq++;
+        return -EIO;
+    }
+
+    LOG_I("dsp-addon", "confirmed %s '%s' -> spawned %s %s (pid=%d)\n",
+          dsp_addon_action_name(action), provider_id, script, subcmd, (int)pid);
+    g_addon.child_pid = pid;
+    g_addon.busy = 1;
+    g_addon.busy_action = action;
+    snprintf(g_addon.busy_provider_id, sizeof(g_addon.busy_provider_id),
+             "%s", provider_id);
+    snprintf(g_addon.busy_file, sizeof(g_addon.busy_file), "%s",
+             fname ? fname : "");
+    g_addon.pending = DSP_ADDON_NONE;
+    g_addon.provider_id[0] = 0;
+    g_addon.file[0] = 0;
+    g_addon.size = 0;
+    g_addon.error[0] = 0;
+    return 0;
+}
+
 int dsp_addon_decide(const char *provider_id, DspAddonAction action,
                      int confirm, char *err_buf, size_t err_cap) {
     if (err_buf && err_cap) err_buf[0] = 0;
@@ -334,45 +388,38 @@ int dsp_addon_decide(const char *provider_id, DspAddonAction action,
         return 0;
     }
 
-    const char *script = helper_script_path();
-    if (!script || access(script, X_OK) != 0) {
-        if (err_buf && err_cap)
-            snprintf(err_buf, err_cap, "DSP addon helper script not executable");
-        snprintf(g_addon.result, sizeof(g_addon.result), "failed");
-        snprintf(g_addon.error, sizeof(g_addon.error),
-                 "DSP addon helper script not executable");
-        g_addon.result_seq++;
-        return -EIO;
-    }
+    return launch_addon_helper(action, provider_id, fname, err_buf, err_cap);
+}
 
-    const char *subcmd = (action == DSP_ADDON_REMOVE) ? "apply-remove"
-                                                      : "apply-install";
-    char *argv[] = { (char *)script, (char *)subcmd, (char *)provider_id, NULL };
-    pid_t pid = proc_spawn(script, argv, PROC_SPAWN_QUIET);
-    if (pid <= 0) {
+int dsp_addon_remove_installed(const char *provider_id,
+                               char *err_buf, size_t err_cap) {
+    if (err_buf && err_cap) err_buf[0] = 0;
+    if (!provider_id || !dsp_id_valid(provider_id)) {
         if (err_buf && err_cap)
-            snprintf(err_buf, err_cap, "failed to launch %s", subcmd);
-        snprintf(g_addon.result, sizeof(g_addon.result), "failed");
-        snprintf(g_addon.error, sizeof(g_addon.error),
-                 "failed to launch DSP addon helper");
-        g_addon.result_seq++;
-        return -EIO;
+            snprintf(err_buf, err_cap, "invalid provider_id");
+        return -EINVAL;
     }
-
-    LOG_I("dsp-addon", "user confirmed %s '%s' -> spawned %s %s (pid=%d)\n",
-          dsp_addon_action_name(action), provider_id, script, subcmd, (int)pid);
-    g_addon.child_pid = pid;
-    g_addon.busy = 1;
-    g_addon.busy_action = action;
-    snprintf(g_addon.busy_provider_id, sizeof(g_addon.busy_provider_id),
-             "%s", provider_id);
-    snprintf(g_addon.busy_file, sizeof(g_addon.busy_file), "%s", fname);
-    g_addon.pending = DSP_ADDON_NONE;
-    g_addon.provider_id[0] = 0;
-    g_addon.file[0] = 0;
-    g_addon.size = 0;
-    g_addon.error[0] = 0;
-    return 0;
+    if (g_addon.busy) {
+        if (err_buf && err_cap)
+            snprintf(err_buf, err_cap, "DSP addon operation already in progress");
+        return -EBUSY;
+    }
+    const char *base = addon_base_dir();
+    if (!base || !base[0]) {
+        if (err_buf && err_cap)
+            snprintf(err_buf, err_cap, "DSP addon directory unavailable");
+        return -ENOENT;
+    }
+    char path[384];
+    int n = snprintf(path, sizeof(path), "%s/%s", base, provider_id);
+    struct stat st;
+    if (n <= 0 || (size_t)n >= sizeof(path) || lstat(path, &st) != 0 ||
+        !S_ISDIR(st.st_mode)) {
+        if (err_buf && err_cap)
+            snprintf(err_buf, err_cap, "installed DSP addon not found");
+        return -ENOENT;
+    }
+    return launch_addon_helper(DSP_ADDON_REMOVE, provider_id, "", err_buf, err_cap);
 }
 
 void dsp_addon_reset(void) {

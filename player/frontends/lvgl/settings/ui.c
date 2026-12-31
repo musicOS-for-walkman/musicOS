@@ -19,11 +19,11 @@ static void clear_page_refs(SettingsUI *s) {
     airplay_close_modals(s);
     web_close_modals(s);
     opt_reset_close_modal(s);
+    dsp_uninstall_close_modal(s);
     if (s->ums_modal) { lv_obj_delete(s->ums_modal); s->ums_modal = NULL; }
     if (s->bt_modal) { lv_obj_delete(s->bt_modal); s->bt_modal = NULL; }
     if (s->bt_sheet) { lv_obj_delete(s->bt_sheet); s->bt_sheet = NULL; }
     if (s->touch60_modal) { lv_obj_delete(s->touch60_modal); s->touch60_modal = NULL; }
-    opt_reset_close_modal(s);
     if (s->volume_step_numpad) ui_numpad_close(s->volume_step_numpad);
     if (s->touch_test) { touch_test_destroy(s->touch_test); s->touch_test = NULL; }
     cal_page_reset(s);
@@ -223,7 +223,7 @@ void settings_ui_back(SettingsUI *s) {
     if (wifi_handle_back(s)) return;
     if (airplay_handle_back(s)) return;
     if (web_handle_back(s)) return;
-    if (opt_reset_handle_back(s)) return;
+    if (opt_reset_handle_back(s) || dsp_uninstall_handle_back(s)) return;
     if (settings_ums_modal_active(s)) {
         (void)settings_ums_back(s);
         return;
@@ -568,7 +568,7 @@ void settings_ui_close(SettingsUI *s) {
     wifi_close_modals(s);
     airplay_close_modals(s);
     web_close_modals(s);
-    opt_reset_close_modal(s);
+    opt_reset_close_modal(s); dsp_uninstall_close_modal(s);
     s->visible = 0;
     s->bt_details = 0;
     s->bt_modal_dismissed = 0;
@@ -609,7 +609,7 @@ int settings_ui_overlay_modal_active(const SettingsUI *s) {
            /* The 60 Hz touch-helper dialog is a modal too: it sits under
             * s->overlay, so the panel scene painted over it (UI-01). */
            s->touch60_modal != NULL ||
-           opt_reset_modal_active(s) ||
+           opt_reset_modal_active(s) || dsp_uninstall_modal_active(s) ||
            wifi_modal_active(s) ||
            airplay_modal_active(s) ||
            web_modal_active(s) ||

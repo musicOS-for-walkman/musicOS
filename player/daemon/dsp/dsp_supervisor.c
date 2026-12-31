@@ -285,7 +285,7 @@ static void *supervisor_main(void *arg) {
             if (p) target = *p;
             if (!want_enabled || !p || strcmp(g_sup.active_provider, target.id) != 0) need_restart = 1;
             if (!want_enabled) {
-                g_sup.state = DSP_STATE_OFF; g_sup.active_provider[0] = '\0'; g_sup.error[0] = '\0';
+                g_sup.state = DSP_STATE_OFF; g_sup.active_provider[0] = '\0'; g_sup.error[0] = '\0'; g_sup.bypass_reason[0] = '\0';
             } else if (!p) {
                 g_sup.active_provider[0] = '\0'; g_sup.state = DSP_STATE_ERROR;
                 snprintf(g_sup.error, sizeof(g_sup.error), "selected provider unavailable");
@@ -310,7 +310,7 @@ static void *supervisor_main(void *arg) {
                     *live = parsed; dsp_config_apply_to_provider(&g_sup.cfg, live);
                     refresh_spec_cache_locked();
                     snprintf(g_sup.active_provider, sizeof(g_sup.active_provider), "%s", live->id);
-                    g_sup.error[0] = '\0'; g_sup.state = DSP_STATE_IDLE; g_sup.dirty_event = 1;
+                    g_sup.error[0] = '\0'; g_sup.bypass_reason[0] = '\0'; g_sup.state = DSP_STATE_IDLE; g_sup.dirty_event = 1;
                     check_rate_reopen_locked();
                 }
                 pthread_mutex_unlock(&g_sup.mu);

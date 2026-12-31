@@ -362,3 +362,20 @@ MfError mf_cmd_dsp_addon_decide(MfClient *mf, const char *provider_id,
     return mf__command_kind(mf, MF_REQ_DSP, "dsp.addon_decide", doc,
                             strlen(doc), op_out);
 }
+
+MfError mf_cmd_dsp_addon_remove(MfClient *mf, const char *provider_id,
+                                MfOpId *op_out) {
+    if (op_out) *op_out = 0;
+    if (!mf || !provider_id || !provider_id[0])
+        return MF_ERR_INVALID_ARG;
+    char body[128];
+    JsonWriter w;
+    json_init(&w, body, sizeof(body));
+    json_obj_open(&w, NULL);
+    json_str(&w, "provider_id", provider_id);
+    json_obj_close(&w);
+    const char *doc = json_done(&w);
+    if (!doc) return MF_ERR_PROTOCOL;
+    return mf__command_kind(mf, MF_REQ_DSP, "dsp.addon_remove", doc,
+                            strlen(doc), op_out);
+}

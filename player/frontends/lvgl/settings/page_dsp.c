@@ -123,6 +123,7 @@ static uint32_t compute_struct_sig(const MfDspView *v) {
     for (int i = 0; i < v->provider_count; i++) h = fnv_str(h, v->providers[i].id);
     const MfDspProviderView *p = selected_provider(v);
     if (p) {
+        h = (h ^ (uint32_t)(p->is_addon ? 1 : 0)) * 16777619u;
         h = (h ^ (uint32_t)p->effect_count) * 16777619u;
         for (int i = 0; i < p->effect_count; i++) {
             const MfDspEffectView *ef = &p->effects[i];
@@ -333,6 +334,13 @@ static void dsp_route_sw_cb(lv_event_t *e) {
         revert_sw(s, sw, !on);
 }
 
+static void dsp_uninstall_cb(lv_event_t *e) {
+    SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
+    const MfDspProviderView *p = selected_provider(dsp_view(s));
+    if (s && p && p->is_addon)
+        dsp_uninstall_open(s, p->id, p->name[0] ? p->name : p->id);
+}
+
 static void dsp_reset_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     const MfDspProviderView *p = selected_provider(dsp_view(s));
@@ -503,7 +511,13 @@ void build_dsp(SettingsUI *s) {
 
     ui_button(s->host, 24, y + 20, UI_SCREEN_W - 48, 56, TR(STR_DSP_RESET),
               s->fonts->text_base, UI_BTN_OUTLINE, dsp_reset_cb, s);
-    ui_obj_new(s->host, 0, y + 92, UI_SCREEN_W, 20);
+    y += 88;
+    if (sel->is_addon) {
+        ui_button(s->host, 24, y, UI_SCREEN_W - 48, 56, TR(STR_DSP_UNINSTALL_BTN),
+                  s->fonts->text_base, UI_BTN_DANGER, dsp_uninstall_cb, s);
+        y += 68;
+    }
+    ui_obj_new(s->host, 0, y + 4, UI_SCREEN_W, 20);
 }
 
 void refresh_dsp(SettingsUI *s) {
