@@ -471,6 +471,7 @@ void player_ui_open_settings(PlayerUI *ui, const char *page) {
             .refresh_opt_usage = settings_refresh_opt_usage_cb,
             .opt_reset = settings_opt_reset_cb,
             .pause_gpu = settings_pause_gpu_cb,
+            .mf = ui->mf,
             .ctx = ui,
         };
         ui->settings = settings_ui_create(ui->content, &ui->fonts, &hooks);

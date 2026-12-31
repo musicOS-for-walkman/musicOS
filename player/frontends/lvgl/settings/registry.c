@@ -51,6 +51,8 @@ const SettingsPageDef SETTINGS_PAGE_DEFS[] = {
       { PAGE_ROOT }, 1 },
     { PAGE_SOUND, STR_SET_PAGE_SOUND, STR_NONE, build_sound, refresh_sound, 0,
       { PAGE_ROOT }, 1 },
+    { PAGE_DSP, STR_DSP_TITLE, STR_NONE, build_dsp, refresh_dsp, 0,
+      { PAGE_ROOT, PAGE_SOUND }, 2 },
     { PAGE_SOUND_BALANCE, STR_SET_PAGE_SOUND_BALANCE, STR_NONE,
       build_sound_balance, NULL, 0, { PAGE_ROOT, PAGE_SOUND }, 2 },
     { PAGE_LOUDNESS_TARGET, STR_SET_PAGE_LOUDNESS_TARGET, STR_NONE,

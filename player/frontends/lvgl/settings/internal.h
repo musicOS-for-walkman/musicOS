@@ -54,6 +54,7 @@ typedef enum {
     PAGE_POWER,
     PAGE_PLAYBACK,
     PAGE_SOUND,
+    PAGE_DSP,
     PAGE_SOUND_BALANCE,
     PAGE_LOUDNESS_TARGET,
     PAGE_CAL,
@@ -306,6 +307,7 @@ typedef struct {              /* PAGE_POWER / PAGE_PLAYBACK */
 
 typedef struct {              /* PAGE_SOUND / PAGE_SOUND_BALANCE / PAGE_LOUDNESS_TARGET / PAGE_CAL */
     SettingsRow volume_step;
+    SettingsRow dsp_row;
     SettingsRow advanced_cal;
     SettingsRow balance_row;
     lv_obj_t *high_gain;
@@ -401,6 +403,34 @@ typedef struct {              /* PAGE_OPT_STORAGE */
     lv_obj_t *reset_btn;
 } SettingsOptRefs;
 
+#define SETTINGS_DSP_MAX_CTRLS 64
+
+typedef struct {
+    int effect_idx;
+    int param_idx;
+    MfDspParamType type;
+    lv_obj_t *widget;
+    lv_obj_t *val_label;
+    double min_val;
+    double step_val;
+    int max_ticks;
+} SettingsDspCtrl;
+
+typedef struct {              /* PAGE_DSP */
+    lv_obj_t *master_sw;
+    lv_obj_t *master_sub;
+    lv_obj_t *err_label;
+    lv_obj_t *eff_sw[MF_DSP_MAX_EFFECTS];
+    lv_obj_t *eff_sub[MF_DSP_MAX_EFFECTS];
+    SettingsDspCtrl ctrls[SETTINGS_DSP_MAX_CTRLS];
+    int ctrl_count;
+    int updating;
+    int dragging;
+    int pending_refresh;
+    uint32_t struct_sig;
+    char provider_id[33];
+} SettingsDspRefs;
+
 typedef struct {              /* PAGE_ADVANCED / PAGE_TOUCH_TEST */
     lv_obj_t *touch60_switch;
     lv_obj_t *touch60_modal;
@@ -449,6 +479,7 @@ struct SettingsUI {
         SettingsAccentRefs accent;
         SettingsPowerRefs power;
         SettingsSoundRefs sound;
+        SettingsDspRefs dsp;
         SettingsBtRefs bt;
         SettingsWifiRefs wifi;
         SettingsAirplayRefs airplay;
@@ -585,6 +616,9 @@ void load_display(SettingsUI *s);
 void build_power(SettingsUI *s);
 void build_playback(SettingsUI *s);
 void build_sound(SettingsUI *s);
+void build_dsp(SettingsUI *s);
+void refresh_dsp(SettingsUI *s);
+void settings_dsp_summary(const SettingsUI *s, char *buf, size_t cap);
 void build_sound_balance(SettingsUI *s);
 void build_loudness_target(SettingsUI *s);
 void build_region(SettingsUI *s);

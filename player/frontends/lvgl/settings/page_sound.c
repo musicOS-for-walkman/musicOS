@@ -348,6 +348,20 @@ void build_sound(SettingsUI *s) {
         s, &gain_row, high, high_gain_switch_cb);
     y += 84;
 
+    y = add_section(s, y + 16, TR(STR_DSP_SECTION));
+    {
+        if (s->hooks.mf && !mf_dsp_view(s->hooks.mf))
+            (void)mf_dsp_refresh(s->hooks.mf);
+        char dsp_val[48];
+        settings_dsp_summary(s, dsp_val, sizeof(dsp_val));
+        SettingsRow dr = add_row(s, y, 84, LV_SYMBOL_AUDIO,
+                                 TR(STR_DSP_TITLE), NULL, dsp_val, 1,
+                                 nav_row_cb, s);
+        lv_obj_set_user_data(dr.row, (void *)(intptr_t)PAGE_DSP);
+        s->pg.sound.dsp_row = dr;
+        y += 84;
+    }
+
     y = add_section(s, y + 16, TR(STR_SET_SND_LOUDNESS));
     SettingsRow loud = add_row(s, y, 84, LV_SYMBOL_AUDIO, TR(STR_SET_SND_LOUDNESS),
                                NULL, NULL, 0, NULL,
@@ -451,6 +465,11 @@ void refresh_sound(SettingsUI *s) {
             lv_obj_set_state(s->pg.sound.high_gain, LV_STATE_CHECKED, want);
             s->pg.sound.gain_updating = 0;
         }
+    }
+    if (s->pg.sound.dsp_row.value) {
+        char dbuf[48];
+        settings_dsp_summary(s, dbuf, sizeof(dbuf));
+        ui_label_set_if_changed(s->pg.sound.dsp_row.value, dbuf);
     }
     if (s->pg.sound.balance_row.value && s->hooks.get_balance) {
         char bbuf[24];

@@ -251,6 +251,8 @@ void on_mf_event(void *ctx, const MfEvent *ev) {
             shell_region_apply();
         } else if (ev->u.ext.domain == MF_EXT_OPT_USAGE && g_ui.settings) {
             settings_ui_refresh_opt(g_ui.settings);
+        } else if (ev->u.ext.domain == MF_EXT_DSP && g_ui.settings) {
+            settings_ui_refresh_dsp(g_ui.settings);
         }
         break;
     case MF_EV_WEB_CONFIRM:

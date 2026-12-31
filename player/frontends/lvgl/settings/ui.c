@@ -385,6 +385,7 @@ static SettingsPage page_from_name(const char *name, int *option_kind) {
         return PAGE_PLAYBACK;
     if (!strcmp(name, "sound") || !strcmp(name, "settings-sound"))
         return PAGE_SOUND;
+    if (!strcmp(name, "dsp") || !strcmp(name, "settings-dsp")) return PAGE_DSP;
     if (!strcmp(name, "balance") || !strcmp(name, "sound-balance"))
         return PAGE_SOUND_BALANCE;
     if (!strcmp(name, "loudness") || !strcmp(name, "settings-loudness") ||

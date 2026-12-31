@@ -17,6 +17,7 @@
 #include "frontends/lvgl/ui/ui_fonts.h"
 #include "shared/power.h"
 #include "shared/display_config.h"
+#include "musicos_frontend/mf_dsp.h"
 
 typedef struct SettingsUI SettingsUI;
 
@@ -354,6 +355,7 @@ typedef struct {
      * controls call this before the animation starts so the frames come from
      * LVGL, and the scene resumes on its own afterwards. */
     void (*pause_gpu)(void *ctx, double ms);
+    MfClient *mf;
     void *ctx;
 } SettingsHooks;
 
@@ -382,6 +384,7 @@ lv_obj_t *settings_ui_host(const SettingsUI *s);
 lv_obj_t *settings_ui_header(const SettingsUI *s);
 void settings_ui_tick(SettingsUI *s);
 void settings_ui_refresh_opt(SettingsUI *s);
+void settings_ui_refresh_dsp(SettingsUI *s);
 void settings_ui_destroy(SettingsUI *s);
 
 #endif
