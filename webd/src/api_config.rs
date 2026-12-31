@@ -2,7 +2,7 @@
 //!
 //! All state remains owned by `musicosd` (single source of truth, ADR-0103 D1);
 //! `musicos-webd` enforces authentication, CSRF, and scope checks before forwarding
-//! strictly allowlisted `eq.*`, `settings.*`, `power.get`/`power.set_config`,
+//! strictly allowlisted `eq.*`, `dsp.*`, `settings.*`, `power.get`/`power.set_config`,
 //! `display.get`/`display.set`, and `region.get`/`region.set` calls over `/run/musicos/core.sock`.
 
 use std::sync::Arc;
@@ -33,6 +33,8 @@ fn map_rpc_err(err: RpcBridgeError) -> Response {
         RpcBridgeError::Rejected(m) => {
             if m.contains("BAD_PARAMS") || m.contains("out of range") || m.contains("unknown key") {
                 json_err(StatusCode::BAD_REQUEST, "bad_request", &m)
+            } else if m.contains("NOT_FOUND") {
+                json_err(StatusCode::NOT_FOUND, "not_found", &m)
             } else if m.contains("NOT_SUPPORTED") {
                 json_err(StatusCode::UNPROCESSABLE_ENTITY, "unsupported", &m)
             } else {
@@ -413,6 +415,97 @@ pub async fn patch_frontend_prefs(
         )
         .await
     {
+        Ok(val) => (StatusCode::OK, axum::Json(val)).into_response(),
+        Err(e) => map_rpc_err(e),
+    }
+}
+
+/* ---- Generic Audio DSP Providers (RFC-0004) -------------------------- */
+
+pub async fn get_dsp(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if let Err(r) = authenticate_scoped(&state, &headers, Scope::Read, false) {
+        return r;
+    }
+    match state.rpc_handle().call("dsp.get", json!({}), false).await {
+        Ok(val) => (StatusCode::OK, axum::Json(val)).into_response(),
+        Err(e) => map_rpc_err(e),
+    }
+}
+
+pub async fn patch_dsp(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    axum::Json(body): axum::Json<Value>,
+) -> Response {
+    if let Err(r) = authenticate_any_scope(&state, &headers, &[Scope::Write, Scope::Control], true)
+    {
+        return r;
+    }
+    let Some(obj) = body.as_object() else {
+        return json_err(StatusCode::BAD_REQUEST, "bad_request", "JSON object required");
+    };
+
+    let rpc = state.rpc_handle();
+    let mut dispatched = false;
+
+    if obj.get("reset").and_then(Value::as_bool) == Some(true) {
+        let mut p = serde_json::Map::new();
+        if let Some(pid) = obj.get("provider_id").and_then(Value::as_str) {
+            p.insert("provider_id".to_string(), json!(pid));
+        }
+        if let Some(eid) = obj.get("effect_id").and_then(Value::as_str) {
+            p.insert("effect_id".to_string(), json!(eid));
+        }
+        if let Err(e) = rpc.call("dsp.reset", Value::Object(p), true).await {
+            return map_rpc_err(e);
+        }
+        dispatched = true;
+    } else if let Some(eid) = obj.get("effect_id").and_then(Value::as_str) {
+        let mut p = serde_json::Map::new();
+        if let Some(pid) = obj.get("provider_id").and_then(Value::as_str) {
+            p.insert("provider_id".to_string(), json!(pid));
+        }
+        p.insert("effect_id".to_string(), json!(eid));
+        if let Some(en) = obj.get("enabled").and_then(Value::as_bool) {
+            p.insert("enabled".to_string(), json!(en));
+        }
+        if let Some(params) = obj.get("params") {
+            p.insert("params".to_string(), params.clone());
+        }
+        if let Err(e) = rpc.call("dsp.set_effect", Value::Object(p), true).await {
+            return map_rpc_err(e);
+        }
+        dispatched = true;
+    } else {
+        if let Some(pid) = obj.get("provider_id").and_then(Value::as_str) {
+            if let Err(e) = rpc
+                .call("dsp.select", json!({ "provider_id": pid }), true)
+                .await
+            {
+                return map_rpc_err(e);
+            }
+            dispatched = true;
+        }
+        if let Some(en) = obj.get("enabled").and_then(Value::as_bool) {
+            if let Err(e) = rpc
+                .call("dsp.set_enabled", json!({ "enabled": en }), true)
+                .await
+            {
+                return map_rpc_err(e);
+            }
+            dispatched = true;
+        }
+    }
+
+    if !dispatched {
+        return json_err(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "expected enabled, provider_id, effect_id, or reset",
+        );
+    }
+
+    match rpc.call("dsp.get", json!({}), false).await {
         Ok(val) => (StatusCode::OK, axum::Json(val)).into_response(),
         Err(e) => map_rpc_err(e),
     }

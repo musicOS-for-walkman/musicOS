@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Check, RefreshCw } from "lucide-react";
+import { DspSettingsCard } from "../components/DspSettingsCard";
 import {
   api,
   ApiError,
@@ -51,6 +52,7 @@ export function SettingsPage() {
   const { lang, setLang, t, localizeToken } = useI18n();
   const [data, setData] = useState<DeviceSettingsResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [refreshTick, setRefreshTick] = useState(0);
   const [savedToast, setSavedToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -261,7 +263,10 @@ export function SettingsPage() {
         <button
           type="button"
           className="btn btn-sm"
-          onClick={() => void loadSettings()}
+          onClick={() => {
+            setRefreshTick((n) => n + 1);
+            void loadSettings();
+          }}
         >
           <RefreshCw size={13} className={loading ? "spin" : undefined} />
           {t("common.refresh")}
@@ -536,6 +541,11 @@ export function SettingsPage() {
 
         {/* Power & Display */}
         <div className="col-stack">
+          <DspSettingsCard
+            refreshTick={refreshTick}
+            onSaved={flashSaved}
+            onError={setError}
+          />
           {data?.power && (
             <section className="card">
               <div className="card-header">
