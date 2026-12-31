@@ -299,6 +299,10 @@ static void quick_tile_cb(void *ctx, int idx) {
      * finger started on a tile into a needless stop/restart, which also
      * re-blitted the pre-gesture snapshots (2026-11-30 mini-flicker report). */
     if (pull_take_suppress_click(ui->pull)) return;
+    if (idx == QUICK_TILE_MORE || idx == QUICK_TILE_MAIN) {
+        quick_menu_show_more(ui->quick, idx == QUICK_TILE_MORE);
+        return;
+    }
     if (gpu_home_active()) home_gpu_stop(ui);
     if (idx == 5) {
         player_ui_open_settings(ui, "root");
@@ -350,7 +354,7 @@ static void quick_tile_cb(void *ctx, int idx) {
     }
     char buf[64];
     snprintf(buf, sizeof(buf), TR(STR_UI_NOT_IMPLEMENTED_FMT),
-             quick_menu_tile_name(ui->quick, idx));
+             quick_menu_tile_name(idx));
     ui_show_toast(ui, buf);
 }
 
@@ -772,6 +776,7 @@ int player_ui_init(PlayerUI *ui, const char *font_path) {
         .ctx = ui,
     };
     ui->quick = quick_menu_create(ui->content, &ui->fonts, &qhooks);
+    home_tiles_default(&ui->home_tiles);
     if (ui_lib_count() > 0)
         quick_menu_set_track_count(ui->quick, ui_lib_visible_count());
     MiniPlayerHooks mhooks = {

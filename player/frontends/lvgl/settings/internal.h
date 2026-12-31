@@ -51,6 +51,7 @@ typedef enum {
     PAGE_GPU,
     PAGE_ACCENT,
     PAGE_ACCENT_CUSTOM,
+    PAGE_HOME_TILES,
     PAGE_POWER,
     PAGE_PLAYBACK,
     PAGE_SOUND,
@@ -391,6 +392,15 @@ typedef struct {              /* PAGE_ADVANCED / PAGE_TOUCH_TEST */
     int ssh_updating;
 } SettingsAdvancedRefs;
 
+typedef struct {              /* PAGE_HOME_TILES; arrays are by tile id */
+    lv_obj_t *row[HOME_TILE_COUNT];
+    lv_obj_t *sw[HOME_TILE_COUNT];
+    HomeTiles tiles;
+    int drag_id;              /* tile being dragged */
+    int dragging;
+    int grab_dy;              /* finger to row top when it was picked up */
+} SettingsHomeTilesRefs;
+
 struct SettingsUI {
     const UiFonts *fonts;
     SettingsHooks hooks;
@@ -436,6 +446,7 @@ struct SettingsUI {
         SettingsWebRefs web;
         SettingsRegionRefs region;
         SettingsAdvancedRefs advanced;
+        SettingsHomeTilesRefs home_tiles;
     } pg;
 
     /* Overlay modals live under s->overlay, not s->host.  They are not in the
@@ -559,6 +570,10 @@ int  accent_add_row(SettingsUI *s, int y);
 /* Save the current accent and restart the UI; -1 (with a toast) on failure. */
 int  accent_save(SettingsUI *s);
 void build_accent_custom(SettingsUI *s);
+/* Main-menu tiles, and the Display row that opens it; returns the next y. */
+void build_home_tiles(SettingsUI *s);
+void refresh_home_tiles(SettingsUI *s);
+int  home_tiles_add_row(SettingsUI *s, int y);
 void load_display(SettingsUI *s);
 void build_power(SettingsUI *s);
 void build_playback(SettingsUI *s);

@@ -361,8 +361,7 @@ static SettingsPage page_from_name(const char *name, int *option_kind) {
     if (!strcmp(name, "storage") || !strcmp(name, "settings-storage")) return PAGE_STORAGE;
     if (!strcmp(name, "stats") || !strcmp(name, "storage-stats") ||
         !strcmp(name, "settings-stats")) return PAGE_STATS;
-    if (!strcmp(name, "ignored") || !strcmp(name, "settings-ignored"))
-        return PAGE_IGNORED;
+    if (!strcmp(name, "ignored") || !strcmp(name, "settings-ignored")) return PAGE_IGNORED;
     if (!strcmp(name, "region") || !strcmp(name, "settings-region")) return PAGE_REGION;
     if (!strcmp(name, "region-lang") || !strcmp(name, "language") ||
         !strcmp(name, "settings-language"))
@@ -373,15 +372,14 @@ static SettingsPage page_from_name(const char *name, int *option_kind) {
     if (!strcmp(name, "gpu") || !strcmp(name, "hardware-accel") ||
         !strcmp(name, "settings-gpu") || !strcmp(name, "settings-hardware-accel"))
         return PAGE_GPU;
-    if (!strcmp(name, "accent") || !strcmp(name, "settings-accent"))
-        return PAGE_ACCENT;
+    if (!strcmp(name, "accent") || !strcmp(name, "settings-accent")) return PAGE_ACCENT;
     if (!strcmp(name, "accent-custom") || !strcmp(name, "settings-accent-custom"))
         return PAGE_ACCENT_CUSTOM;
+    if (!strcmp(name, "home-tiles")) return PAGE_HOME_TILES;
     if (!strcmp(name, "power") || !strcmp(name, "settings-power")) return PAGE_POWER;
     if (!strcmp(name, "playback") || !strcmp(name, "settings-playback"))
         return PAGE_PLAYBACK;
-    if (!strcmp(name, "sound") || !strcmp(name, "settings-sound"))
-        return PAGE_SOUND;
+    if (!strcmp(name, "sound") || !strcmp(name, "settings-sound")) return PAGE_SOUND;
     if (!strcmp(name, "balance") || !strcmp(name, "sound-balance"))
         return PAGE_SOUND_BALANCE;
     if (!strcmp(name, "loudness") || !strcmp(name, "settings-loudness") ||

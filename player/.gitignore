@@ -23,6 +23,7 @@ hold_test
 jack_test
 queue_order_test
 theme_test
+home_tiles_test
 volume_cal_test
 tone_test
 loudness_calc_test

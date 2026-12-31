@@ -525,6 +525,11 @@ void build_display(SettingsUI *s) {
     }
 #endif
 
+#ifdef MUSICOS_WASM
+    y = add_section(s, y + 12, TR(STR_SET_SEC_APPEARANCE));
+#endif
+    y = home_tiles_add_row(s, y);
+
     y = add_section(s, y + 12, TR(STR_SET_SEC_GRAPHICS));
     char gpu_value[32];
     display_gpu_summary(&s->display, gpu_value, sizeof(gpu_value));

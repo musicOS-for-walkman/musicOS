@@ -1,5 +1,6 @@
 /* page_quick.c - see page_quick.h. */
 #include "frontends/lvgl/page/quick.h"
+#include "frontends/lvgl/ui/gpu_home.h"
 #include "shared/i18n.h"
 #include "frontends/lvgl/ui/assets/airplay_icon.h"
 #include "frontends/lvgl/ui/ui_theme.h"
@@ -13,7 +14,7 @@
 /* Pull snap points come from ui/ui_theme.h: the menu travels between them
  * and page/pull.c uses the same macros. */
 
-#define TILE_COUNT 12
+#define TILE_COUNT QUICK_TILE_SLOTS
 
 struct QuickMenu {
     lv_obj_t *layer;
@@ -26,6 +27,8 @@ struct QuickMenu {
     lv_obj_t *tile_label[TILE_COUNT];
     lv_obj_t *tile_sub[TILE_COUNT];
 
+    HomeTiles layout;
+    int more;               /* the hidden tiles are on screen */
     int scroll_active;
 
     const UiFonts *fonts;
@@ -36,18 +39,20 @@ static const UiStrId TILE_NAME_IDS[TILE_COUNT] = {
     STR_HOME_TILE_PLAYLIST, STR_PAGE_LIBRARY, STR_HOME_TILE_FILES,
     STR_HOME_TILE_BT, STR_HOME_TILE_VIS, STR_HOME_TILE_SETTINGS,
     STR_HOME_TILE_USBDAC, STR_HOME_TILE_BTSINK, STR_POWER_TITLE,
-    STR_HOME_TILE_EQ, STR_HOME_TILE_AIRPLAY, STR_HOME_TILE_SYNC
+    STR_HOME_TILE_EQ, STR_HOME_TILE_AIRPLAY, STR_HOME_TILE_SYNC,
+    STR_HOME_TILE_MORE, STR_HOME_MAIN_MENU
 };
 static const UiStrId TILE_SUB_IDS[TILE_COUNT] = {
     STR_EMPTY, STR_HOME_ZERO_TRACKS, STR_EMPTY, STR_DISCONNECTED, STR_EMPTY,
     STR_EMPTY, STR_HOME_NOT_ENABLED, STR_HOME_STATUS_OFF, STR_EMPTY,
-    STR_EMPTY, STR_HOME_STATUS_OFF, STR_HOME_STATUS_OFF
+    STR_EMPTY, STR_HOME_STATUS_OFF, STR_HOME_STATUS_OFF,
+    STR_EMPTY, STR_EMPTY
 };
 static const char *const TILE_SYMBOLS[TILE_COUNT] = {
     LV_SYMBOL_LIST, LV_SYMBOL_AUDIO, LV_SYMBOL_DIRECTORY,
     LV_SYMBOL_BLUETOOTH, LV_SYMBOL_VIDEO, LV_SYMBOL_SETTINGS,
     LV_SYMBOL_USB, LV_SYMBOL_BLUETOOTH, LV_SYMBOL_POWER, LV_SYMBOL_VOLUME_MID,
-    UI_ICON_AIRPLAY, LV_SYMBOL_REFRESH
+    UI_ICON_AIRPLAY, LV_SYMBOL_REFRESH, LV_SYMBOL_BARS, LV_SYMBOL_LEFT
 };
 
 static void tile_cb(lv_event_t *e) {
@@ -68,8 +73,8 @@ static void make_grip(lv_obj_t *parent) {
     }
 }
 
-static void make_tile(QuickMenu *m, int idx, int x, int y) {
-    lv_obj_t *tile = ui_obj_new(m->tiles, x, y, 211, 104);
+static void make_tile(QuickMenu *m, int idx) {
+    lv_obj_t *tile = ui_obj_new(m->tiles, 0, 0, 211, 104);
     m->tile[idx] = tile;
     lv_obj_add_flag(tile, LV_OBJ_FLAG_CLICKABLE);
     /* Do not mark tiles as interactive: a press-and-drag on a tile must move
@@ -110,6 +115,40 @@ static void make_tile(QuickMenu *m, int idx, int x, int y) {
     lv_obj_align(arrow, LV_ALIGN_TOP_RIGHT, -12, 12);
 }
 
+/* Put the tiles of the current grid in their places and hide the others. */
+static void place_tiles(QuickMenu *m) {
+    unsigned char ids[QUICK_TILE_SLOTS];
+    int n = m->more ? home_tiles_more(&m->layout, ids) : 0;
+    if (!n) {
+        m->more = 0;
+        n = home_tiles_main(&m->layout, ids);
+    }
+    unsigned shown = 0;
+    for (int place = 0; place < n; place++) {
+        lv_obj_set_pos(m->tile[ids[place]], (place & 1) ? 221 : 0,
+                       (place >> 1) * 114);
+        shown |= 1u << ids[place];
+    }
+    for (int i = 0; i < TILE_COUNT; i++)
+        ui_set_hidden(m->tile[i], !(shown & (1u << i)));
+    ui_label_set_if_changed(m->label, TR(m->more ? STR_HOME_TILE_MORE
+                                                 : STR_HOME_MAIN_MENU));
+    lv_obj_scroll_to_y(m->tiles, 0, LV_ANIM_OFF);
+    gpu_home_mark_dirty(GPU_HOME_DIRTY_QUICK);
+}
+
+void quick_menu_set_layout(QuickMenu *m, const HomeTiles *layout) {
+    if (!m || !layout || home_tiles_equal(&m->layout, layout)) return;
+    m->layout = *layout;
+    place_tiles(m);
+}
+
+void quick_menu_show_more(QuickMenu *m, int on) {
+    if (!m || m->more == (on ? 1 : 0)) return;
+    m->more = on ? 1 : 0;
+    place_tiles(m);
+}
+
 QuickMenu *quick_menu_create(lv_obj_t *parent, const UiFonts *fonts,
                              const QuickMenuHooks *hooks) {
     if (!parent || !fonts) return NULL;
@@ -140,11 +179,9 @@ QuickMenu *quick_menu_create(lv_obj_t *parent, const UiFonts *fonts,
     lv_obj_set_scroll_dir(m->tiles, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(m->tiles, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_style_pad_bottom(m->tiles, 16, 0);
-    for (int i = 0; i < TILE_COUNT; i++) {
-        int col = i & 1;
-        int row = i >> 1;
-        make_tile(m, i, col ? 221 : 0, row * 114);
-    }
+    for (int i = 0; i < TILE_COUNT; i++) make_tile(m, i);
+    home_tiles_default(&m->layout);
+    place_tiles(m);
     return m;
 }
 
@@ -196,6 +233,8 @@ void quick_menu_set_pull(QuickMenu *m, double pull, int dragging) {
     ui_set_layered_opa(m->tiles, (lv_opa_t)(tiles_opa * 255));
     lv_obj_set_pos(m->tiles, 0, 36 + (int)(40.0 * e));
     ui_set_hidden(m->tiles, tiles_opa < 0.01);
+    /* Folding the menu away also leaves the More grid. */
+    if (tiles_opa < 0.01) quick_menu_show_more(m, 0);
 }
 
 lv_obj_t *quick_menu_layer(QuickMenu *m) {
@@ -225,10 +264,14 @@ void quick_menu_set_tile_sub(QuickMenu *m, int index, const char *text) {
     ui_set_hidden(m->tile_sub[index], !has_sub);
 }
 
-const char *quick_menu_tile_name(const QuickMenu *m, int index) {
-    (void)m;
+const char *quick_menu_tile_name(int index) {
     if (index < 0 || index >= TILE_COUNT) return "";
     return TR(TILE_NAME_IDS[index]);
+}
+
+const char *quick_menu_tile_symbol(int index) {
+    if (index < 0 || index >= TILE_COUNT) return "";
+    return TILE_SYMBOLS[index];
 }
 
 lv_obj_t *quick_menu_header(QuickMenu *m) { return m ? m->header : NULL; }

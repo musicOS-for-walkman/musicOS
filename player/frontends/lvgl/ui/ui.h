@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "lvgl/lvgl.h"
+#include "frontends/lvgl/page/home_tiles.h"
 #include "frontends/lvgl/ui/ui_fonts.h"
 #include "frontends/lvgl/ui/ui_library.h"
 #include "frontends/lvgl/ui/ui_queue_origin.h"
@@ -100,6 +101,7 @@ typedef struct {
 
     /* Pull-up main menu (page_quick.c). */
     struct QuickMenu *quick;
+    HomeTiles home_tiles;        /* saved tile order and visibility */
 
     /* Full-screen queue list (page_playlist.c).  The queue itself
      * (order[]/order_pos/order_custom) lives in core/ (PlayerCore.queue). */

@@ -14,6 +14,7 @@
 #define PLAYER_SETTINGS_H
 
 #include "lvgl/lvgl.h"
+#include "frontends/lvgl/page/home_tiles.h"
 #include "frontends/lvgl/ui/ui_fonts.h"
 #include "shared/power.h"
 #include "shared/display_config.h"
@@ -317,6 +318,11 @@ typedef struct {
     /* Switch active frontend via musicos-launcher (ADR-0098 D5).  Returns 0
      * when the request was queued, -1 on failure. */
     int (*switch_frontend)(void *ctx, const char *id);
+
+    /* Main-menu tile order and visibility.  set applies at once and returns
+     * -1 when the choice could not be saved. */
+    void (*get_home_tiles)(void *ctx, HomeTiles *out);
+    int (*set_home_tiles)(void *ctx, const HomeTiles *tiles);
 
     /* Reboot now (advanced: 60 Hz touch opt-in).  Must be non-blocking; the
      * host saves state and asks power.c to reboot. */

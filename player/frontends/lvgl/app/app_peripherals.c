@@ -11,6 +11,7 @@
 #include "musicos_frontend/mf_view.h"
 #include "frontends/lvgl/ui/ui.h"
 #include "frontends/lvgl/ui/gpu_home.h"
+#include "frontends/lvgl/page/quick.h"
 #include "frontends/lvgl/page/statusbar.h"
 #include "shared/i18n.h"
 #include "shared/region_config.h"
@@ -342,7 +343,7 @@ int periph_region_ntp_sync(PlayerUI *ui) {
 
 void periph_shell_prefs_register(PlayerUI *ui) {
     if (!ui || !ui->mf) return;
-    MfPrefItemDesc items[2];
+    MfPrefItemDesc items[3];
     memset(items, 0, sizeof(items));
     items[0].key = "lockscreen";
     items[0].title = "Lock Screen on Wake";
@@ -354,9 +355,18 @@ void periph_shell_prefs_register(PlayerUI *ui) {
     items[1].group = "Power";
     items[1].type = MF_PREF_BOOL;
     items[1].def_bool = true;
+    HomeTiles tiles;
+    char tiles_def[HOME_TILES_TEXT];
+    home_tiles_default(&tiles);
+    home_tiles_format(&tiles, tiles_def, sizeof(tiles_def));
+    items[2].key = "home_tiles";
+    items[2].title = "Main Menu Tiles (- hides)";
+    items[2].group = "Display";
+    items[2].type = MF_PREF_STRING;
+    items[2].def_str = tiles_def;
     MfOpId op = 0;
     (void)mf_cmd_frontend_settings_register(ui->mf, SHELL_PREFS_NS,
-                                            "musicOS Shell", items, 2, &op);
+                                            "musicOS Shell", items, 3, &op);
 }
 
 void periph_shell_prefs_sync(PlayerUI *ui) {
@@ -366,8 +376,29 @@ void periph_shell_prefs_sync(PlayerUI *ui) {
     ui->lockscreen_enabled = mf_pref_get_bool(snap, "lockscreen", true) ? 1 : 0;
     ui->battery_pct_visible = mf_pref_get_bool(snap, "battery_pct", true) ? 1 : 0;
     statusbar_set_battery_pct_visible(ui->statusbar, ui->battery_pct_visible);
+    home_tiles_parse(&ui->home_tiles, mf_pref_get_str(snap, "home_tiles", ""));
+    quick_menu_set_layout(ui->quick, &ui->home_tiles);
     gpu_home_mark_dirty(GPU_HOME_DIRTY_STATUS);
     player_ui_statusbar_dirty();
+}
+
+void periph_home_tiles_get(void *ctx, HomeTiles *out) {
+    *out = ((PlayerUI *)ctx)->home_tiles;
+}
+
+int periph_home_tiles_set(void *ctx, const HomeTiles *tiles) {
+    PlayerUI *ui = (PlayerUI *)ctx;
+    ui->home_tiles = *tiles;
+    quick_menu_set_layout(ui->quick, tiles);
+    if (!ui->mf) return -1;
+    MfPrefEntry e;
+    memset(&e, 0, sizeof(e));
+    snprintf(e.key, sizeof(e.key), "home_tiles");
+    e.val.type = MF_PREF_STRING;
+    home_tiles_format(tiles, e.val.sval, sizeof(e.val.sval));
+    MfOpId op = 0;
+    return mf_cmd_frontend_prefs_set(ui->mf, SHELL_PREFS_NS, &e, 1, &op) == MF_OK
+               ? 0 : -1;
 }
 
 static int shell_pref_set_bool(PlayerUI *ui, const char *key, int on) {

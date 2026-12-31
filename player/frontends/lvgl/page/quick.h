@@ -1,10 +1,14 @@
-/* page_quick.h - the pull-up main menu (10 tiles).
+/* page_quick.h - the pull-up main menu.
  *
  * Sixth per-page slice.  It owned 9 PlayerUI fields (layer, header, label, two
  * grip widgets, tiles container and four 9-slot arrays) plus the tile grid
  * content and the scroll-enable rule for the mini state.  The 2026-10-28
  * visualizer entry made the grid ten tiles; the first six still fill the
  * compact viewport (播放列表 / 音乐库 / 文件 / 蓝牙 / 可视化 / 设置).
+ *
+ * The user arranges and hides tiles (home_tiles.h).  Hidden ones move to a
+ * second grid behind a More tile; both grids share the same container, so the
+ * pull gesture, the scrolling and the GPU scene do not know the difference.
  *
  * The pull gesture stays in ui.c (it also moves the player layer and chooses
  * between compact/expanded/mini), so the menu takes the current pull value and
@@ -15,6 +19,7 @@
 #define PLAYER_PAGE_QUICK_H
 
 #include "lvgl/lvgl.h"
+#include "frontends/lvgl/page/home_tiles.h"
 #include "frontends/lvgl/ui/ui_fonts.h"
 
 typedef struct QuickMenu QuickMenu;
@@ -31,6 +36,12 @@ typedef struct {
 
 QuickMenu *quick_menu_create(lv_obj_t *parent, const UiFonts *fonts,
                              const QuickMenuHooks *hooks);
+
+/* Order and visibility of the tiles; a no-op when nothing changed. */
+void quick_menu_set_layout(QuickMenu *m, const HomeTiles *layout);
+/* Swap between the main grid and the hidden tiles.  Folding the menu away
+ * returns to the main grid. */
+void quick_menu_show_more(QuickMenu *m, int on);
 
 /* Position, height, tile scroll gate and fade for the current pull value.
  * `dragging` suppresses the scrollable flag mid-gesture: enabling it while the
@@ -54,8 +65,9 @@ void quick_menu_set_track_count(QuickMenu *m, int count);
  * not invalidate the label every tick. */
 void quick_menu_set_tile_sub(QuickMenu *m, int index, const char *text);
 
-/* Tile title, for the prototype toast fallback. */
-const char *quick_menu_tile_name(const QuickMenu *m, int index);
+/* Tile title and icon (UI_ICON_AIRPLAY or a font symbol). */
+const char *quick_menu_tile_name(int index);
+const char *quick_menu_tile_symbol(int index);
 
 /* Header strip and individual tiles, for GPU scenes. */
 lv_obj_t *quick_menu_header(QuickMenu *m);
