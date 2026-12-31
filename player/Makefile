@@ -95,13 +95,13 @@ ZIG_ENV   := TMPDIR=$(ZIG_TMP) ZIG_GLOBAL_CACHE_DIR=$(ZIG_CACHE) ZIG_LOCAL_CACHE
 LVGL_SRCS := $(shell find $(LVGL_DIR)/src -name '*.c' 2>/dev/null)
 LVGL_OBJS := $(patsubst $(LVGL_DIR)/src/%.c,$(BUILD)/lvgl/%.o,$(LVGL_SRCS))
 
-.PHONY: all fetch clean lvgl host host-deps wasm wasm-clean airplayd-dev airplayd-host airplay-test shell-dump-regress shell-dump-regress-record power-test display-config-test opt-reset-test audio-test sink-test visualizer-test eq-test jack-test queue-order-test hold-test theme-test volume-cal-test loudness-calc-test loudness-test loudness-target-test mix-test mix-engine-test volume-fader-test tone-test rate-probe rate-probe-host ui-ref ui-ref-dev ref-test ref-audit ui-classic ui-classic-dev classic-audit classic-wheel-test platform-test dsp-proto-test
+.PHONY: all fetch clean lvgl host host-deps wasm wasm-clean airplayd-dev airplayd-host airplay-test shell-dump-regress shell-dump-regress-record power-test display-config-test opt-reset-test audio-test sink-test visualizer-test eq-test jack-test queue-order-test hold-test theme-test volume-cal-test loudness-calc-test loudness-test loudness-target-test mix-test mix-engine-test volume-fader-test tone-test rate-probe rate-probe-host ui-ref ui-ref-dev ref-test ref-audit ui-classic ui-classic-dev classic-audit classic-wheel-test platform-test dsp-proto-test dsp-reverb-dev dsp-reverb-host dsp-mock-provider dsp-bench dsp-reverb-test
 
 ifeq ($(LVGL_SRCS),)
 all: fetch
-	@$(MAKE) --no-print-directory daemon airplayd-dev launcher-dev shell-dev ctl-dev
+	@$(MAKE) --no-print-directory daemon airplayd-dev dsp-reverb-dev launcher-dev shell-dev ctl-dev
 else
-all: daemon airplayd-dev launcher-dev shell-dev ctl-dev
+all: daemon airplayd-dev dsp-reverb-dev launcher-dev shell-dev ctl-dev
 endif
 
 fetch: $(LVGL_STAMP)
@@ -258,7 +258,8 @@ $(EGL_STUB_STAMP): ../scripts/gen-egl-stub.sh platform/include/musicos_platform/
 
 clean:
 	rm -rf build build-wm1a build-host build-host-wm1a build-host-asan build-wasm dist .tmp
-	rm -f $(HOST_BIN) musicos-player-host-wm1a musicos-ui-ref-host musicos-ui-classic-host 	      musicos-shell-host musicos-shell-min-host musicosd-host musicos-airplayd-host musicos-ctl 	      $(REF_DEV_BIN) $(CLASSIC_DEV_BIN) $(CLASSIC_WHEEL_TEST_BIN) $(RPC_TEST_BIN) $(RPC_INPROC_TEST_BIN) $(MF_TEST_BIN) 	      $(TAP_LIVE_TEST_BIN) $(SESSION_TEST_BIN) $(TAP_TEST_BIN) 	      $(LAUNCHER_TEST_BIN) $(JSON_TEST_BIN) $(PNG_TEST_BIN) $(ARTWORK_TEST_BIN) 	      $(SETTINGS_TEST_BIN) $(SETTINGS_FEATURES_TEST_BIN) $(POWER_TEST_BIN) $(WIFI_TEST_BIN) $(AIRPLAY_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(OPT_RESET_TEST_BIN) $(JACK_TEST_BIN) 	      $(AUDIO_TEST_BIN) $(MIX_ENGINE_TEST_BIN) $(SINK_TEST_BIN) 	      $(VOLUME_TEST_BIN) $(LOUDNESS_TARGET_TEST_BIN) $(VOLUME_CAL_TEST_BIN) 	      $(TONE_TEST_BIN) $(LOUDNESS_CALC_TEST_BIN) $(LOUDNESS_TEST_BIN) 	      $(MIX_TEST_BIN) $(VOLUME_FADER_TEST_BIN) $(VISUALIZER_TEST_BIN) 	      $(EQ_TEST_BIN) $(QUEUE_ORDER_TEST_BIN) $(HOLD_TEST_BIN) $(THEME_TEST_BIN) $(AUDIO_POLICY_TEST_BIN) 	      $(RATE_PROBE_BIN) $(RATE_PROBE_HOST_BIN) $(PLATFORM_TEST_BIN) $(DSP_PROTO_TEST_BIN)
+	rm -f $(HOST_BIN) musicos-player-host-wm1a musicos-ui-ref-host musicos-ui-classic-host 	      musicos-shell-host musicos-shell-min-host musicosd-host musicos-airplayd-host musicos-ctl 	      $(REF_DEV_BIN) $(CLASSIC_DEV_BIN) $(CLASSIC_WHEEL_TEST_BIN) $(RPC_TEST_BIN) $(RPC_INPROC_TEST_BIN) $(MF_TEST_BIN) 	      $(TAP_LIVE_TEST_BIN) $(SESSION_TEST_BIN) $(TAP_TEST_BIN) 	      $(LAUNCHER_TEST_BIN) $(JSON_TEST_BIN) $(PNG_TEST_BIN) $(ARTWORK_TEST_BIN) 	      $(SETTINGS_TEST_BIN) $(SETTINGS_FEATURES_TEST_BIN) $(POWER_TEST_BIN) $(WIFI_TEST_BIN) $(AIRPLAY_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(OPT_RESET_TEST_BIN) $(JACK_TEST_BIN) 	      $(AUDIO_TEST_BIN) $(MIX_ENGINE_TEST_BIN) $(SINK_TEST_BIN) 	      $(VOLUME_TEST_BIN) $(LOUDNESS_TARGET_TEST_BIN) $(VOLUME_CAL_TEST_BIN) 	      $(TONE_TEST_BIN) $(LOUDNESS_CALC_TEST_BIN) $(LOUDNESS_TEST_BIN) 	      $(MIX_TEST_BIN) $(VOLUME_FADER_TEST_BIN) $(VISUALIZER_TEST_BIN) 	      $(EQ_TEST_BIN) $(QUEUE_ORDER_TEST_BIN) $(HOLD_TEST_BIN) $(THEME_TEST_BIN) $(AUDIO_POLICY_TEST_BIN) 	      $(RATE_PROBE_BIN) $(RATE_PROBE_HOST_BIN) $(PLATFORM_TEST_BIN) $(DSP_PROTO_TEST_BIN) \
+	      $(DSP_REVERB_HOST_BIN) $(DSP_MOCK_BIN) $(DSP_BENCH_BIN) $(DSP_REVERB_TEST_BIN)
 	rm -f *.rgba *.ppm sdlaudio.raw
 
 # ---------------------------------------------------------------------------
@@ -387,7 +388,7 @@ SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/s
                  shared/i18n.c \
                  shared/log.c shared/fsutil.c shared/pathcfg.c
 
-host: host-deps $(HOST_BIN) airplayd-host
+host: host-deps $(HOST_BIN) airplayd-host dsp-reverb-host
 
 host-deps:
 	@for p in $(HOST_PKGS); do pkg-config --exists $$p || { \
@@ -1097,6 +1098,51 @@ $(AIRPLAYD_HOST_BIN): $(AIRPLAYD_SRCS) $(AIRPLAYD_HEADERS)
 
 airplayd-host: $(AIRPLAYD_HOST_BIN)
 
+# ---------------------------------------------------------------------------
+# MIT open-source reference DSP provider: `musicos-dsp-reverb` (RFC-0004).
+# Links ONLY libmusicos_wire.a + libm + pthread; zero musicosd headers.
+# ---------------------------------------------------------------------------
+DSP_REVERB_SRCS     := dsp/reverb/reverb_core.c dsp/reverb/main.c
+DSP_REVERB_HEADERS  := dsp/reverb/reverb_core.h shared/wire/dsp_shm.h shared/wire/dsp_proto.h shared/wire/json.h
+DSP_REVERB_DEV_BIN  := $(BUILD)/musicos-dsp-reverb
+DSP_REVERB_HOST_BIN := musicos-dsp-reverb-host
+DSP_MOCK_BIN        := dsp_mock_provider
+DSP_BENCH_BIN       := dsp_bench
+
+$(DSP_REVERB_DEV_BIN): $(DSP_REVERB_SRCS) $(DSP_REVERB_HEADERS) $(LIBWIRE)
+	@mkdir -p $(dir $@) $(ZIG_TMP) $(ZIG_CACHE)
+	$(ZIG_ENV) $(CROSS_CC) -O3 -g0 -std=c99 -Wall -Wextra -Werror -pedantic \
+	  -D_GNU_SOURCE -DMUSICOS_DEVICE -U_FILE_OFFSET_BITS -D_FILE_OFFSET_BITS=64 \
+	  -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard \
+	  -ffunction-sections -fdata-sections -Ishared/wire/include \
+	  $(LDFLAGS) -o $@ $(DSP_REVERB_SRCS) $(LIBWIRE) -lm -pthread
+	@ls -lh $@
+
+dsp-reverb-dev: $(DSP_REVERB_DEV_BIN)
+
+$(DSP_REVERB_HOST_BIN): $(DSP_REVERB_SRCS) $(DSP_REVERB_HEADERS) $(HOST_LIBWIRE)
+	$(HOST_CC) $(SAN_FLAGS) -O2 -g -std=c99 -Wall -Wextra -Werror -pedantic \
+	  -D_GNU_SOURCE -DMUSICOS_HOST -Ishared/wire/include \
+	  -o $@ $(DSP_REVERB_SRCS) $(HOST_LIBWIRE) -lm -pthread $(SAN_LDFLAGS)
+	@ls -lh $@
+
+dsp-reverb-host: $(DSP_REVERB_HOST_BIN)
+
+$(DSP_MOCK_BIN): tests/dsp_mock_provider.c $(HOST_LIBWIRE) shared/wire/dsp_shm.h shared/wire/dsp_proto.h shared/wire/json.h
+	$(HOST_CC) $(SAN_FLAGS) -O1 -g -std=c99 -Wall -Wextra -Werror -pedantic \
+	  -D_GNU_SOURCE -DMUSICOS_HOST -Ishared/wire/include \
+	  -o $@ tests/dsp_mock_provider.c $(HOST_LIBWIRE) -lm -pthread $(SAN_LDFLAGS)
+
+dsp-mock-provider: $(DSP_MOCK_BIN)
+
+$(DSP_BENCH_BIN): tests/dsp_bench.c dsp/reverb/reverb_core.c dsp/reverb/reverb_core.h $(HOST_LIBWIRE) $(DSP_REVERB_HOST_BIN)
+	$(HOST_CC) $(SAN_FLAGS) -O2 -g -std=c99 -Wall -Wextra -Werror -pedantic \
+	  -D_GNU_SOURCE -DMUSICOS_HOST -Ishared/wire/include \
+	  -o $@ tests/dsp_bench.c dsp/reverb/reverb_core.c $(HOST_LIBWIRE) -lm -pthread $(SAN_LDFLAGS)
+
+dsp-bench: $(DSP_BENCH_BIN)
+	./$(DSP_BENCH_BIN) ./$(DSP_REVERB_HOST_BIN) 200
+
 AIRPLAY_TEST_BIN := airplay_test
 airplay-test: tests/airplay_test.c airplayd/tlv8.c airplayd/bplist.c airplayd/crypto.c \
               airplayd/sender_setup.c airplayd/sender_rtp.c airplayd/sender.c $(HOST_BUILD)/platform/sim/airplay_sim.o \
@@ -1160,6 +1206,15 @@ dsp-proto-test: tests/dsp_proto_test.c shared/wire/dsp_shm.c shared/wire/dsp_shm
 	  -o $(DSP_PROTO_TEST_BIN) tests/dsp_proto_test.c shared/wire/dsp_shm.c shared/wire/dsp_proto.c \
 	  -lm -lpthread $(SAN_LDFLAGS)
 	./$(DSP_PROTO_TEST_BIN)
+
+DSP_REVERB_TEST_BIN := dsp_reverb_test
+
+dsp-reverb-test: tests/dsp_reverb_test.c $(HOST_LIBWIRE) $(DSP_REVERB_HOST_BIN) $(DSP_MOCK_BIN)
+	$(HOST_CC) $(SAN_FLAGS) -O1 -g -std=c99 -Wall -Wextra -Werror -pedantic -D_GNU_SOURCE \
+	  -DMUSICOS_HOST -Ishared/wire/include \
+	  -o $(DSP_REVERB_TEST_BIN) tests/dsp_reverb_test.c $(HOST_LIBWIRE) \
+	  -lm -lpthread $(SAN_LDFLAGS)
+	./$(DSP_REVERB_TEST_BIN)
 
 # ---------------------------------------------------------------------------
 # musicos-shell-host: the split LVGL frontend.  Links LVGL, SDL3 and the SDK
@@ -1753,7 +1808,7 @@ HOST_TEST_BINS := $(POWER_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(OPT_RESET_TEST_
                   $(FRONTEND_PREFS_TEST_BIN) $(LIBRARY_ROOT_TEST_BIN) \
                   $(ARTWORK_TEST_BIN) $(PNG_TEST_BIN) $(JSON_TEST_BIN) \
                   $(RPC_TEST_BIN) $(RPC_INPROC_TEST_BIN) $(MF_TEST_BIN) $(LAUNCHER_TEST_BIN) \
-                  $(TAP_TEST_BIN) $(SFX_TEST_BIN) $(DSP_PROTO_TEST_BIN) $(PLATFORM_TEST_BIN) $(CLASSIC_WHEEL_TEST_BIN)
+                  $(TAP_TEST_BIN) $(SFX_TEST_BIN) $(DSP_PROTO_TEST_BIN) $(DSP_REVERB_TEST_BIN) $(PLATFORM_TEST_BIN) $(CLASSIC_WHEEL_TEST_BIN)
 
 SAN_TESTS := audio-policy-test power-test display-config-test opt-reset-test jack-test \
              audio-test mix-engine-test sink-test volume-test \
@@ -1762,7 +1817,7 @@ SAN_TESTS := audio-policy-test power-test display-config-test opt-reset-test jac
              visualizer-test eq-test queue-order-test hold-test theme-test settings-test settings-features-test \
              frontend-prefs-test library-root-test \
              artwork-test png-test json-test rpc-test mf-test launcher-test \
-             tap-test sfx-shm-test dsp-proto-test platform-test classic-wheel-test
+             tap-test sfx-shm-test dsp-proto-test dsp-reverb-test platform-test classic-wheel-test
 
 SAN_ENV := ASAN_OPTIONS=detect_leaks=0:abort_on_error=0 \
            UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=0

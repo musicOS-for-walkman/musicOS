@@ -384,14 +384,20 @@ static int doorbell_send_pkt(int fd, const void *pkt, size_t len) {
 static int doorbell_recv_pkt(int fd, void *pkt, size_t len, int timeout_ms) {
     if (fd < 0 || !pkt || len == 0) return -EINVAL;
     uint64_t deadline = (timeout_ms >= 0) ? (shm_mono_ms() + (uint64_t)timeout_ms) : 0u;
+    int first = 1;
 
     for (;;) {
         int wait_ms = -1;
         if (timeout_ms >= 0) {
             uint64_t now = shm_mono_ms();
-            if (now >= deadline) return -ETIMEDOUT;
-            wait_ms = (int)(deadline - now);
+            if (now >= deadline) {
+                if (!first) return -ETIMEDOUT;
+                wait_ms = 0;
+            } else {
+                wait_ms = (int)(deadline - now);
+            }
         }
+        first = 0;
         struct pollfd pfd;
         pfd.fd = fd;
         pfd.events = POLLIN;

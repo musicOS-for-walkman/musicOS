@@ -148,13 +148,19 @@ int dsp_ctrl_recv_line(DspCtrlConn *c, char *out, size_t out_cap,
 #else
 
 static int wait_fd(int fd, short events, uint64_t deadline, int has_deadline) {
+    int first = 1;
     for (;;) {
         int wait_ms = -1;
         if (has_deadline) {
             uint64_t now = dsp_monotonic_ms();
-            if (now >= deadline) return -ETIMEDOUT;
-            wait_ms = (int)(deadline - now);
+            if (now >= deadline) {
+                if (!first) return -ETIMEDOUT;
+                wait_ms = 0;
+            } else {
+                wait_ms = (int)(deadline - now);
+            }
         }
+        first = 0;
         struct pollfd pfd;
         pfd.fd = fd;
         pfd.events = events;

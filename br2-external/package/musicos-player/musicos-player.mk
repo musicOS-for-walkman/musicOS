@@ -49,7 +49,7 @@ define MUSICOS_PLAYER_BUILD_CMDS
 		OUT_ROOT=$(BASE_DIR) \
 		DEVICE=$(MUSICOS_PLAYER_DEVICE) \
 		BUILD=$(@D)/build-$(MUSICOS_PLAYER_DEVICE) \
-		daemon airplayd-dev launcher-dev shell-dev ui-classic-dev ctl-dev
+		daemon airplayd-dev dsp-reverb-dev launcher-dev shell-dev ui-classic-dev ctl-dev
 endef
 
 define MUSICOS_PLAYER_INSTALL_TARGET_CMDS
@@ -57,6 +57,8 @@ define MUSICOS_PLAYER_INSTALL_TARGET_CMDS
 		$(TARGET_DIR)/usr/bin/musicosd
 	$(INSTALL) -D -m 0755 $(@D)/build-$(MUSICOS_PLAYER_DEVICE)/musicos-airplayd \
 		$(TARGET_DIR)/usr/bin/musicos-airplayd
+	$(INSTALL) -D -m 0755 $(@D)/build-$(MUSICOS_PLAYER_DEVICE)/musicos-dsp-reverb \
+		$(TARGET_DIR)/usr/bin/musicos-dsp-reverb
 	$(INSTALL) -D -m 0755 $(@D)/build-$(MUSICOS_PLAYER_DEVICE)/musicos-launcher.arm \
 		$(TARGET_DIR)/usr/bin/musicos-launcher
 	$(INSTALL) -D -m 0755 $(@D)/build-$(MUSICOS_PLAYER_DEVICE)/musicos-shell.arm \

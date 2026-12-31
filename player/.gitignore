@@ -76,3 +76,7 @@ frontend_prefs_test
 library_root_test
 opt_reset_test
 dsp_proto_test
+musicos-dsp-reverb-host
+dsp_mock_provider
+dsp_bench
+dsp_reverb_test
