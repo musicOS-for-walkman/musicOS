@@ -45,7 +45,7 @@ static int read_buildroot_version(char *out, size_t cap) {
     while (fgets(line, sizeof(line), fp)) {
         char *k = NULL, *v = NULL;
         if (fsutil_split_kv(line, &k, &v) != 0) continue;
-        if (strcmp(k, "BUILDROOT_VERSION") == 0 && v[0]) {
+        if ((strcmp(k, "buildroot") == 0 || strcmp(k, "BUILDROOT_VERSION") == 0) && v[0]) {
             snprintf(out, cap, "%s", v);
             found = 1;
             break;
