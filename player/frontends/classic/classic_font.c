@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #define CF_CACHE_SLOTS 512
+#define CF_MAX_FACES   4
 
 typedef struct CfGlyph {
     uint32_t cp;
@@ -28,10 +29,9 @@ typedef struct CfGlyph {
 
 struct ClassicFont {
     FT_Library lib;
-    FT_Face    face;
-    FT_Face    fallback;
-    int        cur_px;
-    int        fb_px;
+    FT_Face    faces[CF_MAX_FACES];
+    int        face_px[CF_MAX_FACES];
+    int        nfaces;
     bool       bold;
     uint32_t   clock;
     CfGlyph    slots[CF_CACHE_SLOTS];
@@ -55,6 +55,16 @@ static const char *const k_font_candidates[] = {
     NULL
 };
 
+/* Stock Walkman three-face chain on read-only /system: SST UI covers Latin
+ * and digits, DFHei covers CJK ideographs (its ASCII outlines are empty so it
+ * must never be primary), and SSTJpPro covers kana and CJK punctuation. */
+static const char *const k_oem_faces[] = {
+    "SSTUI-Roman.ttf",
+    "DFHeiW5-A-SONY-CTC.ttf",
+    "SSTJpPro-Regular.otf",
+    NULL,
+};
+
 static bool try_open_face(FT_Library lib, const char *p, FT_Face *out,
                           bool require_cjk) {
     if (!p || !p[0] || access(p, R_OK) != 0) return false;
@@ -68,25 +78,50 @@ static bool try_open_face(FT_Library lib, const char *p, FT_Face *out,
     return true;
 }
 
-static void open_from_chain(FT_Library lib, const char *chain,
-                            FT_Face *primary, FT_Face *fallback) {
+static bool font_append_face(ClassicFont *f, const char *p, bool require_cjk) {
+    if (f->nfaces >= CF_MAX_FACES) return false;
+    FT_Face face = NULL;
+    if (!try_open_face(f->lib, p, &face, require_cjk)) return false;
+    f->faces[f->nfaces] = face;
+    f->face_px[f->nfaces] = 0;
+    f->nfaces++;
+    return true;
+}
+
+static void open_from_chain(ClassicFont *f, const char *chain) {
     if (!chain || !chain[0]) return;
     const char *p = chain;
-    while (*p) {
+    while (*p && f->nfaces < CF_MAX_FACES) {
         const char *sep = strchr(p, ':');
         size_t len = sep ? (size_t)(sep - p) : strlen(p);
         if (len > 0 && len < 512) {
             char seg[512];
             memcpy(seg, p, len);
             seg[len] = '\0';
-            if (!*primary)
-                (void)try_open_face(lib, seg, primary, false);
-            else if (!*fallback && FT_Get_Char_Index(*primary, 0x4E2Du) == 0)
-                (void)try_open_face(lib, seg, fallback, true);
+            (void)font_append_face(f, seg, false);
         }
         if (!sep) break;
         p = sep + 1;
     }
+}
+
+static void open_oem_fallback(ClassicFont *f, bool cjk_only) {
+    const char *dir = getenv("MUSICOS_OEM_FONT_DIR");
+    if (!dir || !dir[0]) dir = "/system/vendor/sony/lib/fonts";
+    for (int i = cjk_only ? 1 : 0;
+         k_oem_faces[i] && f->nfaces < CF_MAX_FACES; i++) {
+        char seg[512];
+        int n = snprintf(seg, sizeof(seg), "%s/%s", dir, k_oem_faces[i]);
+        if (n > 0 && (size_t)n < sizeof(seg))
+            (void)font_append_face(f, seg, false);
+    }
+}
+
+static bool font_has_cjk(const ClassicFont *f) {
+    for (int i = 0; i < f->nfaces; i++) {
+        if (FT_Get_Char_Index(f->faces[i], 0x4E2Du) != 0) return true;
+    }
+    return false;
 }
 
 ClassicFont *classic_font_open(const char *path) {
@@ -98,23 +133,27 @@ ClassicFont *classic_font_open(const char *path) {
     }
 
     if (path && path[0]) {
-        open_from_chain(f->lib, path, &f->face, &f->fallback);
+        open_from_chain(f, path);
     } else {
         const char *env = getenv("MUSICOS_FONT");
         if (!env || !env[0]) env = getenv("SPIKE_FONT");
-        if (env && env[0]) open_from_chain(f->lib, env, &f->face, &f->fallback);
+        if (env && env[0]) open_from_chain(f, env);
     }
-    for (int i = 0; !f->face && k_font_candidates[i]; i++)
-        (void)try_open_face(f->lib, k_font_candidates[i], &f->face, false);
-    if (!f->face) {
+    for (int i = 0; f->nfaces == 0 && k_font_candidates[i]; i++)
+        (void)font_append_face(f, k_font_candidates[i], false);
+    if (f->nfaces == 0)
+        open_oem_fallback(f, false);
+    if (f->nfaces == 0) {
         fprintf(stderr, "[classic-font] no readable font found\n");
         FT_Done_FreeType(f->lib);
         free(f);
         return NULL;
     }
-    if (!f->fallback && FT_Get_Char_Index(f->face, 0x4E2Du) == 0) {
-        for (int i = 0; !f->fallback && k_font_candidates[i]; i++)
-            (void)try_open_face(f->lib, k_font_candidates[i], &f->fallback, true);
+    if (!font_has_cjk(f)) {
+        for (int i = 0; !font_has_cjk(f) && k_font_candidates[i]; i++)
+            (void)font_append_face(f, k_font_candidates[i], true);
+        if (!font_has_cjk(f))
+            open_oem_fallback(f, true);
     }
     return f;
 }
@@ -122,8 +161,9 @@ ClassicFont *classic_font_open(const char *path) {
 void classic_font_close(ClassicFont *f) {
     if (!f) return;
     for (int i = 0; i < CF_CACHE_SLOTS; i++) free(f->slots[i].alpha);
-    if (f->fallback) FT_Done_Face(f->fallback);
-    if (f->face) FT_Done_Face(f->face);
+    for (int i = f->nfaces - 1; i >= 0; i--) {
+        if (f->faces[i]) FT_Done_Face(f->faces[i]);
+    }
     if (f->lib) FT_Done_FreeType(f->lib);
     free(f);
 }
@@ -156,7 +196,7 @@ void classic_font_set_bold(ClassicFont *f, bool bold) {
 }
 
 static const CfGlyph *get_glyph(ClassicFont *f, int px, uint32_t cp) {
-    if (!f || !f->face || px <= 0) return NULL;
+    if (!f || f->nfaces <= 0 || px <= 0) return NULL;
     bool bold = f->bold;
     f->clock++;
 
@@ -179,20 +219,19 @@ static const CfGlyph *get_glyph(ClassicFont *f, int px, uint32_t cp) {
         }
     }
 
-    FT_Face use = f->face;
-    int *use_px = &f->cur_px;
-    FT_UInt gi = FT_Get_Char_Index(use, cp);
-    if (gi == 0 && f->fallback) {
-        FT_UInt fgi = FT_Get_Char_Index(f->fallback, cp);
+    int use_idx = 0;
+    FT_UInt gi = FT_Get_Char_Index(f->faces[0], cp);
+    for (int i = 1; gi == 0 && i < f->nfaces; i++) {
+        FT_UInt fgi = FT_Get_Char_Index(f->faces[i], cp);
         if (fgi != 0) {
-            use = f->fallback;
-            use_px = &f->fb_px;
+            use_idx = i;
             gi = fgi;
         }
     }
-    if (*use_px != px) {
+    FT_Face use = f->faces[use_idx];
+    if (f->face_px[use_idx] != px) {
         if (FT_Set_Pixel_Sizes(use, 0, (FT_UInt)px) != 0) return NULL;
-        *use_px = px;
+        f->face_px[use_idx] = px;
     }
     if (FT_Load_Glyph(use, gi, FT_LOAD_DEFAULT) != 0) return NULL;
 

@@ -162,8 +162,10 @@ static int chain_add(const char *list[], int *n, int max,
     if (access(path, R_OK) != 0) return 0;
     for (int i = 0; i < *n; i++)
         if (!strcmp(list[i], path)) return 0;
-    snprintf(store[*n], UI_FONT_PATH_MAX, "%s", path);
-    list[(*n)++] = store[*n];
+    int idx = *n;
+    snprintf(store[idx], UI_FONT_PATH_MAX, "%s", path);
+    list[idx] = store[idx];
+    *n = idx + 1;
     return 1;
 }
 
@@ -184,24 +186,30 @@ static void chain_add_list(const char *list[], int *n, int max,
     }
 }
 
+/* Append the stock Walkman three-face chain (SST UI -> DFHei -> SSTJpPro)
+ * from read-only /system (or MUSICOS_OEM_FONT_DIR). */
+static void chain_add_oem(const char *list[], int *n, int max,
+                          char store[][UI_FONT_PATH_MAX]) {
+    const char *dir = getenv("MUSICOS_OEM_FONT_DIR");
+    if (!dir || !dir[0]) dir = "/system/vendor/sony/lib/fonts";
+    for (size_t i = 0; i < OEM_FACE_COUNT && *n < max; i++) {
+        char path[UI_FONT_PATH_MAX];
+        snprintf(path, sizeof(path), "%s/%s", dir, OEM_FACES[i]);
+        chain_add(list, n, max, store, path);
+    }
+}
+
 const char *ui_find_font(const char *arg) {
     static char store[UI_FONT_CHAIN_MAX][UI_FONT_PATH_MAX];
     static char chain[UI_FONT_CHAIN_MAX * (UI_FONT_PATH_MAX + 1)];
-    static char oem[OEM_FACE_COUNT][UI_FONT_PATH_MAX];
     const char *list[UI_FONT_CHAIN_MAX];
     int n = 0;
 
     /* font.conf's "prefer the stock family" prepends the OEM faces; an
      * explicit --font then becomes the last fallback (it still covers the few
      * characters the stock faces lack). */
-    if (ui_font_prefer_oem()) {
-        const char *dir = getenv("MUSICOS_OEM_FONT_DIR");
-        if (!dir || !dir[0]) dir = "/system/vendor/sony/lib/fonts";
-        for (size_t i = 0; i < OEM_FACE_COUNT && n < UI_FONT_CHAIN_MAX; i++) {
-            snprintf(oem[i], sizeof(oem[i]), "%s/%s", dir, OEM_FACES[i]);
-            chain_add(list, &n, UI_FONT_CHAIN_MAX, store, oem[i]);
-        }
-    }
+    if (ui_font_prefer_oem())
+        chain_add_oem(list, &n, UI_FONT_CHAIN_MAX, store);
     if (arg && arg[0]) chain_add_list(list, &n, UI_FONT_CHAIN_MAX, store, arg);
 
     if (n == 0) {
@@ -232,6 +240,12 @@ const char *ui_find_font(const char *arg) {
         for (int i = 0; cands[i]; i++)
             if (chain_add(list, &n, UI_FONT_CHAIN_MAX, store, cands[i])) break;
     }
+
+    /* Fresh device without a user-supplied font.otf: fall back automatically
+     * to the stock Walkman fonts on read-only /system so Latin + CJK render
+     * out of the box without shipping proprietary fonts in the rootfs. */
+    if (n == 0)
+        chain_add_oem(list, &n, UI_FONT_CHAIN_MAX, store);
 
     if (n == 0) return NULL;
     size_t used = 0;
