@@ -26,5 +26,6 @@ Skip RFCs for routine bug fixes, internal refactors, or single-frontend visual a
 | --- | --- | --- |
 | [0001](0001-frontend-sfx-shm.md) | Generic Frontend SFX PCM SHM Channel | Implemented |
 | [0002](0002-frontend-custom-settings.md) | Third-Party Frontend Custom Settings & Declarative Schema | Implemented |
-| [0006](0006-large-libraries.md) | Libraries of up to 50,000 Tracks | Draft |
 | [0003](0003-optional-codec-addons.md) | Clean Public Base Rootfs & Local Optional Codec Addons | Implemented |
+| [0004](0004-generic-dsp-providers.md) | Generic Audio DSP Providers | Draft |
+| [0006](0006-large-libraries.md) | Libraries of up to 50,000 Tracks | Draft |
