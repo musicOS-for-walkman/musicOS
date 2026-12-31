@@ -254,7 +254,7 @@ I18N_ENTRY(STR_DSP_BYPASS_CAL, "校准模式已旁路", "Bypassed during calibra
 I18N_ENTRY(STR_DSP_BYPASS_MIX, "混音模式已旁路", "Bypassed in mix mode")
 I18N_ENTRY(STR_DSP_BYPASS_UNAVAIL, "音效引擎不可用", "Provider unavailable")
 I18N_ENTRY(STR_DSP_NO_PROVIDERS, "未安装音效插件", "No DSP providers installed")
-I18N_ENTRY(STR_DSP_NO_PROVIDERS_SUB, "可在 /etc/musicos/dsp.d 或 /opt3/musicOS/dsp/providers.d 添加插件清单。", "Add provider manifests in /etc/musicos/dsp.d or /opt3/musicOS/dsp/providers.d.")
+I18N_ENTRY(STR_DSP_NO_PROVIDERS_SUB, "可在 /etc/musicos/dsp.d 或 /opt3/musicOS/addons/dsp/<id>/ 添加插件。", "Add providers in /etc/musicos/dsp.d or /opt3/musicOS/addons/dsp/<id>/.")
 I18N_ENTRY(STR_DSP_LOADING, "正在获取音效状态…", "Loading DSP status…")
 I18N_ENTRY(STR_DSP_RESET, "恢复默认参数", "Reset to Defaults")
 I18N_ENTRY(STR_DSP_RESET_DONE, "已恢复默认音效参数", "DSP parameters reset")

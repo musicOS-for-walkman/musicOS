@@ -99,6 +99,16 @@ static void write_manifest(const char *dir, const char *id, const char *name, co
     CHECK(fsutil_write_atomic(p, doc, strlen(doc)) == 0);
 }
 
+static int wait_dsp_state(DspRuntimeState want, int timeout_ms) {
+    for (int i = 0; i < timeout_ms; i += 20) {
+        DspSnapshot snap;
+        dsp_get_snapshot(&snap);
+        if (snap.state == want) return 0;
+        msleep(20);
+    }
+    return -1;
+}
+
 static void wait_provider_ready(const char *id, int timeout_ms) {
     for (int i = 0; i < timeout_ms; i += 20) {
         DspSnapshot snap;
@@ -416,6 +426,35 @@ int main(void) {
         if (strcmp(snap.providers[i].id, "sym_addon") == 0) has_sym = 1;
     }
     CHECK(has_good == 1 && has_stale == 0 && has_sym == 0);
+    dsp_supervisor_shutdown();
+    g_pass++;
+
+    /* ---- 11. Stale uninstalled selected_provider falls back cleanly ---- */
+    char dsp_json_path[512];
+    snprintf(dsp_json_path, sizeof(dsp_json_path), "%s/dsp.json", cfg_dir);
+    const char *stale_cfg = "{\"enabled\":true,\"selected_provider\":\"uninstalled_addon\"}\n";
+    CHECK(fsutil_write_atomic(dsp_json_path, stale_cfg, strlen(stale_cfg)) == 0);
+    /* With built-in providers present, falls back to first available and reaches IDLE. */
+    dsp_supervisor_start();
+    CHECK(wait_dsp_state(DSP_STATE_IDLE, 4000) == 0);
+    dsp_get_snapshot(&snap);
+    CHECK(strcmp(snap.selected_provider, "uninstalled_addon") != 0);
+    CHECK(snap.active_provider[0] != '\0' &&
+          strcmp(snap.active_provider, snap.selected_provider) == 0);
+    dsp_supervisor_shutdown();
+
+    /* With zero providers discovered and enabled=true, must land in ERROR (never stuck STARTING). */
+    char empty_dir[256];
+    snprintf(empty_dir, sizeof(empty_dir), "%s/empty_dsp", tmp);
+    CHECK(fsutil_mkdir_p(empty_dir) == 0);
+    setenv("MUSICOS_DSP_DIR", empty_dir, 1);
+    setenv("MUSICOS_DSP_ADDON_DIR", empty_dir, 1);
+    CHECK(fsutil_write_atomic(dsp_json_path, stale_cfg, strlen(stale_cfg)) == 0);
+    dsp_supervisor_start();
+    dsp_get_snapshot(&snap);
+    CHECK(snap.state == DSP_STATE_ERROR && snap.error[0] != '\0');
+    CHECK(dsp_set_enabled(0) == 0);
+    CHECK(wait_dsp_state(DSP_STATE_OFF, 2000) == 0);
     dsp_supervisor_shutdown();
     g_pass++;
 

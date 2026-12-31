@@ -16,20 +16,7 @@
 #include <string.h>
 #include <time.h>
 
-const char *dsp_state_name(DspRuntimeState st) {
-    switch (st) {
-    case DSP_STATE_OFF:      return "off";
-    case DSP_STATE_STARTING: return "starting";
-    case DSP_STATE_IDLE:     return "idle";
-    case DSP_STATE_ACTIVE:   return "active";
-    case DSP_STATE_BYPASSED: return "bypassed";
-    case DSP_STATE_ERROR:    return "error";
-    default:                 return "off";
-    }
-}
-
 #if defined(MUSICOS_WASM)
-
 void dsp_supervisor_start(void) {}
 void dsp_supervisor_shutdown(void) {}
 void dsp_supervisor_suspend(void) {}
@@ -37,10 +24,10 @@ void dsp_supervisor_tick(void) {}
 int dsp_supervisor_take_reopen_needed(void) { return 0; }
 int dsp_supervisor_take_dirty(void) { return 0; }
 void dsp_get_snapshot(DspSnapshot *out) { if (out) memset(out, 0, sizeof(*out)); }
-int dsp_set_enabled(int enabled) { (void)enabled; return -ENOSYS; }
-int dsp_select_provider(const char *provider_id) { (void)provider_id; return -ENOSYS; }
-int dsp_set_effect(const char *p, const char *e, int he, int en, const char *pj) {
-    (void)p; (void)e; (void)he; (void)en; (void)pj; return -ENOSYS;
+int dsp_set_enabled(int e) { (void)e; return -ENOSYS; }
+int dsp_select_provider(const char *p) { (void)p; return -ENOSYS; }
+int dsp_set_effect(const char *p, const char *e, int h, int en, const char *j) {
+    (void)p; (void)e; (void)h; (void)en; (void)j; return -ENOSYS;
 }
 int dsp_reset_provider(const char *p, const char *e) { (void)p; (void)e; return -ENOSYS; }
 void dsp_config_flush(void) {}
@@ -48,8 +35,7 @@ void dsp_supervisor_notify_stream_open(int sr, int or_, int rr, int ch, const ch
     (void)sr; (void)or_; (void)rr; (void)ch; (void)rt;
 }
 void dsp_supervisor_notify_stream_close(void) {}
-void dsp_supervisor_notify_fault(uint32_t sid, const char *reason) { (void)sid; (void)reason; }
-
+void dsp_supervisor_notify_fault(uint32_t sid, const char *r) { (void)sid; (void)r; }
 #else /* !MUSICOS_WASM */
 
 typedef struct {
@@ -327,6 +313,12 @@ static void *supervisor_main(void *arg) {
             if (!want_enabled) {
                 g_sup.state = DSP_STATE_OFF;
                 g_sup.active_provider[0] = '\0';
+                g_sup.error[0] = '\0';
+            } else if (!p) {
+                g_sup.active_provider[0] = '\0';
+                g_sup.state = DSP_STATE_ERROR;
+                snprintf(g_sup.error, sizeof(g_sup.error), "selected provider unavailable");
+                g_sup.dirty_event = 1;
             }
             pthread_mutex_unlock(&g_sup.mu);
 
@@ -390,15 +382,26 @@ void dsp_supervisor_start(void) {
 
     g_sup.provider_count = dsp_registry_discover(g_sup.providers, DSP_MAX_PROVIDERS);
     dsp_config_load(&g_sup.cfg);
-    if (!g_sup.cfg.selected_provider[0] && g_sup.provider_count > 0)
+    if (g_sup.provider_count > 0 && !find_provider_locked(g_sup.cfg.selected_provider)) {
+        if (g_sup.cfg.selected_provider[0])
+            LOG_I("dsp", "selected provider '%s' missing; falling back to '%s'\n",
+                  g_sup.cfg.selected_provider, g_sup.providers[0].id);
         snprintf(g_sup.cfg.selected_provider, sizeof(g_sup.cfg.selected_provider),
                  "%s", g_sup.providers[0].id);
-    g_sup.state = g_sup.cfg.enabled ? DSP_STATE_STARTING : DSP_STATE_OFF;
+    }
+    if (!g_sup.cfg.enabled) {
+        g_sup.state = DSP_STATE_OFF;
+    } else if (find_provider_locked(g_sup.cfg.selected_provider)) {
+        g_sup.state = DSP_STATE_STARTING;
+    } else {
+        g_sup.state = DSP_STATE_ERROR;
+        snprintf(g_sup.error, sizeof(g_sup.error), "no DSP providers available");
+    }
     refresh_spec_cache_locked();
 
     if (pthread_create(&g_sup.thr, NULL, supervisor_main, NULL) == 0) {
         g_sup.started = 1;
-        if (g_sup.cfg.enabled && g_sup.provider_count > 0)
+        if (g_sup.cfg.enabled && find_provider_locked(g_sup.cfg.selected_provider))
             wake_supervisor_locked(DSP_CMD_RECONCILE);
     }
     pthread_mutex_unlock(&g_sup.mu);

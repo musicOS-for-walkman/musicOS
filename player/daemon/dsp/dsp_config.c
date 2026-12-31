@@ -16,6 +16,18 @@
 
 #define DSP_CONFIG_MAX_BYTES 32768u
 
+const char *dsp_state_name(DspRuntimeState st) {
+    switch (st) {
+    case DSP_STATE_OFF:      return "off";
+    case DSP_STATE_STARTING: return "starting";
+    case DSP_STATE_IDLE:     return "idle";
+    case DSP_STATE_ACTIVE:   return "active";
+    case DSP_STATE_BYPASSED: return "bypassed";
+    case DSP_STATE_ERROR:    return "error";
+    default:                 return "off";
+    }
+}
+
 static void config_path(char *out, size_t cap) {
     snprintf(out, cap, "%s/dsp.json", music_config_dir());
 }
