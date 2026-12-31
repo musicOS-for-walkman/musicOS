@@ -381,7 +381,11 @@ int main(int argc, char **argv) {
                                          v->wifi.rssi);
             player_ui_set_airplay_indicator(&g_ui, v->airplay.connected ? 1 : 0);
             shell_sync_bt_addon_modal(&v->bt);
+            shell_sync_dsp_addon_modal(mf_dsp_view(g_mf));
         }
+        const MfHelloInfo *hi = mf_hello_info(g_mf);
+        if (hi && (hi->capabilities & MF_CAP_DSP))
+            (void)mf_dsp_refresh(g_mf);
     }
 
     /* Frame dump for the shell's own regression gate and for dump-regress.py:

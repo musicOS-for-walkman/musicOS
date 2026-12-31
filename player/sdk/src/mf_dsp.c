@@ -100,6 +100,26 @@ static void parse_dsp_snapshot(const JsonVal *obj, MfDspView *out) {
     out->headroom_db = json_num_or(json_get(obj, "headroom_db"), 0.0);
     mf__json_str(json_get(obj, "error"), out->error, sizeof(out->error));
 
+    const JsonVal *ad = json_get(obj, "addon");
+    if (ad && ad->type == JSON_OBJ) {
+        mf__json_str(json_get(ad, "pending"), out->addon.pending,
+                     sizeof(out->addon.pending));
+        mf__json_str(json_get(ad, "provider_id"), out->addon.provider_id,
+                     sizeof(out->addon.provider_id));
+        mf__json_str(json_get(ad, "file"), out->addon.file,
+                     sizeof(out->addon.file));
+        out->addon.size = (int64_t)json_int_or(json_get(ad, "size"), 0);
+        out->addon.busy = json_bool_or(json_get(ad, "busy"), false);
+        mf__json_str(json_get(ad, "result"), out->addon.result,
+                     sizeof(out->addon.result));
+        out->addon.result_seq = (int32_t)json_int_or(json_get(ad, "result_seq"), 0);
+        mf__json_str(json_get(ad, "error"), out->addon.error,
+                     sizeof(out->addon.error));
+    } else {
+        copy_str(out->addon.pending, sizeof(out->addon.pending), "none");
+        copy_str(out->addon.result, sizeof(out->addon.result), "none");
+    }
+
     const JsonVal *provs = json_get(obj, "providers");
     if (!provs || provs->type != JSON_ARR) return;
     for (const JsonVal *pv = provs->child;
@@ -296,4 +316,24 @@ MfError mf_cmd_dsp_reset(MfClient *mf, const char *provider_id,
     if (!doc) return MF_ERR_PROTOCOL;
     return mf__command_kind(mf, MF_REQ_DSP, "dsp.reset", doc, strlen(doc),
                             op_out);
+}
+
+MfError mf_cmd_dsp_addon_decide(MfClient *mf, const char *provider_id,
+                                const char *action, bool confirm,
+                                MfOpId *op_out) {
+    if (op_out) *op_out = 0;
+    if (!mf || !provider_id || !provider_id[0] || !action || !action[0])
+        return MF_ERR_INVALID_ARG;
+    char body[192];
+    JsonWriter w;
+    json_init(&w, body, sizeof(body));
+    json_obj_open(&w, NULL);
+    json_str(&w, "provider_id", provider_id);
+    json_str(&w, "action", action);
+    json_bool(&w, "confirm", confirm ? 1 : 0);
+    json_obj_close(&w);
+    const char *doc = json_done(&w);
+    if (!doc) return MF_ERR_PROTOCOL;
+    return mf__command_kind(mf, MF_REQ_DSP, "dsp.addon_decide", doc,
+                            strlen(doc), op_out);
 }

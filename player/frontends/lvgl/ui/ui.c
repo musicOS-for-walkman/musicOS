@@ -40,6 +40,7 @@
 #include "power_ui.h"
 #include "frontends/lvgl/ui/web_confirm_ui.h"
 #include "frontends/lvgl/ui/bt_addon_ui.h"
+#include "frontends/lvgl/ui/dsp_addon_ui.h"
 #include "frontends/lvgl/ui/cover_thumbs.h"
 #include "frontends/lvgl/ui/ui_internal.h"
 #include "frontends/lvgl/ui/ui_module.h"
@@ -924,6 +925,7 @@ int player_ui_target_refresh_ms(const PlayerUI *ui) {
     if (volume_pop_is_open(ui->volume_pop)) return 16;
     if (web_confirm_ui_is_open(ui->web_confirm)) return 16;
     if (bt_addon_ui_is_open(ui->bt_addon)) return 16;
+    if (dsp_addon_ui_is_open(ui->dsp_addon)) return 16;
     if (toast_visible(ui->toast)) return 16;
     return 33;
 }
@@ -1171,6 +1173,10 @@ void player_ui_destroy(PlayerUI *ui) {
     if (ui->bt_addon) {
         bt_addon_ui_destroy(ui->bt_addon);
         ui->bt_addon = NULL;
+    }
+    if (ui->dsp_addon) {
+        dsp_addon_ui_destroy(ui->dsp_addon);
+        ui->dsp_addon = NULL;
     }
     if (ui->mini) {
         mini_player_destroy(ui->mini);

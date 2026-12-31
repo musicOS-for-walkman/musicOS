@@ -28,6 +28,25 @@ const char *dsp_state_name(DspRuntimeState st) {
     }
 }
 
+void dsp_config_build_spec_cache(int enabled, const DspProviderInfo *p, DspSpecCache *sc) {
+    memset(sc, 0, sizeof(*sc));
+    sc->enabled = enabled;
+    if (!p || !p->probed) return;
+    sc->has_provider = 1;
+    sc->effect_count = p->effect_count;
+    for (int i = 0; i < p->effect_count; i++) {
+        sc->effects[i].enabled = p->effects[i].enabled;
+        sc->effects[i].changes_output_rate = p->effects[i].changes_output_rate;
+        sc->effects[i].route_mask = p->effects[i].route_mask;
+        sc->effects[i].rate_count = p->effects[i].rate_count;
+        memcpy(sc->effects[i].supported_rates, p->effects[i].supported_rates,
+               sizeof(sc->effects[i].supported_rates));
+        sc->effects[i].ratio_count = p->effects[i].ratio_count;
+        memcpy(sc->effects[i].rate_ratios, p->effects[i].rate_ratios,
+               sizeof(sc->effects[i].rate_ratios));
+    }
+}
+
 static void config_path(char *out, size_t cap) {
     snprintf(out, cap, "%s/dsp.json", music_config_dir());
 }

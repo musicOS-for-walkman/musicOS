@@ -69,6 +69,17 @@ typedef struct MfDspProviderView {
     MfDspEffectView effects[MF_DSP_MAX_EFFECTS];
 } MfDspProviderView;
 
+typedef struct MfDspAddonView {
+    char pending[16];     /* "none", "install", "remove" */
+    char provider_id[33];
+    char file[64];
+    int64_t size;
+    bool busy;
+    char result[16];      /* "none", "installed", "removed", "discarded", "failed" */
+    int32_t result_seq;
+    char error[128];
+} MfDspAddonView;
+
 typedef struct MfDspView {
     bool present;
     bool available;
@@ -86,6 +97,7 @@ typedef struct MfDspView {
     char error[128];
     int32_t provider_count;
     MfDspProviderView providers[MF_DSP_MAX_PROVIDERS];
+    MfDspAddonView addon;
 } MfDspView;
 
 typedef struct MfDspParamSet {
@@ -119,5 +131,11 @@ MfError mf_cmd_dsp_set_effect(MfClient *mf, const char *provider_id,
 /* Reset one effect (when effect_id != NULL) or whole provider (`dsp.reset`). */
 MfError mf_cmd_dsp_reset(MfClient *mf, const char *provider_id,
                          const char *effect_id, MfOpId *op_out);
+
+/* Confirm or cancel+delete a pending DSP add-on drop-in (`dsp.addon_decide`).
+ * Restricted to `primary` / `controller` roles. */
+MfError mf_cmd_dsp_addon_decide(MfClient *mf, const char *provider_id,
+                                const char *action, bool confirm,
+                                MfOpId *op_out);
 
 #endif /* MUSICOS_FRONTEND_MF_DSP_H */

@@ -19,6 +19,7 @@
 #include "frontends/lvgl/ui/ui_internal.h"
 #include "frontends/lvgl/ui/web_confirm_ui.h"
 #include "frontends/lvgl/ui/bt_addon_ui.h"
+#include "frontends/lvgl/ui/dsp_addon_ui.h"
 #include "musicos_frontend/mf.h"
 #include "musicos_platform/present.h"
 #include "frontends/lvgl/app/indev_lvgl.h"
@@ -42,6 +43,65 @@ static int g_batt_pct = -1;
 static int g_batt_chg;
 static int g_batt_mv = -1;
 static int32_t g_seen_addon_result_seq = -1;
+static int32_t g_seen_dsp_addon_result_seq = -1;
+
+static void on_dsp_addon_decide(void *ctx, const char *provider_id,
+                                const char *action, int confirm) {
+    (void)ctx;
+    if (!g_mf || !provider_id || !provider_id[0] || !action || !action[0]) return;
+    MfOpId op = 0;
+    MfError rc = mf_cmd_dsp_addon_decide(g_mf, provider_id, action, confirm != 0, &op);
+    if (rc != MF_OK) {
+        ui_show_toast(&g_ui, TR(STR_DSP_ADDON_TOAST_FAILED));
+        return;
+    }
+    if (confirm) {
+        int is_remove = !strcmp(action, "remove");
+        ui_show_toast(&g_ui, TR(is_remove ? STR_DSP_ADDON_TOAST_REMOVING
+                                          : STR_DSP_ADDON_TOAST_INSTALLING));
+    }
+}
+
+void shell_sync_dsp_addon_modal(const MfDspView *dsp) {
+    if (!dsp || !dsp->present) return;
+    const MfDspAddonView *a = &dsp->addon;
+    if (g_seen_dsp_addon_result_seq < 0) {
+        g_seen_dsp_addon_result_seq = a->result_seq;
+    } else if (a->result_seq > g_seen_dsp_addon_result_seq) {
+        g_seen_dsp_addon_result_seq = a->result_seq;
+        if (!strcmp(a->result, "installed")) {
+            ui_show_toast(&g_ui, TR(STR_DSP_ADDON_TOAST_INSTALLED));
+        } else if (!strcmp(a->result, "removed")) {
+            ui_show_toast(&g_ui, TR(STR_DSP_ADDON_TOAST_REMOVED));
+        } else if (!strcmp(a->result, "discarded")) {
+            ui_show_toast(&g_ui, TR(STR_DSP_ADDON_TOAST_DISCARDED));
+        } else if (!strcmp(a->result, "failed")) {
+            if (a->error[0]) {
+                char msg[192];
+                snprintf(msg, sizeof(msg), TR(STR_DSP_ADDON_TOAST_FAILED_FMT),
+                         a->error);
+                ui_show_toast(&g_ui, msg);
+            } else {
+                ui_show_toast(&g_ui, TR(STR_DSP_ADDON_TOAST_FAILED));
+            }
+        }
+    }
+
+    int want = !a->busy && a->provider_id[0] &&
+               (!strcmp(a->pending, "install") || !strcmp(a->pending, "remove"));
+    if (!want) {
+        if (g_ui.dsp_addon) dsp_addon_ui_hide(g_ui.dsp_addon);
+        return;
+    }
+    if (!g_ui.dsp_addon && g_ui.content) {
+        g_ui.dsp_addon = dsp_addon_ui_create(g_ui.content, &g_ui.fonts,
+                                             on_dsp_addon_decide, NULL);
+    }
+    if (g_ui.dsp_addon) {
+        dsp_addon_ui_show(g_ui.dsp_addon, a->provider_id, a->pending,
+                          a->file, a->size);
+    }
+}
 
 static void on_bt_addon_decide(void *ctx, const char *action, int confirm) {
     (void)ctx;
@@ -150,6 +210,7 @@ void on_mf_event(void *ctx, const MfEvent *ev) {
         if (g_mf) {
             sync_web_confirm_modal(&mf_view(g_mf)->web);
             shell_sync_bt_addon_modal(&mf_view(g_mf)->bt);
+            shell_sync_dsp_addon_modal(mf_dsp_view(g_mf));
             periph_shell_prefs_register(&g_ui);
         }
         shell_sync_screen_from_snapshot(g_mf, &g_ui, &g_screen_off);
@@ -251,8 +312,9 @@ void on_mf_event(void *ctx, const MfEvent *ev) {
             shell_region_apply();
         } else if (ev->u.ext.domain == MF_EXT_OPT_USAGE && g_ui.settings) {
             settings_ui_refresh_opt(g_ui.settings);
-        } else if (ev->u.ext.domain == MF_EXT_DSP && g_ui.settings) {
-            settings_ui_refresh_dsp(g_ui.settings);
+        } else if (ev->u.ext.domain == MF_EXT_DSP) {
+            if (g_mf) shell_sync_dsp_addon_modal(mf_dsp_view(g_mf));
+            if (g_ui.settings) settings_ui_refresh_dsp(g_ui.settings);
         }
         break;
     case MF_EV_WEB_CONFIRM:

@@ -138,6 +138,8 @@ typedef struct {
     struct WebConfirmUI *web_confirm;
     /* Global codec add-on drop-in confirmation modal (bt_addon_ui.c, RFC-0003). */
     struct BtAddonUI *bt_addon;
+    /* Global DSP add-on drop-in confirmation modal (dsp_addon_ui.c, RFC-0004). */
+    struct DspAddonUI *dsp_addon;
     /* Battery gauge for the status bar (split: power.battery RPC). */
     int (*battery_read)(void *ctx, int *pct, int *charging, int *mv);
     void *battery_ctx;

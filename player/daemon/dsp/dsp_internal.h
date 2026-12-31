@@ -110,6 +110,7 @@ int dsp_config_apply_effect_json(DspProviderInfo *p, const char *effect_id,
                                  const char *params_json);
 void dsp_config_reset_provider_defaults(DspProviderInfo *p, const char *effect_id);
 void dsp_config_write_effects_json(JsonWriter *w, const DspProviderInfo *p);
+void dsp_config_build_spec_cache(int enabled, const DspProviderInfo *p, DspSpecCache *sc);
 
 /* ---- dsp_host.c <-> dsp_supervisor.c bridge ---- */
 void dsp_host_reset_globals(void);

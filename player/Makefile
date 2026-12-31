@@ -176,7 +176,7 @@ CORESRCS := \
 	daemon/usbdac/uac_stream.c daemon/usbdac/uac_events.c \
 	daemon/eq/eq_table.c daemon/eq/eq_backend.c \
 	daemon/dsp/dsp_registry.c daemon/dsp/dsp_config.c daemon/dsp/dsp_host.c \
-	daemon/dsp/dsp_ipc.c daemon/dsp/dsp_supervisor.c \
+	daemon/dsp/dsp_ipc.c daemon/dsp/dsp_supervisor.c daemon/dsp/dsp_addon.c \
 	daemon/power/power.c daemon/power/power_backlight.c daemon/power/power_json.c \
 	daemon/power/power_names.c daemon/power/power_sysfs.c \
 	daemon/storage/storage.c daemon/storage/storage_usage.c \
@@ -349,7 +349,7 @@ SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/s
                  frontends/lvgl/ui/ui_theme.c frontends/lvgl/ui/ui_widgets.c \
                  frontends/lvgl/ui/ui_transition.c frontends/lvgl/ui/ui_gpu_bridge.c \
                  frontends/lvgl/ui/power_ui.c frontends/lvgl/ui/web_confirm_ui.c \
-                 frontends/lvgl/ui/bt_addon_ui.c \
+                 frontends/lvgl/ui/bt_addon_ui.c frontends/lvgl/ui/dsp_addon_ui.c \
                  frontends/lvgl/ui/fonts/symbols_56.c frontends/lvgl/ui/fonts/symbols_64.c \
                  frontends/lvgl/ui/fonts/symbols_80.c \
                  frontends/lvgl/ui/assets/note_icon.c frontends/lvgl/ui/assets/airplay_icon.c \

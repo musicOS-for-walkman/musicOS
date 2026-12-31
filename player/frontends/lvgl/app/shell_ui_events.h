@@ -5,6 +5,7 @@
 #define PLAYER_APP_SHELL_UI_EVENTS_H
 
 #include "musicos_frontend/mf_client.h"
+#include "musicos_frontend/mf_dsp.h"
 #include "shared/power.h"
 #include "shared/display_config.h"
 #include "frontends/lvgl/ui/ui.h"
@@ -25,6 +26,7 @@ int  shell_display_save(void *ctx, const DisplayConfig *cfg);
 void shell_battery_update(void);
 void shell_region_apply(void);
 void shell_sync_bt_addon_modal(const MfBtView *bt);
+void shell_sync_dsp_addon_modal(const MfDspView *dsp);
 int  shell_battery_read(void *ctx, int *pct, int *charging, int *mv);
 int  on_activity(void *ctx);
 void on_key(int keycode, void *ctx);

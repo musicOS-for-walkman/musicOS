@@ -155,7 +155,7 @@ static int rpc_method_counts_as_activity(const char *method) {
         "eq.profile_delete",
         "route.set_mix",     "settings.set",      "display.set",
         "dsp.set_enabled",   "dsp.select",        "dsp.set_effect",
-        "dsp.reset",
+        "dsp.reset",         "dsp.addon_decide",
         "frontend.prefs_set",
         /* device / session */
         "session.set",       "bt.connect",        "bt.pair",

@@ -133,6 +133,7 @@ void dsp_supervisor_start(void);
 void dsp_supervisor_shutdown(void);
 void dsp_supervisor_suspend(void);
 void dsp_supervisor_tick(void);
+void dsp_supervisor_reload_providers(const char *changed_id);
 
 /* Consumes and returns 1 when a config change requires reopening the active
  * audio stream (e.g. needs_reopen: true or rate-changing toggle). */

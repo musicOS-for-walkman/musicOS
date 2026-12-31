@@ -7,6 +7,7 @@
 #include "daemon/core/player.h"
 #include "daemon/core/settings.h"
 #include "daemon/dsp/dsp.h"
+#include "daemon/dsp/dsp_addon.h"
 #include "daemon/library/library.h"
 #include "daemon/rpc/rpc.h"
 #include "daemon/rpc/rpc_internal.h"
@@ -19,6 +20,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -78,13 +80,24 @@ int main(void) {
 
     char tmpdir[] = "/tmp/musicos-dsp-sdk-XXXXXX";
     if (!mkdtemp(tmpdir)) return 2;
-    char dsp_dir[160], db_path[192], mpath[256], mdoc[768];
+    char dsp_dir[160], addon_dir[160], dropin_dir[160], db_path[192], mpath[256], mdoc[768];
+    char helper_script[640];
     snprintf(dsp_dir, sizeof(dsp_dir), "%s/dsp.d", tmpdir);
+    snprintf(addon_dir, sizeof(addon_dir), "%s/addons", tmpdir);
+    snprintf(dropin_dir, sizeof(dropin_dir), "%s/dropin", tmpdir);
     snprintf(db_path, sizeof(db_path), "%s/library.db", tmpdir);
+    snprintf(helper_script, sizeof(helper_script),
+             "%s/../br2-external/board/musicos/rootfs-overlay/usr/bin/musicos-dsp-addon",
+             orig_cwd);
     CHECK(fsutil_mkdir_p(dsp_dir) == 0);
+    CHECK(fsutil_mkdir_p(addon_dir) == 0);
+    CHECK(fsutil_mkdir_p(dropin_dir) == 0);
     setenv("MUSICOS_DB_PATH", db_path, 1);
     setenv("MUSICOS_DSP_DIR", dsp_dir, 1);
-    setenv("MUSICOS_DSP_ADDON_DIR", "/tmp/musicos-dsp-sdk-no-addons", 1);
+    setenv("MUSICOS_DSP_ADDON_DIR", addon_dir, 1);
+    setenv("MUSICOS_DSP_DROPIN_DIR", dropin_dir, 1);
+    setenv("MUSICOS_DSP_ADDON_SCRIPT", helper_script, 1);
+    dsp_addon_reset();
 
     snprintf(mpath, sizeof(mpath), "%s/reverb.json", dsp_dir);
     snprintf(mdoc, sizeof(mdoc),
@@ -191,6 +204,138 @@ int main(void) {
         if (!strcmp(ef->params[i].key, "freeze"))
             CHECK(ef->params[i].val_num == 0.0);
     }
+
+    /* 7. Phase 2 drop-in DSP add-on confirmation flow using real musicos-dsp-addon. */
+    char stage[256], stage_bin[300], stage_exec[340], stage_man[340], stage_pj[340];
+    snprintf(stage, sizeof(stage), "%s/pkg_myaddon", tmpdir);
+    snprintf(stage_bin, sizeof(stage_bin), "%s/bin", stage);
+    CHECK(fsutil_mkdir_p(stage_bin) == 0);
+    snprintf(stage_exec, sizeof(stage_exec), "%s/run", stage_bin);
+    char wrapper[768];
+    snprintf(wrapper, sizeof(wrapper), "#!/bin/sh\nexec '%s' \"$@\"\n", reverb_bin);
+    CHECK(fsutil_write_atomic(stage_exec, wrapper, strlen(wrapper)) == 0);
+    CHECK(chmod(stage_exec, 0755) == 0);
+    snprintf(stage_man, sizeof(stage_man), "%s/manifest.env", stage);
+    const char *man_ok = "ADDON_SCHEMA=1\nADDON_KIND=dsp\nPROVIDER_ID=myaddon\nABI_MODE=standalone\n";
+    CHECK(fsutil_write_atomic(stage_man, man_ok, strlen(man_ok)) == 0);
+    snprintf(stage_pj, sizeof(stage_pj), "%s/provider.json", stage);
+    const char *pj_ok = "{\"name\":\"My Dropin Reverb\",\"version\":\"1.0.0\",\"exec\":\"bin/run\"}\n";
+    CHECK(fsutil_write_atomic(stage_pj, pj_ok, strlen(pj_ok)) == 0);
+
+    char tar_cmd[1024], drop_tar[300], inst_dir[300];
+    snprintf(drop_tar, sizeof(drop_tar), "%s/dsp-myaddon.tar.gz", dropin_dir);
+    snprintf(inst_dir, sizeof(inst_dir), "%s/myaddon", addon_dir);
+    snprintf(tar_cmd, sizeof(tar_cmd), "tar -czf '%s' -C '%s' .", drop_tar, stage);
+    CHECK(system(tar_cmd) == 0);
+
+    /* 7a. Pre-confirmation lstat scan detects drop-in without installing it. */
+    int woke = 0;
+    char rel_id[33] = "";
+    CHECK(dsp_addon_tick(0, 1, &woke, rel_id, sizeof(rel_id)) == 1);
+    CHECK(woke == 1 && rel_id[0] == '\0');
+    struct stat st;
+    CHECK(lstat(inst_dir, &st) != 0);
+    rpc_dsp_emit_changed(srv);
+    for (int i = 0; i < 10; i++) (void)mf_tick(mf);
+    dv = mf_dsp_view(mf);
+    CHECK(dv != NULL && !strcmp(dv->addon.pending, "install") &&
+          !strcmp(dv->addon.provider_id, "myaddon") &&
+          !strcmp(dv->addon.file, "dsp-myaddon.tar.gz") && dv->addon.size > 0);
+
+    /* 7b. Cancel & Delete unlinks archive without running installer. */
+    op = 0;
+    CHECK(mf_cmd_dsp_addon_decide(mf, "myaddon", "install", false, &op) == MF_OK);
+    CHECK(wait_op(mf, op, 1000) == MF_OP_APPLIED);
+    for (int i = 0; i < 10; i++) (void)mf_tick(mf);
+    dv = mf_dsp_view(mf);
+    CHECK(dv && !strcmp(dv->addon.pending, "none") &&
+          !strcmp(dv->addon.result, "discarded"));
+    CHECK(lstat(drop_tar, &st) != 0 && lstat(inst_dir, &st) != 0);
+
+    /* 7c. Confirmed install runs musicos-dsp-addon, hot-reloads & probes new provider. */
+    CHECK(system(tar_cmd) == 0);
+    CHECK(dsp_addon_tick(0, 1, &woke, rel_id, sizeof(rel_id)) == 1);
+    op = 0;
+    CHECK(mf_cmd_dsp_addon_decide(mf, "myaddon", "install", true, &op) == MF_OK);
+    CHECK(wait_op(mf, op, 1000) == MF_OP_APPLIED);
+    int done = 0;
+    for (int t = 0; t < 3000; t += 20) {
+        if (dsp_addon_tick(0, 0, &woke, rel_id, sizeof(rel_id))) {
+            if (rel_id[0]) dsp_supervisor_reload_providers(rel_id);
+            rpc_dsp_emit_changed(srv);
+        }
+        (void)mf_tick(mf);
+        dv = mf_dsp_view(mf);
+        if (dv && !dv->addon.busy && !strcmp(dv->addon.result, "installed")) {
+            done = 1;
+            break;
+        }
+        sleep_ms(20);
+    }
+    CHECK(done == 1);
+    CHECK(dv && dv->provider_count == 2);
+    op = 0;
+    CHECK(mf_cmd_dsp_select(mf, "myaddon", &op) == MF_OK);
+    CHECK(wait_op(mf, op, 1000) == MF_OP_APPLIED);
+    pump_until_probed(mf, srv, "myaddon");
+    dv = mf_dsp_view(mf);
+    CHECK(dv && !strcmp(dv->active_provider, "myaddon"));
+
+    /* 7d. Malicious archive (bad manifest PROVIDER_ID mismatch) is rejected cleanly. */
+    char bad_tar[300], bad_rej[320], bad_log[320];
+    snprintf(bad_tar, sizeof(bad_tar), "%s/dsp-evil.tar.gz", dropin_dir);
+    snprintf(bad_rej, sizeof(bad_rej), "%s.rejected", bad_tar);
+    snprintf(bad_log, sizeof(bad_log), "%s.log", bad_tar);
+    snprintf(tar_cmd, sizeof(tar_cmd), "tar -czf '%s' -C '%s' .", bad_tar, stage);
+    CHECK(system(tar_cmd) == 0);
+    CHECK(dsp_addon_tick(0, 1, &woke, rel_id, sizeof(rel_id)) == 1);
+    op = 0;
+    CHECK(mf_cmd_dsp_addon_decide(mf, "evil", "install", true, &op) == MF_OK);
+    CHECK(wait_op(mf, op, 1000) == MF_OP_APPLIED);
+    int failed = 0;
+    for (int t = 0; t < 3000; t += 20) {
+        if (dsp_addon_tick(0, 0, &woke, rel_id, sizeof(rel_id)))
+            rpc_dsp_emit_changed(srv);
+        (void)mf_tick(mf);
+        dv = mf_dsp_view(mf);
+        if (dv && !dv->addon.busy && !strcmp(dv->addon.result, "failed")) {
+            failed = 1;
+            break;
+        }
+        sleep_ms(20);
+    }
+    CHECK(failed == 1 && dv && dv->addon.error[0] != '\0');
+    CHECK(stat(bad_rej, &st) == 0 && stat(bad_log, &st) == 0);
+
+    /* 7e. Confirmed removal of active addon falls back cleanly to built-in reverb. */
+    char rm_flag[300];
+    snprintf(rm_flag, sizeof(rm_flag), "%s/dsp-myaddon.remove", dropin_dir);
+    CHECK(fsutil_write_atomic(rm_flag, "", 0) == 0);
+    CHECK(dsp_addon_tick(0, 1, &woke, rel_id, sizeof(rel_id)) == 1);
+    op = 0;
+    CHECK(mf_cmd_dsp_addon_decide(mf, "myaddon", "remove", true, &op) == MF_OK);
+    CHECK(wait_op(mf, op, 1000) == MF_OP_APPLIED);
+    int removed = 0;
+    for (int t = 0; t < 3000; t += 20) {
+        if (dsp_addon_tick(0, 0, &woke, rel_id, sizeof(rel_id))) {
+            if (rel_id[0]) dsp_supervisor_reload_providers(rel_id);
+            rpc_dsp_emit_changed(srv);
+        }
+        (void)mf_tick(mf);
+        dv = mf_dsp_view(mf);
+        if (dv && !dv->addon.busy && !strcmp(dv->addon.result, "removed")) {
+            removed = 1;
+            break;
+        }
+        sleep_ms(20);
+    }
+    CHECK(removed == 1);
+    pump_until_probed(mf, srv, "reverb");
+    dv = mf_dsp_view(mf);
+    CHECK(dv && dv->provider_count == 1 &&
+          !strcmp(dv->selected_provider, "reverb") &&
+          !strcmp(dv->active_provider, "reverb"));
+    CHECK(lstat(inst_dir, &st) != 0 && lstat(rm_flag, &st) != 0);
 
     mf_close(mf);
     musicos_inproc_bridge_close(bridge);

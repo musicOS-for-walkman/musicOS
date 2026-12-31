@@ -1,0 +1,320 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# RFC-0004 Phase 2: Confirmed drop-in installer/uninstaller for external DSP
+# provider add-ons.
+#
+#   - Runtime addon directory: /opt3/musicOS/addons/dsp/<provider-id>/
+#   - Optional USB/internal drop-in archive: /contents/musicOS/addons/dsp-<id>.tar.gz
+#   - Optional uninstall trigger: /contents/musicOS/addons/dsp-<id>.remove
+#   - NEVER called automatically on boot; invoked only after explicit on-device
+#     confirmation via `dsp.addon_decide` (`primary` / `controller` only).
+#   - Uses BusyBox-compatible `gzip -t` + `gzip -dc | tar` (never `tar -z`).
+
+MUSICOS_RELEASE="${MUSICOS_RELEASE_FILE:-/etc/musicos-release}"
+ADDON_BASE="${MUSICOS_DSP_ADDON_DIR:-/opt3/musicOS/addons/dsp}"
+DROPIN_DIR="${MUSICOS_DSP_DROPIN_DIR:-/contents/musicOS/addons}"
+DROPIN_MAX_BYTES=8388608
+
+log_warn() {
+	printf 'musicos-dsp-addon: WARN: %s\n' "$*" >&2
+}
+
+log_info() {
+	printf 'musicos-dsp-addon: %s\n' "$*"
+}
+
+valid_id() {
+	case "$1" in
+		"") return 1 ;;
+	esac
+	if [ "${#1}" -gt 32 ]; then
+		return 1
+	fi
+	printf '%s' "$1" | awk '/^[a-z0-9][a-z0-9_-]*$/ { ok=1 } END { exit ok ? 0 : 1 }'
+}
+
+# Read a plain KEY=VALUE field without executing the file as shell code.
+read_kv() {
+	file="$1"
+	key="$2"
+	[ -r "$file" ] || return 0
+	awk -F= -v k="$key" '
+		$1 == k {
+			val = substr($0, length(k) + 2)
+			gsub(/\r$/, "", val)
+			if (val ~ /^".*"$/ || val ~ /^'\''.*'\''$/) {
+				val = substr(val, 2, length(val) - 2)
+			}
+			print val
+			exit
+		}
+	' "$file" 2>/dev/null
+}
+
+read_system_buildroot() {
+	v="$(read_kv "$MUSICOS_RELEASE" buildroot)"
+	if [ -z "$v" ]; then
+		v="$(read_kv "$MUSICOS_RELEASE" BUILDROOT_VERSION)"
+	fi
+	printf '%s' "$v"
+}
+
+# Extract simple string value of `"exec"` from provider.json without executing anything.
+read_json_exec() {
+	file="$1"
+	[ -r "$file" ] || return 0
+	awk '
+		{
+			line = $0
+			if (match(line, /"exec"[ \t]*:[ \t]*"[^"]+"/)) {
+				s = substr(line, RSTART, RLENGTH)
+				sub(/^"exec"[ \t]*:[ \t]*"/, "", s)
+				sub(/"$/, "", s)
+				print s
+				exit
+			}
+		}
+	' "$file" 2>/dev/null
+}
+
+validate_dropin_tar() {
+	archive="$1"
+	size="$(wc -c < "$archive" 2>/dev/null | tr -d ' ')"
+	if [ -z "$size" ] || [ "$size" -le 0 ] || [ "$size" -gt "$DROPIN_MAX_BYTES" ]; then
+		echo "archive size (${size:-0} bytes) exceeds 8 MiB limit or is empty"
+		return 1
+	fi
+
+	if ! gzip -t "$archive" 2>/dev/null; then
+		echo "failed to read gzip tar archive"
+		return 1
+	fi
+
+	listing="$(gzip -dc "$archive" 2>/dev/null | tar -tvf - 2>/dev/null)" || {
+		echo "failed to read gzip tar archive"
+		return 1
+	}
+	if [ -z "$listing" ]; then
+		echo "archive is empty"
+		return 1
+	fi
+
+	bad_type="$(printf '%s\n' "$listing" | awk 'substr($1, 1, 1) !~ /^[-dl]$/ { print $0; exit }')"
+	if [ -n "$bad_type" ]; then
+		echo "unsupported tar entry type: $bad_type"
+		return 1
+	fi
+
+	names="$(gzip -dc "$archive" 2>/dev/null | tar -tf - 2>/dev/null)" || {
+		echo "failed to list tar entries"
+		return 1
+	}
+	bad_path="$(printf '%s\n' "$names" | awk '/^\// || /(^|\/)\.\.(\/|$)/ { print $0; exit }')"
+	if [ -n "$bad_path" ]; then
+		echo "unsafe tar entry path: $bad_path"
+		return 1
+	fi
+
+	return 0
+}
+
+validate_addon_dir() {
+	dir="$1"
+	pid="$2"
+	expected_br="$3"
+	manifest="$dir/manifest.env"
+	pjson="$dir/provider.json"
+
+	[ -d "$dir" ] || { echo "addon directory missing"; return 1; }
+	[ -f "$manifest" ] && [ ! -L "$manifest" ] || { echo "manifest.env missing or symlink"; return 1; }
+	[ -f "$pjson" ] && [ ! -L "$pjson" ] || { echo "provider.json missing or symlink"; return 1; }
+
+	schema="$(read_kv "$manifest" ADDON_SCHEMA)"
+	if [ "$schema" != "1" ]; then
+		echo "unsupported ADDON_SCHEMA='${schema:-empty}' (expected 1)"
+		return 1
+	fi
+
+	kind="$(read_kv "$manifest" ADDON_KIND)"
+	if [ "$kind" != "dsp" ]; then
+		echo "unsupported ADDON_KIND='${kind:-empty}' (expected dsp)"
+		return 1
+	fi
+
+	mpid="$(read_kv "$manifest" PROVIDER_ID)"
+	if [ "$mpid" != "$pid" ]; then
+		echo "PROVIDER_ID='${mpid:-empty}' does not match archive id '$pid'"
+		return 1
+	fi
+
+	abi="$(read_kv "$manifest" ABI_MODE)"
+	if [ -z "$abi" ]; then
+		abi="buildroot"
+	fi
+	case "$abi" in
+		standalone) ;;
+		buildroot)
+			addon_br="$(read_kv "$manifest" BUILDROOT_VERSION)"
+			if [ -n "$expected_br" ] && [ "$addon_br" != "$expected_br" ]; then
+				echo "ABI mismatch: addon BUILDROOT_VERSION='${addon_br:-empty}', rootfs='${expected_br}'"
+				return 1
+			fi
+			;;
+		*)
+			echo "unknown ABI_MODE='$abi'"
+			return 1
+			;;
+	esac
+
+	rel_exec="$(read_json_exec "$pjson")"
+	if [ -z "$rel_exec" ]; then
+		echo "provider.json missing exec field"
+		return 1
+	fi
+	case "$rel_exec" in
+		/*|*../*|..|*/..)
+			echo "unsafe exec path: $rel_exec"
+			return 1
+			;;
+	esac
+
+	exec_path="$dir/$rel_exec"
+	if [ -L "$exec_path" ] || [ ! -f "$exec_path" ] || [ ! -x "$exec_path" ]; then
+		echo "exec '$rel_exec' missing or not a regular executable"
+		return 1
+	fi
+	# Reject world-writable executable (mode & 0002).
+	if [ -n "$(find "$exec_path" -perm -0002 2>/dev/null)" ]; then
+		echo "exec '$rel_exec' must not be world-writable"
+		return 1
+	fi
+
+	# Ensure every symlink inside the addon stays within the addon tree.
+	bad_link="$(find "$dir" -type l 2>/dev/null | while IFS= read -r l; do
+		tgt="$(readlink "$l" 2>/dev/null || true)"
+		case "$tgt" in
+			""|/*|*../*|..|*/..)
+				echo "$l -> $tgt"
+				break
+				;;
+		esac
+	done)"
+	if [ -n "$bad_link" ]; then
+		echo "unsafe symlink in addon: $bad_link"
+		return 1
+	fi
+
+	return 0
+}
+
+reject_dropin() {
+	archive="$1"
+	reason="$2"
+	log_warn "drop-in DSP addon rejected: $reason"
+	if [ -w "$DROPIN_DIR" ]; then
+		printf 'rejected: %s\n' "$reason" > "$archive.log" 2>/dev/null || true
+		mv -f "$archive" "$archive.rejected" 2>/dev/null || true
+	fi
+}
+
+apply_remove() {
+	pid="$1"
+	if ! valid_id "$pid"; then
+		log_warn "invalid provider id: $pid"
+		return 1
+	fi
+	addon_dir="$ADDON_BASE/$pid"
+	rm_flag="$DROPIN_DIR/dsp-$pid.remove"
+	rm -rf "$addon_dir" "$addon_dir.old" "$ADDON_BASE/.$pid.staging" 2>/dev/null || true
+	rm -f "$rm_flag" 2>/dev/null || true
+	sync 2>/dev/null || true
+	log_info "removed DSP addon '$pid' via confirmed request"
+	return 0
+}
+
+apply_install() {
+	pid="$1"
+	if ! valid_id "$pid"; then
+		log_warn "invalid provider id: $pid"
+		return 1
+	fi
+	archive="$DROPIN_DIR/dsp-$pid.tar.gz"
+	addon_dir="$ADDON_BASE/$pid"
+	expected_br="$(read_system_buildroot)"
+
+	if [ -L "$archive" ]; then
+		reject_dropin "$archive" "drop-in archive must not be a symlink"
+		return 1
+	fi
+	if [ ! -f "$archive" ]; then
+		log_warn "no drop-in archive at $archive"
+		return 1
+	fi
+
+	if ! mkdir -p "$ADDON_BASE" 2>/dev/null || [ ! -w "$ADDON_BASE" ]; then
+		log_warn "$ADDON_BASE is not writable; skipping drop-in install"
+		return 1
+	fi
+
+	if ! err="$(validate_dropin_tar "$archive")"; then
+		reject_dropin "$archive" "$err"
+		return 1
+	fi
+
+	staging="$ADDON_BASE/.$pid.staging"
+	rm -rf "$staging"
+	mkdir -p "$staging"
+	if ! (gzip -dc "$archive" | tar -xof - -C "$staging") 2>/dev/null; then
+		rm -rf "$staging"
+		reject_dropin "$archive" "tar extraction failed"
+		return 1
+	fi
+
+	# Support either top-level `manifest.env` or a single `<id>/` wrapper dir.
+	payload="$staging"
+	if [ ! -f "$payload/manifest.env" ] && [ -f "$staging/$pid/manifest.env" ]; then
+		payload="$staging/$pid"
+	fi
+
+	if ! err="$(validate_addon_dir "$payload" "$pid" "$expected_br")"; then
+		rm -rf "$staging"
+		reject_dropin "$archive" "$err"
+		return 1
+	fi
+
+	rm -rf "$addon_dir.old"
+	if [ -d "$addon_dir" ]; then
+		mv "$addon_dir" "$addon_dir.old"
+	fi
+	if mv "$payload" "$addon_dir"; then
+		rm -rf "$addon_dir.old" "$staging"
+		sync 2>/dev/null || true
+		log_info "installed drop-in DSP addon '$pid'"
+		if [ -w "$DROPIN_DIR" ]; then
+			mv -f "$archive" "$archive.installed" 2>/dev/null || true
+			rm -f "$archive.log" 2>/dev/null || true
+		fi
+		return 0
+	else
+		if [ -d "$addon_dir.old" ]; then
+			mv "$addon_dir.old" "$addon_dir"
+		fi
+		rm -rf "$staging"
+		reject_dropin "$archive" "atomic swap into $addon_dir failed"
+		return 1
+	fi
+}
+
+case "$1" in
+	apply-install)
+		apply_install "$2"
+		;;
+	apply-remove)
+		apply_remove "$2"
+		;;
+	*)
+		echo "Usage: $0 {apply-install|apply-remove} <provider-id>" >&2
+		exit 1
+		;;
+esac

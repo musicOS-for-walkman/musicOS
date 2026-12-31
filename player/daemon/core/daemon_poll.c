@@ -24,6 +24,7 @@
 #include "daemon/audio/audio.h"
 #include "daemon/audio/sfx.h"
 #include "daemon/dsp/dsp.h"
+#include "daemon/dsp/dsp_addon.h"
 #include "daemon/bt/addon.h"
 #include "daemon/bt/backend.h"
 #include "daemon/bt/prefs.h"
@@ -185,6 +186,17 @@ void daemon_poll(MusicosDaemon *d, int timeout_ms) {
                 snprintf(doc, sizeof(doc), "{\"on\":%d,\"active\":%d}",
                          b_on ? 1 : 0, b_act ? 1 : 0);
                 rpc_server_emit(d->rpc, "bt.changed", doc);
+            }
+            int dsp_woke = 0;
+            char reloaded_id[33] = "";
+            if (dsp_addon_tick(storage_ums_active(), do_scan, &dsp_woke,
+                               reloaded_id, sizeof(reloaded_id))) {
+                if (reloaded_id[0])
+                    dsp_supervisor_reload_providers(reloaded_id);
+                if (dsp_woke && d->rpc && rpc_server_has_primary(d->rpc) &&
+                    d->rpc->pm_touch)
+                    d->rpc->pm_touch(d->rpc->pm_ctx);
+                rpc_dsp_emit_changed(d->rpc);
             }
         }
         /* Push the three-state BT indicator instead of letting the frontend

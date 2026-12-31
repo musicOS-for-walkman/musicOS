@@ -10,6 +10,7 @@
 
 #include "daemon/rpc/rpc_internal.h"
 #include "daemon/dsp/dsp.h"
+#include "daemon/dsp/dsp_addon.h"
 
 #include <errno.h>
 #include <math.h>
@@ -125,6 +126,20 @@ static void write_dsp_snapshot(JsonWriter *w, const DspSnapshot *s) {
         json_obj_close(w);
     }
     json_arr_close(w);
+
+    DspAddonSnapshot as;
+    dsp_addon_snapshot(&as);
+    json_obj_open(w, "addon");
+    json_str(w, "pending", dsp_addon_action_name(as.pending));
+    json_str(w, "provider_id", as.provider_id);
+    json_str(w, "file", as.file);
+    json_int(w, "size", (long long)as.size);
+    json_bool(w, "busy", as.busy ? 1 : 0);
+    json_str(w, "result", as.result);
+    json_int(w, "result_seq", as.result_seq);
+    json_str(w, "error", as.error);
+    json_obj_close(w);
+
     json_obj_close(w);
 }
 
@@ -313,11 +328,53 @@ static int m_dsp_reset(RpcServer *srv, RpcClient *c, const JsonVal *params,
     return reply_snapshot(srv, out, 1);
 }
 
+static char g_dsp_addon_err[160];
+
+static int m_dsp_addon_decide(RpcServer *srv, RpcClient *c, const JsonVal *params,
+                              JsonWriter *out, const char **code, const char **msg) {
+    if (!c || (c->role != RPC_ROLE_PRIMARY && c->role != RPC_ROLE_CONTROLLER)) {
+        fail(code, msg, "ROLE_TAKEN",
+             "addon confirmation restricted to primary or controller");
+        return -1;
+    }
+    char pid[48] = "", act_str[16] = "";
+    DspAddonAction act = DSP_ADDON_NONE;
+    if (!params ||
+        !json_str_to(json_get(params, "provider_id"), pid, sizeof(pid)) || !pid[0]) {
+        fail(code, msg, "BAD_PARAMS", "provider_id is required");
+        return -1;
+    }
+    if (!json_str_to(json_get(params, "action"), act_str, sizeof(act_str)) ||
+        dsp_addon_action_parse(act_str, &act) != 0) {
+        fail(code, msg, "BAD_PARAMS", "action must be install or remove");
+        return -1;
+    }
+    const JsonVal *cv = json_get(params, "confirm");
+    if (!cv || (cv->type != JSON_BOOL && cv->type != JSON_NUM)) {
+        fail(code, msg, "BAD_PARAMS", "confirm boolean is required");
+        return -1;
+    }
+    int confirm = (cv->type == JSON_BOOL ? cv->bval : cv->num != 0.0) ? 1 : 0;
+
+    int rc = dsp_addon_decide(pid, act, confirm, g_dsp_addon_err, sizeof(g_dsp_addon_err));
+    if (rc != 0) {
+        const char *ec = rc == -EBUSY  ? "BUSY"
+                       : rc == -ENOENT ? "NOT_FOUND"
+                       : rc == -EINVAL ? "BAD_PARAMS"
+                                       : "IO_ERROR";
+        fail(code, msg, ec,
+             g_dsp_addon_err[0] ? g_dsp_addon_err : "DSP addon decision failed");
+        return -1;
+    }
+    return reply_snapshot(srv, out, 1);
+}
+
 const RpcMethod rpc_dsp_methods[] = {
-    { "dsp.get",         m_dsp_get },
-    { "dsp.set_enabled", m_dsp_set_enabled },
-    { "dsp.select",      m_dsp_select },
-    { "dsp.set_effect",  m_dsp_set_effect },
-    { "dsp.reset",       m_dsp_reset },
+    { "dsp.get",          m_dsp_get },
+    { "dsp.set_enabled",  m_dsp_set_enabled },
+    { "dsp.select",       m_dsp_select },
+    { "dsp.set_effect",   m_dsp_set_effect },
+    { "dsp.reset",        m_dsp_reset },
+    { "dsp.addon_decide", m_dsp_addon_decide },
     { NULL, NULL },
 };
