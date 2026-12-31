@@ -95,7 +95,7 @@ ZIG_ENV   := TMPDIR=$(ZIG_TMP) ZIG_GLOBAL_CACHE_DIR=$(ZIG_CACHE) ZIG_LOCAL_CACHE
 LVGL_SRCS := $(shell find $(LVGL_DIR)/src -name '*.c' 2>/dev/null)
 LVGL_OBJS := $(patsubst $(LVGL_DIR)/src/%.c,$(BUILD)/lvgl/%.o,$(LVGL_SRCS))
 
-.PHONY: all fetch clean lvgl host host-deps wasm wasm-clean airplayd-dev airplayd-host airplay-test shell-dump-regress shell-dump-regress-record power-test display-config-test opt-reset-test audio-test sink-test visualizer-test eq-test jack-test queue-order-test hold-test theme-test volume-cal-test loudness-calc-test loudness-test loudness-target-test mix-test mix-engine-test volume-fader-test tone-test rate-probe rate-probe-host ui-ref ui-ref-dev ref-test ref-audit ui-classic ui-classic-dev classic-audit classic-wheel-test platform-test
+.PHONY: all fetch clean lvgl host host-deps wasm wasm-clean airplayd-dev airplayd-host airplay-test shell-dump-regress shell-dump-regress-record power-test display-config-test opt-reset-test audio-test sink-test visualizer-test eq-test jack-test queue-order-test hold-test theme-test volume-cal-test loudness-calc-test loudness-test loudness-target-test mix-test mix-engine-test volume-fader-test tone-test rate-probe rate-probe-host ui-ref ui-ref-dev ref-test ref-audit ui-classic ui-classic-dev classic-audit classic-wheel-test platform-test dsp-proto-test
 
 ifeq ($(LVGL_SRCS),)
 all: fetch
@@ -198,7 +198,7 @@ CORE_CFLAGS := $(filter-out -I$(LVGL_DIR) -I$(LVGL_DIR)/include -I$(LVGL_DIR)/sr
 # so neither ever has to #include a core/ header to parse JSON or read a tap.
 # Compiled with the core flags (no LVGL include path), never the UI ones.
 # ---------------------------------------------------------------------------
-WIRESRCS   := shared/wire/json.c shared/wire/json_scan.c shared/wire/tap_shm.c shared/wire/sfx_shm.c shared/wire/eq_math.c shared/wire/strpool.c
+WIRESRCS   := shared/wire/json.c shared/wire/json_scan.c shared/wire/tap_shm.c shared/wire/sfx_shm.c shared/wire/dsp_shm.c shared/wire/dsp_proto.c shared/wire/eq_math.c shared/wire/strpool.c
 WIRE_BUILD := $(BUILD)/wire
 LIBWIRE    := $(BUILD)/libmusicos_wire.a
 WIRE_OBJS  := $(addprefix $(WIRE_BUILD)/,$(WIRESRCS:.c=.o))
@@ -258,7 +258,7 @@ $(EGL_STUB_STAMP): ../scripts/gen-egl-stub.sh platform/include/musicos_platform/
 
 clean:
 	rm -rf build build-wm1a build-host build-host-wm1a build-host-asan build-wasm dist .tmp
-	rm -f $(HOST_BIN) musicos-player-host-wm1a musicos-ui-ref-host musicos-ui-classic-host 	      musicos-shell-host musicos-shell-min-host musicosd-host musicos-airplayd-host musicos-ctl 	      $(REF_DEV_BIN) $(CLASSIC_DEV_BIN) $(CLASSIC_WHEEL_TEST_BIN) $(RPC_TEST_BIN) $(RPC_INPROC_TEST_BIN) $(MF_TEST_BIN) 	      $(TAP_LIVE_TEST_BIN) $(SESSION_TEST_BIN) $(TAP_TEST_BIN) 	      $(LAUNCHER_TEST_BIN) $(JSON_TEST_BIN) $(PNG_TEST_BIN) $(ARTWORK_TEST_BIN) 	      $(SETTINGS_TEST_BIN) $(SETTINGS_FEATURES_TEST_BIN) $(POWER_TEST_BIN) $(WIFI_TEST_BIN) $(AIRPLAY_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(OPT_RESET_TEST_BIN) $(JACK_TEST_BIN) 	      $(AUDIO_TEST_BIN) $(MIX_ENGINE_TEST_BIN) $(SINK_TEST_BIN) 	      $(VOLUME_TEST_BIN) $(LOUDNESS_TARGET_TEST_BIN) $(VOLUME_CAL_TEST_BIN) 	      $(TONE_TEST_BIN) $(LOUDNESS_CALC_TEST_BIN) $(LOUDNESS_TEST_BIN) 	      $(MIX_TEST_BIN) $(VOLUME_FADER_TEST_BIN) $(VISUALIZER_TEST_BIN) 	      $(EQ_TEST_BIN) $(QUEUE_ORDER_TEST_BIN) $(HOLD_TEST_BIN) $(THEME_TEST_BIN) $(AUDIO_POLICY_TEST_BIN) 	      $(RATE_PROBE_BIN) $(RATE_PROBE_HOST_BIN) $(PLATFORM_TEST_BIN)
+	rm -f $(HOST_BIN) musicos-player-host-wm1a musicos-ui-ref-host musicos-ui-classic-host 	      musicos-shell-host musicos-shell-min-host musicosd-host musicos-airplayd-host musicos-ctl 	      $(REF_DEV_BIN) $(CLASSIC_DEV_BIN) $(CLASSIC_WHEEL_TEST_BIN) $(RPC_TEST_BIN) $(RPC_INPROC_TEST_BIN) $(MF_TEST_BIN) 	      $(TAP_LIVE_TEST_BIN) $(SESSION_TEST_BIN) $(TAP_TEST_BIN) 	      $(LAUNCHER_TEST_BIN) $(JSON_TEST_BIN) $(PNG_TEST_BIN) $(ARTWORK_TEST_BIN) 	      $(SETTINGS_TEST_BIN) $(SETTINGS_FEATURES_TEST_BIN) $(POWER_TEST_BIN) $(WIFI_TEST_BIN) $(AIRPLAY_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(OPT_RESET_TEST_BIN) $(JACK_TEST_BIN) 	      $(AUDIO_TEST_BIN) $(MIX_ENGINE_TEST_BIN) $(SINK_TEST_BIN) 	      $(VOLUME_TEST_BIN) $(LOUDNESS_TARGET_TEST_BIN) $(VOLUME_CAL_TEST_BIN) 	      $(TONE_TEST_BIN) $(LOUDNESS_CALC_TEST_BIN) $(LOUDNESS_TEST_BIN) 	      $(MIX_TEST_BIN) $(VOLUME_FADER_TEST_BIN) $(VISUALIZER_TEST_BIN) 	      $(EQ_TEST_BIN) $(QUEUE_ORDER_TEST_BIN) $(HOLD_TEST_BIN) $(THEME_TEST_BIN) $(AUDIO_POLICY_TEST_BIN) 	      $(RATE_PROBE_BIN) $(RATE_PROBE_HOST_BIN) $(PLATFORM_TEST_BIN) $(DSP_PROTO_TEST_BIN)
 	rm -f *.rgba *.ppm sdlaudio.raw
 
 # ---------------------------------------------------------------------------
@@ -1150,6 +1150,17 @@ sfx-shm-test: tests/sfx_shm_test.c shared/wire/sfx_shm.c shared/wire/sfx_shm.h \
 	  -lswresample -lavutil -lm -lpthread $(SAN_LDFLAGS)
 	./$(SFX_TEST_BIN)
 
+# MIT DSP provider protocol & SHM/doorbell transport (RFC-0004).
+DSP_PROTO_TEST_BIN := dsp_proto_test
+
+dsp-proto-test: tests/dsp_proto_test.c shared/wire/dsp_shm.c shared/wire/dsp_shm.h \
+                shared/wire/dsp_proto.c shared/wire/dsp_proto.h
+	$(HOST_CC) $(SAN_FLAGS) -O1 -g -Wall -Wextra -Werror -pedantic -std=c99 -D_GNU_SOURCE \
+	  -DMUSICOS_HOST -Ishared/wire/include \
+	  -o $(DSP_PROTO_TEST_BIN) tests/dsp_proto_test.c shared/wire/dsp_shm.c shared/wire/dsp_proto.c \
+	  -lm -lpthread $(SAN_LDFLAGS)
+	./$(DSP_PROTO_TEST_BIN)
+
 # ---------------------------------------------------------------------------
 # musicos-shell-host: the split LVGL frontend.  Links LVGL, SDL3 and the SDK
 # archives - never FFmpeg/ALSA/SQLite/TagLib/GLib.  The link line is the
@@ -1742,7 +1753,7 @@ HOST_TEST_BINS := $(POWER_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(OPT_RESET_TEST_
                   $(FRONTEND_PREFS_TEST_BIN) $(LIBRARY_ROOT_TEST_BIN) \
                   $(ARTWORK_TEST_BIN) $(PNG_TEST_BIN) $(JSON_TEST_BIN) \
                   $(RPC_TEST_BIN) $(RPC_INPROC_TEST_BIN) $(MF_TEST_BIN) $(LAUNCHER_TEST_BIN) \
-                  $(TAP_TEST_BIN) $(SFX_TEST_BIN) $(PLATFORM_TEST_BIN) $(CLASSIC_WHEEL_TEST_BIN)
+                  $(TAP_TEST_BIN) $(SFX_TEST_BIN) $(DSP_PROTO_TEST_BIN) $(PLATFORM_TEST_BIN) $(CLASSIC_WHEEL_TEST_BIN)
 
 SAN_TESTS := audio-policy-test power-test display-config-test opt-reset-test jack-test \
              audio-test mix-engine-test sink-test volume-test \
@@ -1751,7 +1762,7 @@ SAN_TESTS := audio-policy-test power-test display-config-test opt-reset-test jac
              visualizer-test eq-test queue-order-test hold-test theme-test settings-test settings-features-test \
              frontend-prefs-test library-root-test \
              artwork-test png-test json-test rpc-test mf-test launcher-test \
-             tap-test sfx-shm-test platform-test classic-wheel-test
+             tap-test sfx-shm-test dsp-proto-test platform-test classic-wheel-test
 
 SAN_ENV := ASAN_OPTIONS=detect_leaks=0:abort_on_error=0 \
            UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=0

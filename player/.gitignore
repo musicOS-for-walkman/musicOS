@@ -75,3 +75,4 @@ sfx_shm_test
 frontend_prefs_test
 library_root_test
 opt_reset_test
+dsp_proto_test
