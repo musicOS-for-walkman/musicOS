@@ -166,7 +166,7 @@ Provider → Host:
       "description": "Freeverb-style stereo room reverb",
       "default_enabled": true,
       "supported_sample_rates": [44100, 48000, 88200, 96000, 176400, 192000],
-      "supported_routes": ["wired", "bt", "airplay", "sim"],
+      "supported_routes": ["wired", "bt", "airplay", "sim", "mix", "usbdac", "btsink"],
       "changes_output_rate": false,
       "rate_ratios": {},
       "headroom_db": -1.5,

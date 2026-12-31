@@ -297,7 +297,10 @@ static void test_ids_keys_and_multiline_ctrl(void) {
     CHECK(dsp_route_valid("bt") == 1);
     CHECK(dsp_route_valid("airplay") == 1);
     CHECK(dsp_route_valid("sim") == 1);
-    CHECK(dsp_route_valid("usbdac") == 0);
+    CHECK(dsp_route_valid("mix") == 1);
+    CHECK(dsp_route_valid("usbdac") == 1);
+    CHECK(dsp_route_valid("btsink") == 1);
+    CHECK(dsp_route_valid("unknown_route") == 0);
 
     /* Multi-line buffered NDJSON + oversized line rejection */
     int sv[2] = { -1, -1 };

@@ -320,6 +320,19 @@ static void dsp_param_enum_cb(lv_event_t *e) {
     if (c->val_label) ui_label_set_if_changed(c->val_label, enum_label_for(pm, ps.sval));
 }
 
+static void dsp_route_sw_cb(lv_event_t *e) {
+    SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
+    lv_obj_t *sw = lv_event_get_target(e);
+    if (!s || !s->hooks.mf || !sw || s->pg.dsp.updating) return;
+    int ri = (int)(intptr_t)lv_obj_get_user_data(sw);
+    bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
+    MfOpId op = 0;
+    if (mf_cmd_dsp_set_routes(s->hooks.mf, ri == 0 ? (int)on : -1,
+                              ri == 1 ? (int)on : -1,
+                              ri == 2 ? (int)on : -1, &op) != MF_OK)
+        revert_sw(s, sw, !on);
+}
+
 static void dsp_reset_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     const MfDspProviderView *p = selected_provider(dsp_view(s));
@@ -475,6 +488,19 @@ void build_dsp(SettingsUI *s) {
         }
     }
 
+    static const UiStrId r_t[3] = { STR_DSP_ROUTE_MIX, STR_DSP_ROUTE_USBDAC, STR_DSP_ROUTE_BTSINK };
+    static const UiStrId r_s[3] = { STR_DSP_ROUTE_MIX_SUB, STR_DSP_ROUTE_USBDAC_SUB, STR_DSP_ROUTE_BTSINK_SUB };
+    const int r_v[3] = { v->routes.mix, v->routes.usbdac, v->routes.btsink };
+    y = add_section(s, y + 16, TR(STR_DSP_ROUTES_SEC));
+    for (int ri = 0; ri < 3; ri++) {
+        SettingsRow rr = add_row(s, y, 92, NULL, TR(r_t[ri]), TR(r_s[ri]), NULL, 0, NULL, NULL);
+        ui_label_dot(rr.title, 340, 34, LV_TEXT_ALIGN_LEFT);
+        lv_obj_t *rsw = settings_make_switch(s, &rr, r_v[ri] ? 1 : 0, dsp_route_sw_cb);
+        lv_obj_set_user_data(rsw, (void *)(intptr_t)ri);
+        s->pg.dsp.route_sw[ri] = rsw;
+        y += 92;
+    }
+
     ui_button(s->host, 24, y + 20, UI_SCREEN_W - 48, 56, TR(STR_DSP_RESET),
               s->fonts->text_base, UI_BTN_OUTLINE, dsp_reset_cb, s);
     ui_obj_new(s->host, 0, y + 92, UI_SCREEN_W, 20);
@@ -499,6 +525,10 @@ void refresh_dsp(SettingsUI *s) {
         ui_label_set_if_changed(s->pg.dsp.master_sub, msub);
     }
     if (s->pg.dsp.err_label && v->error[0]) ui_label_set_if_changed(s->pg.dsp.err_label, v->error);
+    const int r_v[3] = { v->routes.mix, v->routes.usbdac, v->routes.btsink };
+    for (int ri = 0; ri < 3; ri++)
+        if (s->pg.dsp.route_sw[ri])
+            lv_obj_set_state(s->pg.dsp.route_sw[ri], LV_STATE_CHECKED, r_v[ri] ? 1 : 0);
 
     const MfDspProviderView *sel = selected_provider(v);
     if (sel) {

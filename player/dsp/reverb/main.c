@@ -190,6 +190,9 @@ static void handle_hello(int ctrl_fd, long long id) {
     json_str(&w, NULL, "bt");
     json_str(&w, NULL, "airplay");
     json_str(&w, NULL, "sim");
+    json_str(&w, NULL, "mix");
+    json_str(&w, NULL, "usbdac");
+    json_str(&w, NULL, "btsink");
     json_arr_close(&w);
     json_bool(&w, "changes_output_rate", 0);
     json_obj_open(&w, "rate_ratios");

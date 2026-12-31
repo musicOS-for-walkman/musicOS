@@ -5,6 +5,7 @@
 #include "daemon/audio/channel_dsp.h"
 #include "daemon/audio/mix.h"
 #include "daemon/bt/backend.h"
+#include "daemon/dsp/dsp.h"
 #include <alsa/asoundlib.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -175,16 +176,14 @@ void close_stream(void) {
         mix_source_drift_enable(MIX_SRC_EXTERNAL, 0);
         mix_source_flush(MIX_SRC_EXTERNAL);
         g_mix_feed = 0;
+    } else {
+        dsp_route_usbdac_close();
     }
     g.streaming = 0;
     pthread_mutex_lock(&g.mu);
-    g.scope_w = 0;
-    g.scope_count = 0;
-    pthread_mutex_unlock(&g.mu);
-    pthread_mutex_lock(&g.mu);
+    g.scope_w = 0; g.scope_count = 0;
     if (g.st.state == USB_DAC_STREAMING) g.st.state = USB_DAC_READY;
-    g.st.level = 0;
-    g.st.bytes_per_sec = 0;
+    g.st.level = 0; g.st.bytes_per_sec = 0;
     pthread_mutex_unlock(&g.mu);
 }
 
@@ -279,6 +278,7 @@ void enter_stream(int rate, int bits) {
     if (!mix && bt) bt_backend_set_volume(audio_external_output_volume());
 
     g.latency_ms = (g.cap_buf_frames + g.play_buf_frames) * 1000 / rate;
+    if (!mix) dsp_route_usbdac_open(rate);
     g.streaming = 1;
 
     pthread_mutex_lock(&g.mu);
@@ -458,10 +458,11 @@ int capture_append(void) {
         if (g.fade_pos < fade_total) g.fade_pos++;
     }
 
-    if (!g_mix_feed)
+    if (!g_mix_feed) {
+        frames = (int)dsp_route_usbdac_process(dst, (size_t)frames, (size_t)room);
         audio_channel_process_s32(dst, (size_t)frames, 2,
-                                  audio_settings_mono(),
-                                  audio_settings_balance());
+                                  audio_settings_mono(), audio_settings_balance());
+    }
     g.level = (int)(sqrt((double)peak / 2147483648.0) * 100.0);
     if (g.level < 0) g.level = 0;
     if (g.level > 100) g.level = 100;
@@ -547,10 +548,9 @@ int playback_write_pending(void) {
                     stream_error("@i18n:UAC_OUT_XRUN");
                     return -1;
                 }
-                g.play_prepared = 0;
-                g.xrun++;
-                g.pending_frames = 0;
-                g.pending_off = 0;
+                g.play_prepared = 0; g.xrun++;
+                g.pending_frames = 0; g.pending_off = 0;
+                dsp_route_usbdac_discontinuity();
                 uac_log("playback recover (%s)", snd_strerror((int)w));
                 return 0;
             }

@@ -337,6 +337,21 @@ int main(void) {
           !strcmp(dv->active_provider, "reverb"));
     CHECK(lstat(inst_dir, &st) != 0 && lstat(rm_flag, &st) != 0);
 
+    /* 8. Phase 3b extra audio route opt-ins via mf_cmd_dsp_set_routes. */
+    CHECK(dv->routes.mix == 0 && dv->routes.usbdac == 0 && dv->routes.btsink == 0);
+    op = 0;
+    CHECK(mf_cmd_dsp_set_routes(mf, 1, -1, 1, &op) == MF_OK);
+    CHECK(wait_op(mf, op, 1000) == MF_OP_APPLIED);
+    for (int i = 0; i < 10; i++) (void)mf_tick(mf);
+    dv = mf_dsp_view(mf);
+    CHECK(dv && dv->routes.mix == 1 && dv->routes.usbdac == 0 && dv->routes.btsink == 1);
+    op = 0;
+    CHECK(mf_cmd_dsp_set_routes(mf, 0, 1, 0, &op) == MF_OK);
+    CHECK(wait_op(mf, op, 1000) == MF_OP_APPLIED);
+    for (int i = 0; i < 10; i++) (void)mf_tick(mf);
+    dv = mf_dsp_view(mf);
+    CHECK(dv && dv->routes.mix == 0 && dv->routes.usbdac == 1 && dv->routes.btsink == 0);
+
     mf_close(mf);
     musicos_inproc_bridge_close(bridge);
     dsp_supervisor_shutdown();

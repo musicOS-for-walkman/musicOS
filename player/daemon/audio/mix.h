@@ -98,4 +98,14 @@ typedef void (*MixSfxSink)(void *ctx, int32_t *pcm, size_t frames,
                            int rate, int channels);
 void mix_set_sfx_sink(MixSfxSink fn, void *ctx);
 
+/* Optional post-sum / pre-tap DSP provider hook (RFC-0004 Phase 3b): decouples
+ * mix.c from daemon/dsp/ so mix-test links standalone without DSP objects. */
+typedef struct {
+    void   (*on_open)(void *ctx, int rate, int channels);
+    size_t (*process)(void *ctx, const int32_t *in, size_t in_frames,
+                      int32_t *out, size_t out_cap);
+    void   (*on_close)(void *ctx);
+} MixDspOps;
+void mix_set_dsp_ops(const MixDspOps *ops, void *ctx);
+
 #endif /* PLAYER_AUDIO_MIX_H */

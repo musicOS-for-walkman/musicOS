@@ -23,6 +23,7 @@
 #include "daemon/audio/audio_settings.h"
 #include "daemon/audio/channel_dsp.h"
 #include "daemon/audio/mix.h"
+#include "daemon/dsp/dsp.h"
 #include "shared/log.h"
 #include "daemon/btsink/buffer.h"
 #include "daemon/bt/backend.h"
@@ -379,9 +380,8 @@ static int write_block(snd_pcm_t *pcm, const int16_t *buf, int frames) {
                                              (snd_pcm_uframes_t)(frames - done));
         if (n < 0) {
             if (n == -EPIPE) {
-                status_lock();
-                g.xrun++;
-                status_unlock();
+                status_lock(); g.xrun++; status_unlock();
+                dsp_route_btsink_discontinuity();
                 snd_pcm_prepare(pcm);
                 continue;
             }
@@ -399,11 +399,10 @@ static int write_block(snd_pcm_t *pcm, const int16_t *buf, int frames) {
 static void *output_thread(void *arg) {
     (void)arg;
     int period = g_period_frames;
-    int16_t *out = malloc((size_t)period * 2 * sizeof(int16_t));
-    if (!out) {
-        g_out_ok = 0;
-        return NULL;
-    }
+    size_t out_cap = (size_t)period + 2048u;
+    int16_t *out = malloc(out_cap * 2u * sizeof(int16_t));
+    if (!out) { g_out_ok = 0; return NULL; }
+    int was_playing = 0;
 
     /* Prefill before the first DAC period so the start is not an underrun.
      * The phone may connect without playing; stay idle (no silence written,
@@ -422,7 +421,11 @@ static void *output_thread(void *arg) {
         uint64_t last = __atomic_load_n(&g_last_data_ms, __ATOMIC_RELAXED);
         int playing = last > 0 && now - last < SINK_SILENCE_PAUSE_MS;
         sink_playing_set(playing, 1);
-        if (!playing && fill < target_pre) { usleep(20000); continue; }
+        if (!playing && fill < target_pre) {
+            if (was_playing) { dsp_route_btsink_discontinuity(); was_playing = 0; }
+            usleep(20000); continue;
+        }
+        was_playing = 1;
 
         double err_s = (double)(g_target_frames - fill) / (double)g_cap_rate;
         double trim = err_s * 0.25;
@@ -443,36 +446,27 @@ static void *output_thread(void *arg) {
                 out[i] = (int16_t)v;
             }
         }
-        audio_channel_process_s16(out, (size_t)period, 2,
-                                  audio_settings_mono(),
-                                  audio_settings_balance());
-
-        /* Level and scope from what actually goes to the DAC. */
-        double sum = 0.0;
-        int peak = 0;
-        for (int i = 0; i < period; i++) {
+        int out_n = (int)dsp_route_btsink_process_s16(out, (size_t)period, out_cap);
+        if (out_n <= 0) continue;
+        audio_channel_process_s16(out, (size_t)out_n, 2,
+                                  audio_settings_mono(), audio_settings_balance());
+        double sum = 0.0; int peak = 0;
+        for (int i = 0; i < out_n; i++) {
             int l = out[i * 2], r = out[i * 2 + 1];
             double m = ((double)l + (double)r) * 0.5 / 32768.0;
             sum += m * m;
-            int a = abs(l);
-            if (a > peak) peak = a;
-            a = abs(r);
-            if (a > peak) peak = a;
+            int a = abs(l); if (a > peak) peak = a;
+            a = abs(r); if (a > peak) peak = a;
         }
-        double rms = sqrt(sum / (double)period);
+        double rms = sqrt(sum / (double)out_n);
         int level = 0;
         if (rms > 1e-6) {
             double db = 20.0 * log10(rms);
-            if (db < -60.0) db = -60.0;
-            if (db > 0.0) db = 0.0;
+            if (db < -60.0) db = -60.0; if (db > 0.0) db = 0.0;
             level = (int)((db + 60.0) / 60.0 * 100.0);
         }
-
-        if (write_block(g_play, out, period) < 0) {
-            set_error("@i18n:BTSINK_WRITE_ERR");
-            break;
-        }
-        scope_push(out, period);
+        if (write_block(g_play, out, out_n) < 0) { set_error("@i18n:BTSINK_WRITE_ERR"); break; }
+        scope_push(out, out_n);
 
         snd_pcm_sframes_t delay = 0;
         if (snd_pcm_delay(g_play, &delay) < 0) delay = 0;
@@ -510,6 +504,8 @@ static void stream_stop(void) {
         mix_source_drift_enable(MIX_SRC_EXTERNAL, 0);
         mix_source_flush(MIX_SRC_EXTERNAL);
         g_mix_feed = 0;
+    } else {
+        dsp_route_btsink_close();
     }
     frame_ring_reset(&g_ring);
     status_lock();
@@ -582,6 +578,7 @@ static int stream_start(const char *addr, const char *codec_hint, int rate_hint)
     g.state = BT_SINK_STREAMING;
     status_unlock();
 
+    if (!mix) dsp_route_btsink_open(rate);
     if (pthread_create(&g_cap_thread, NULL, capture_thread, NULL) != 0) {
         g_cap_started = 0;
         stream_stop();

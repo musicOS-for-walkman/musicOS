@@ -12,7 +12,11 @@
 #define DSP_ROUTE_BT      (1u << 1)
 #define DSP_ROUTE_AIRPLAY (1u << 2)
 #define DSP_ROUTE_SIM     (1u << 3)
-#define DSP_ROUTE_ALL     (DSP_ROUTE_WIRED | DSP_ROUTE_BT | DSP_ROUTE_AIRPLAY | DSP_ROUTE_SIM)
+#define DSP_ROUTE_MIX     (1u << 4)
+#define DSP_ROUTE_USBDAC  (1u << 5)
+#define DSP_ROUTE_BTSINK  (1u << 6)
+#define DSP_ROUTE_ALL     (DSP_ROUTE_WIRED | DSP_ROUTE_BT | DSP_ROUTE_AIRPLAY | \
+                           DSP_ROUTE_SIM | DSP_ROUTE_MIX | DSP_ROUTE_USBDAC | DSP_ROUTE_BTSINK)
 
 #define DSP_RETIRED_MAX   16
 #define DSP_UID_GID       3021
@@ -46,6 +50,7 @@ typedef struct {
 typedef struct {
     int enabled;
     int has_provider;
+    unsigned extra_route_mask; /* opt-in bits: DSP_ROUTE_MIX / USBDAC / BTSINK */
     int effect_count;
     struct {
         int enabled;
@@ -81,6 +86,7 @@ typedef struct {
 typedef struct {
     int enabled;
     char selected_provider[33];
+    DspExtraRoutes extra_routes;
     int saved_count;
     DspSavedProvider saved[DSP_MAX_PROVIDERS];
 } DspConfig;
@@ -110,7 +116,10 @@ int dsp_config_apply_effect_json(DspProviderInfo *p, const char *effect_id,
                                  const char *params_json);
 void dsp_config_reset_provider_defaults(DspProviderInfo *p, const char *effect_id);
 void dsp_config_write_effects_json(JsonWriter *w, const DspProviderInfo *p);
-void dsp_config_build_spec_cache(int enabled, const DspProviderInfo *p, DspSpecCache *sc);
+void dsp_config_build_spec_cache(int enabled, const DspExtraRoutes *extra,
+                                 const DspProviderInfo *p, DspSpecCache *sc);
+int dsp_route_opt_in_allowed(const DspExtraRoutes *r, const char *route);
+const char *dsp_route_bypass_reason(const char *route);
 
 /* ---- dsp_host.c <-> dsp_supervisor.c bridge ---- */
 void dsp_host_reset_globals(void);

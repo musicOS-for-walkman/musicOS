@@ -177,6 +177,7 @@ CORESRCS := \
 	daemon/eq/eq_table.c daemon/eq/eq_backend.c \
 	daemon/dsp/dsp_registry.c daemon/dsp/dsp_config.c daemon/dsp/dsp_host.c \
 	daemon/dsp/dsp_ipc.c daemon/dsp/dsp_supervisor.c daemon/dsp/dsp_addon.c \
+	daemon/dsp/dsp_routes.c \
 	daemon/power/power.c daemon/power/power_backlight.c daemon/power/power_json.c \
 	daemon/power/power_names.c daemon/power/power_sysfs.c \
 	daemon/storage/storage.c daemon/storage/storage_usage.c \
@@ -806,7 +807,7 @@ audio-test: host-deps tests/audio_test.c daemon/audio/sample_convert.h daemon/au
             $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
             $(HOST_BUILD)/daemon/dsp/dsp_registry.o $(HOST_BUILD)/daemon/dsp/dsp_config.o \
             $(HOST_BUILD)/daemon/dsp/dsp_host.o $(HOST_BUILD)/daemon/dsp/dsp_ipc.o \
-            $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_LIBWIRE) \
+            $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_BUILD)/daemon/dsp/dsp_routes.o $(HOST_LIBWIRE) \
             $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o \
             $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o
 	$(HOST_CC) -O2 -g -Wall -Wextra -Wno-unused-parameter -DMUSICOS_HOST \
@@ -820,7 +821,7 @@ audio-test: host-deps tests/audio_test.c daemon/audio/sample_convert.h daemon/au
 	  $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
 	  $(HOST_BUILD)/daemon/dsp/dsp_registry.o $(HOST_BUILD)/daemon/dsp/dsp_config.o \
 	  $(HOST_BUILD)/daemon/dsp/dsp_host.o $(HOST_BUILD)/daemon/dsp/dsp_ipc.o \
-	  $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_LIBWIRE) \
+	  $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_BUILD)/daemon/dsp/dsp_routes.o $(HOST_LIBWIRE) \
 	  $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o $(HOST_BUILD)/shared/pathcfg.o \
 	  $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o \
 	  -lSDL3 -lavformat -lavcodec -lswresample -lavutil -ltag -lunistring -lsqlite3 -lstdc++ -lpthread -lm -lz
@@ -843,7 +844,7 @@ mix-engine-test: host-deps tests/mix_engine_test.c daemon/audio/mix.h daemon/aud
             $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
             $(HOST_BUILD)/daemon/dsp/dsp_registry.o $(HOST_BUILD)/daemon/dsp/dsp_config.o \
             $(HOST_BUILD)/daemon/dsp/dsp_host.o $(HOST_BUILD)/daemon/dsp/dsp_ipc.o \
-            $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_LIBWIRE) \
+            $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_BUILD)/daemon/dsp/dsp_routes.o $(HOST_LIBWIRE) \
             $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o \
             $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o
 	$(HOST_CC) -O2 -g -Wall -Wextra -Wno-unused-parameter -DMUSICOS_HOST \
@@ -857,7 +858,7 @@ mix-engine-test: host-deps tests/mix_engine_test.c daemon/audio/mix.h daemon/aud
 	  $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
 	  $(HOST_BUILD)/daemon/dsp/dsp_registry.o $(HOST_BUILD)/daemon/dsp/dsp_config.o \
 	  $(HOST_BUILD)/daemon/dsp/dsp_host.o $(HOST_BUILD)/daemon/dsp/dsp_ipc.o \
-	  $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_LIBWIRE) \
+	  $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_BUILD)/daemon/dsp/dsp_routes.o $(HOST_LIBWIRE) \
 	  $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o $(HOST_BUILD)/shared/pathcfg.o \
 	  $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o \
 	  -lSDL3 -lavformat -lavcodec -lswresample -lavutil -ltag -lunistring -lsqlite3 -lstdc++ -lpthread -lm -lz
@@ -1247,7 +1248,7 @@ dsp-host-test: host-deps tests/dsp_host_test.c $(DSP_REVERB_HOST_BIN) $(DSP_MOCK
                $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
                $(HOST_BUILD)/daemon/dsp/dsp_registry.o $(HOST_BUILD)/daemon/dsp/dsp_config.o \
                $(HOST_BUILD)/daemon/dsp/dsp_host.o $(HOST_BUILD)/daemon/dsp/dsp_ipc.o \
-               $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_LIBWIRE) \
+               $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_BUILD)/daemon/dsp/dsp_routes.o $(HOST_LIBWIRE) \
                $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o \
                $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o
 	$(HOST_CC) $(SAN_FLAGS) -O1 -g -Wall -Wextra -Wno-unused-parameter -DMUSICOS_HOST \
@@ -1261,7 +1262,7 @@ dsp-host-test: host-deps tests/dsp_host_test.c $(DSP_REVERB_HOST_BIN) $(DSP_MOCK
 	  $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
 	  $(HOST_BUILD)/daemon/dsp/dsp_registry.o $(HOST_BUILD)/daemon/dsp/dsp_config.o \
 	  $(HOST_BUILD)/daemon/dsp/dsp_host.o $(HOST_BUILD)/daemon/dsp/dsp_ipc.o \
-	  $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_LIBWIRE) \
+	  $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_BUILD)/daemon/dsp/dsp_routes.o $(HOST_LIBWIRE) \
 	  $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o $(HOST_BUILD)/shared/pathcfg.o \
 	  $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o \
 	  -lSDL3 -lavformat -lavcodec -lswresample -lavutil -ltag -lunistring -lsqlite3 -lstdc++ -lpthread -lm -lz $(SAN_LDFLAGS)
@@ -1856,7 +1857,7 @@ rate-probe:
 	  daemon/audio/audio.c daemon/audio/audio_policy.c daemon/audio/decoder.c daemon/audio/writer.c daemon/audio/tap.c daemon/audio/volume.c \
 	  daemon/audio/volume_cal.c daemon/audio/audio_settings.c daemon/audio/loudness_calc.c daemon/audio/loudness.c \
 	  daemon/audio/jack.c daemon/audio/mix.c daemon/audio/sfx.c daemon/audio/out_alsa.c daemon/audio/out_airplay.c \
-	  daemon/dsp/dsp_registry.c daemon/dsp/dsp_config.c daemon/dsp/dsp_host.c daemon/dsp/dsp_ipc.c daemon/dsp/dsp_supervisor.c \
+	  daemon/dsp/dsp_registry.c daemon/dsp/dsp_config.c daemon/dsp/dsp_host.c daemon/dsp/dsp_ipc.c daemon/dsp/dsp_supervisor.c daemon/dsp/dsp_routes.c \
 	  shared/wire/sfx_shm.c shared/wire/dsp_shm.c shared/wire/dsp_proto.c shared/wire/json.c shared/wire/json_scan.c \
 	  daemon/airplay/backend.c daemon/airplay/ipc.c \
 	  daemon/media/media.c shared/pathcfg.c shared/log.c shared/fsutil.c \
@@ -1876,7 +1877,7 @@ rate-probe-host:
 	  daemon/audio/audio.c daemon/audio/audio_policy.c daemon/audio/decoder.c daemon/audio/writer.c daemon/audio/tap.c daemon/audio/volume.c \
 	  daemon/audio/volume_cal.c daemon/audio/audio_settings.c daemon/audio/loudness_calc.c daemon/audio/loudness.c \
 	  daemon/audio/jack.c daemon/audio/mix.c daemon/audio/sfx.c daemon/audio/out_alsa.c daemon/audio/out_airplay.c \
-	  daemon/dsp/dsp_registry.c daemon/dsp/dsp_config.c daemon/dsp/dsp_host.c daemon/dsp/dsp_ipc.c daemon/dsp/dsp_supervisor.c \
+	  daemon/dsp/dsp_registry.c daemon/dsp/dsp_config.c daemon/dsp/dsp_host.c daemon/dsp/dsp_ipc.c daemon/dsp/dsp_supervisor.c daemon/dsp/dsp_routes.c \
 	  shared/wire/sfx_shm.c shared/wire/dsp_shm.c shared/wire/dsp_proto.c shared/wire/json.c shared/wire/json_scan.c \
 	  platform/sim/airplay_sim.c \
 	  daemon/media/media.c shared/pathcfg.c shared/log.c shared/fsutil.c \

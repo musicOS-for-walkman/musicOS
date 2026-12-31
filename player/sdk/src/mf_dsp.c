@@ -100,6 +100,13 @@ static void parse_dsp_snapshot(const JsonVal *obj, MfDspView *out) {
     out->headroom_db = json_num_or(json_get(obj, "headroom_db"), 0.0);
     mf__json_str(json_get(obj, "error"), out->error, sizeof(out->error));
 
+    const JsonVal *rt = json_get(obj, "routes");
+    if (rt && rt->type == JSON_OBJ) {
+        out->routes.mix = json_bool_or(json_get(rt, "mix"), false);
+        out->routes.usbdac = json_bool_or(json_get(rt, "usbdac"), false);
+        out->routes.btsink = json_bool_or(json_get(rt, "btsink"), false);
+    }
+
     const JsonVal *ad = json_get(obj, "addon");
     if (ad && ad->type == JSON_OBJ) {
         mf__json_str(json_get(ad, "pending"), out->addon.pending,
@@ -316,6 +323,24 @@ MfError mf_cmd_dsp_reset(MfClient *mf, const char *provider_id,
     if (!doc) return MF_ERR_PROTOCOL;
     return mf__command_kind(mf, MF_REQ_DSP, "dsp.reset", doc, strlen(doc),
                             op_out);
+}
+
+MfError mf_cmd_dsp_set_routes(MfClient *mf, int mix, int usbdac, int btsink,
+                              MfOpId *op_out) {
+    if (op_out) *op_out = 0;
+    if (!mf || (mix < 0 && usbdac < 0 && btsink < 0)) return MF_ERR_INVALID_ARG;
+    char body[128];
+    JsonWriter w;
+    json_init(&w, body, sizeof(body));
+    json_obj_open(&w, NULL);
+    if (mix >= 0) json_bool(&w, "mix", mix ? 1 : 0);
+    if (usbdac >= 0) json_bool(&w, "usbdac", usbdac ? 1 : 0);
+    if (btsink >= 0) json_bool(&w, "btsink", btsink ? 1 : 0);
+    json_obj_close(&w);
+    const char *doc = json_done(&w);
+    if (!doc) return MF_ERR_PROTOCOL;
+    return mf__command_kind(mf, MF_REQ_DSP, "dsp.set_routes", doc,
+                            strlen(doc), op_out);
 }
 
 MfError mf_cmd_dsp_addon_decide(MfClient *mf, const char *provider_id,

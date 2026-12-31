@@ -2244,11 +2244,12 @@ mod tests {
                                     "stream_channels": 2,
                                     "headroom_db": 0.0,
                                     "error": "",
+                                    "routes": { "mix": false, "usbdac": false, "btsink": false },
                                     "providers": [provider]
                                 }
                             })
                         }
-                        "dsp.set_enabled" | "dsp.select" | "dsp.set_effect" | "dsp.reset" => {
+                        "dsp.set_enabled" | "dsp.select" | "dsp.set_effect" | "dsp.set_routes" | "dsp.reset" => {
                             serde_json::json!({ "id": id, "result": { "ok": true } })
                         }
                         _ => serde_json::json!({ "id": id, "result": { "ok": true } }),
@@ -2536,6 +2537,23 @@ mod tests {
                 .unwrap();
             assert_eq!(dsp_reset.status(), StatusCode::OK);
 
+            let dsp_routes = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PATCH)
+                        .uri("/api/v1/dsp")
+                        .header(header::HOST, "127.0.0.1:8080")
+                        .header(header::AUTHORIZATION, &ctl_authz)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(r#"{"routes":{"mix":true,"usbdac":true}}"#))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(dsp_routes.status(), StatusCode::OK);
+            assert!(body_json(dsp_routes).await["routes"].is_object());
+
             // MCP tools: get_dsp (read) + set_dsp (write/control only, bad params rejected).
             let mcp_list = app
                 .clone()
@@ -2643,6 +2661,24 @@ mod tests {
                 .unwrap();
             let mcp_set_ok_j = body_json(mcp_set_ok).await;
             assert_eq!(mcp_set_ok_j["result"]["isError"], false);
+
+            let mcp_set_routes = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri("/mcp")
+                        .header(header::HOST, "127.0.0.1:8080")
+                        .header(header::AUTHORIZATION, &ctl_authz)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            r#"{"jsonrpc":"2.0","id":15,"method":"tools/call","params":{"name":"set_dsp","arguments":{"routes":{"mix":true,"btsink":true}}}}"#,
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(body_json(mcp_set_routes).await["result"]["isError"], false);
 
             let _ = shutdown_tx.send(true);
             let _ = mock_task.await;

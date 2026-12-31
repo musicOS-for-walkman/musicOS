@@ -69,6 +69,12 @@ typedef struct MfDspProviderView {
     MfDspEffectView effects[MF_DSP_MAX_EFFECTS];
 } MfDspProviderView;
 
+typedef struct MfDspRoutes {
+    bool mix;
+    bool usbdac;
+    bool btsink;
+} MfDspRoutes;
+
 typedef struct MfDspAddonView {
     char pending[16];     /* "none", "install", "remove" */
     char provider_id[33];
@@ -97,6 +103,7 @@ typedef struct MfDspView {
     char error[128];
     int32_t provider_count;
     MfDspProviderView providers[MF_DSP_MAX_PROVIDERS];
+    MfDspRoutes routes;
     MfDspAddonView addon;
 } MfDspView;
 
@@ -131,6 +138,11 @@ MfError mf_cmd_dsp_set_effect(MfClient *mf, const char *provider_id,
 /* Reset one effect (when effect_id != NULL) or whole provider (`dsp.reset`). */
 MfError mf_cmd_dsp_reset(MfClient *mf, const char *provider_id,
                          const char *effect_id, MfOpId *op_out);
+
+/* Update optional extra-route DSP opt-in flags (`dsp.set_routes`).
+ * Pass <0 to leave a route unchanged, 0 to disable, >0 to enable. */
+MfError mf_cmd_dsp_set_routes(MfClient *mf, int mix, int usbdac, int btsink,
+                              MfOpId *op_out);
 
 /* Confirm or cancel+delete a pending DSP add-on drop-in (`dsp.addon_decide`).
  * Restricted to `primary` / `controller` roles. */

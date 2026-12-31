@@ -391,6 +391,12 @@ export interface DspProviderDto {
   effects: DspEffectDto[];
 }
 
+export interface DspRoutesDto {
+  mix: boolean;
+  usbdac: boolean;
+  btsink: boolean;
+}
+
 export interface DspStateDto {
   available: boolean;
   enabled: boolean;
@@ -405,6 +411,7 @@ export interface DspStateDto {
   stream_channels: number;
   headroom_db: number;
   error: string;
+  routes?: DspRoutesDto;
   providers: DspProviderDto[];
 }
 
@@ -413,6 +420,7 @@ export interface DspPatchPayload {
   provider_id?: string;
   effect_id?: string;
   params?: Record<string, boolean | number | string>;
+  routes?: Partial<DspRoutesDto>;
   reset?: boolean;
 }
 

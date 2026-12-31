@@ -22,6 +22,9 @@ unsigned dsp_route_bit(const char *route) {
     if (strcmp(route, "bt") == 0) return DSP_ROUTE_BT;
     if (strcmp(route, "airplay") == 0) return DSP_ROUTE_AIRPLAY;
     if (strcmp(route, "sim") == 0) return DSP_ROUTE_SIM;
+    if (strcmp(route, "mix") == 0) return DSP_ROUTE_MIX;
+    if (strcmp(route, "usbdac") == 0) return DSP_ROUTE_USBDAC;
+    if (strcmp(route, "btsink") == 0) return DSP_ROUTE_BTSINK;
     return 0u;
 }
 

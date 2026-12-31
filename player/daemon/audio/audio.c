@@ -518,7 +518,7 @@ int audio_mix_enter(const OutputSpec *spec) {
         return -2;
     }
     int local_alive = g_eng.started && !g_eng.finished && g_eng.run;
-    int engine_rate = g_eng.rate;
+    int engine_rate = g_eng.src_rate > 0 ? g_eng.src_rate : g_eng.rate;
     int engine_ch = g_eng.channels;
     g_eng.handover = 1;
     pthread_cond_broadcast(&g_eng.cv);
@@ -535,7 +535,10 @@ int audio_mix_enter(const OutputSpec *spec) {
     }
     pthread_mutex_unlock(&g_eng.mu);
 
-    if (local_alive) audio_out_ops.close(0);
+    if (local_alive) {
+        if (!g_eng.cal_active) dsp_host_stream_close();
+        audio_out_ops.close(0);
+    }
 
     if (mix_open(spec) != 0) {
         if (local_alive) {
@@ -550,6 +553,10 @@ int audio_mix_enter(const OutputSpec *spec) {
                 return -1;
             }
             (void)audio_out_ops.prepare();
+            if (!g_eng.cal_active)
+                dsp_host_stream_open(engine_rate, (int)back.rate,
+                                     g_eng.dsp_ratio > 0 ? g_eng.dsp_ratio : 1,
+                                     back.channels, "wired");
         }
         pthread_mutex_lock(&g_eng.mu);
         g_eng.handover = 0;
@@ -645,10 +652,11 @@ int audio_mix_exit(void) {
             rc = -1;
         } else {
             (void)audio_out_ops.prepare();
-            /* Back on the local rate (e.g. 96k mix -> 44.1k local): the EQ
-             * clock family has to follow, otherwise the hardware keeps the
-             * session's table (2026-11-26 review P1-01). */
             audio_notify_output_rate((int)back.rate);
+            if (!g_eng.cal_active)
+                dsp_host_stream_open(g_eng.src_rate > 0 ? g_eng.src_rate : (int)back.rate,
+                                     (int)back.rate, g_eng.dsp_ratio > 0 ? g_eng.dsp_ratio : 1,
+                                     back.channels, "wired");
             pthread_mutex_lock(&g_eng.mu);
             g_eng.need_start = 1;
             pthread_mutex_unlock(&g_eng.mu);

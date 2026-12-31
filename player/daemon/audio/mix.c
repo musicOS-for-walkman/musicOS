@@ -67,27 +67,22 @@ static MixTapSink g_tap_sink;
 static void *g_tap_ctx;
 static MixSfxSink g_sfx_sink;
 static void *g_sfx_ctx;
+static MixDspOps g_dsp_ops;
+static void *g_dsp_ctx;
 
-void mix_set_tap_sink(MixTapSink fn, void *ctx) {
-    g_tap_sink = fn;
-    g_tap_ctx = ctx;
-}
-
-void mix_set_sfx_sink(MixSfxSink fn, void *ctx) {
-    g_sfx_sink = fn;
-    g_sfx_ctx = ctx;
+void mix_set_tap_sink(MixTapSink fn, void *ctx) { g_tap_sink = fn; g_tap_ctx = ctx; }
+void mix_set_sfx_sink(MixSfxSink fn, void *ctx) { g_sfx_sink = fn; g_sfx_ctx = ctx; }
+void mix_set_dsp_ops(const MixDspOps *ops, void *ctx) {
+    if (ops) g_dsp_ops = *ops; else memset(&g_dsp_ops, 0, sizeof(g_dsp_ops));
+    g_dsp_ctx = ctx;
 }
 
 static void *thread_main(void *arg);
 
 static MixSourceRing *ring_of(MixSource src) {
-    if (src < 0 || src >= MIX_SRC_COUNT) return NULL;
-    return &g_src[src];
+    return (src < 0 || src >= MIX_SRC_COUNT) ? NULL : &g_src[src];
 }
-
-static size_t ring_channels(void) {
-    return (size_t)g_spec.channels;
-}
+static size_t ring_channels(void) { return (size_t)g_spec.channels; }
 
 /* D3: per-source feed-rate -> session-rate converter (straight copy when the
  * rates match).  Caller holds g_mu. */
@@ -527,18 +522,11 @@ long mix_xruns(void) {
 }
 
 /* D7 metering points (UI polls these; see mix.h). */
-int mix_level_out(void) {
-    return atomic_load(&g_lvl_out);
-}
-
+int mix_level_out(void) { return atomic_load(&g_lvl_out); }
 int mix_level_src(MixSource src) {
-    if (src < 0 || src >= MIX_SRC_COUNT) return 0;
-    return atomic_load(&g_lvl_src[src]);
+    return (src < 0 || src >= MIX_SRC_COUNT) ? 0 : atomic_load(&g_lvl_src[src]);
 }
-
-int mix_clip_take(void) {
-    return atomic_exchange(&g_clip_latch, 0);
-}
+int mix_clip_take(void) { return atomic_exchange(&g_clip_latch, 0); }
 
 /* (dBFS+60)/60 x100 - the scale every existing meter uses (HW-04r).  The
  * peak stays 64-bit end to end: |INT32_MIN| does not fit in int32, and the
@@ -597,8 +585,11 @@ static void *thread_main(void *arg) {
     size_t ch = ring_channels();
     size_t chunk = (size_t)g_spec.rate / 100;   /* 10 ms, like the writer */
     if (chunk < 256) chunk = 256;
+    size_t dsp_cap = chunk + 4096u;
     int32_t *out = (int32_t *)calloc(chunk * ch, sizeof(int32_t));
-    if (!out) return NULL;
+    int32_t *dsp_out = g_dsp_ops.process ? (int32_t *)calloc(dsp_cap * ch, sizeof(int32_t)) : NULL;
+    if (!out) { free(dsp_out); return NULL; }
+    if (g_dsp_ops.on_open) g_dsp_ops.on_open(g_dsp_ctx, (int)g_spec.rate, (int)ch);
     int started = 0;
 
     for (;;) {
@@ -606,7 +597,12 @@ static void *thread_main(void *arg) {
         size_t n = 0;
         pthread_mutex_lock(&g_mu);
         for (;;) {
-            if (!g_running) { pthread_mutex_unlock(&g_mu); free(out); return NULL; }
+            if (!g_running) {
+                pthread_mutex_unlock(&g_mu);
+                if (g_dsp_ops.on_close) g_dsp_ops.on_close(g_dsp_ctx);
+                free(dsp_out); free(out);
+                return NULL;
+            }
             n = 0;
             for (int s = 0; s < MIX_SRC_COUNT; s++) {
                 take[s] = g_src[s].count < chunk ? g_src[s].count : chunk;
@@ -648,15 +644,21 @@ static void *thread_main(void *arg) {
         pthread_cond_broadcast(&g_cv);   /* feeds waiting for ring space */
         pthread_mutex_unlock(&g_mu);
 
+        int32_t *play_buf = out;
+        size_t play_n = n;
+        if (g_dsp_ops.process && dsp_out && n > 0) {
+            play_n = g_dsp_ops.process(g_dsp_ctx, out, n, dsp_out, dsp_cap);
+            play_buf = dsp_out;
+        }
         MixTapSink tap = g_tap_sink;
-        if (tap && n > 0) tap(g_tap_ctx, out, n, (int)ch, rate, clipped);
+        if (tap && play_n > 0) tap(g_tap_ctx, play_buf, play_n, (int)ch, rate, clipped);
         MixSfxSink sfx = g_sfx_sink;
-        if (sfx && n > 0) sfx(g_sfx_ctx, out, n, rate, (int)ch);
+        if (sfx && play_n > 0) sfx(g_sfx_ctx, play_buf, play_n, rate, (int)ch);
 
-        if (!started) { (void)audio_out_ops.start(); started = 1; }
+        if (!started && play_n > 0) { (void)audio_out_ops.start(); started = 1; }
         size_t done = 0;
-        while (done < n) {
-            ssize_t w = audio_out_ops.write(out + done * ch, n - done);
+        while (done < play_n) {
+            ssize_t w = audio_out_ops.write(play_buf + done * ch, play_n - done);
             if (w < 0) {
                 pthread_mutex_lock(&g_mu);
                 g_write_errors++;

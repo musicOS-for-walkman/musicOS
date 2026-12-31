@@ -495,13 +495,22 @@ pub async fn patch_dsp(
             }
             dispatched = true;
         }
+        if let Some(routes) = obj.get("routes").and_then(Value::as_object) {
+            if let Err(e) = rpc
+                .call("dsp.set_routes", Value::Object(routes.clone()), true)
+                .await
+            {
+                return map_rpc_err(e);
+            }
+            dispatched = true;
+        }
     }
 
     if !dispatched {
         return json_err(
             StatusCode::BAD_REQUEST,
             "bad_request",
-            "expected enabled, provider_id, effect_id, or reset",
+            "expected enabled, provider_id, effect_id, routes, or reset",
         );
     }
 

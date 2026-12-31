@@ -127,6 +127,12 @@ static void write_dsp_snapshot(JsonWriter *w, const DspSnapshot *s) {
     }
     json_arr_close(w);
 
+    json_obj_open(w, "routes");
+    json_bool(w, "mix", s->extra_routes.mix ? 1 : 0);
+    json_bool(w, "usbdac", s->extra_routes.usbdac ? 1 : 0);
+    json_bool(w, "btsink", s->extra_routes.btsink ? 1 : 0);
+    json_obj_close(w);
+
     DspAddonSnapshot as;
     dsp_addon_snapshot(&as);
     json_obj_open(w, "addon");
@@ -369,12 +375,45 @@ static int m_dsp_addon_decide(RpcServer *srv, RpcClient *c, const JsonVal *param
     return reply_snapshot(srv, out, 1);
 }
 
+static int parse_opt_bool(const JsonVal *obj, const char *key, int *has_out, int *val_out) {
+    const JsonVal *v = obj ? json_get(obj, key) : NULL;
+    if (!v) return 0;
+    if (v->type == JSON_BOOL) { *has_out = 1; *val_out = v->bval ? 1 : 0; return 0; }
+    if (v->type == JSON_NUM) { *has_out = 1; *val_out = (v->num != 0.0) ? 1 : 0; return 0; }
+    return -1;
+}
+
+static int m_dsp_set_routes(RpcServer *srv, RpcClient *c, const JsonVal *params,
+                            JsonWriter *out, const char **code, const char **msg) {
+    (void)c;
+    int hm = 0, m = 0, hu = 0, u = 0, hb = 0, b = 0;
+    if (!params ||
+        parse_opt_bool(params, "mix", &hm, &m) != 0 ||
+        parse_opt_bool(params, "usbdac", &hu, &u) != 0 ||
+        parse_opt_bool(params, "btsink", &hb, &b) != 0 ||
+        (!hm && !hu && !hb)) {
+        fail(code, msg, "BAD_PARAMS", "at least one boolean route (mix, usbdac, btsink) is required");
+        return -1;
+    }
+    int rc = dsp_set_extra_routes(hm, m, hu, u, hb, b);
+    if (rc == -ENOSYS) {
+        fail(code, msg, "NOT_SUPPORTED", "DSP providers unavailable on this target");
+        return -1;
+    }
+    if (rc != 0) {
+        fail(code, msg, "BAD_PARAMS", "cannot update DSP extra routes");
+        return -1;
+    }
+    return reply_snapshot(srv, out, 1);
+}
+
 const RpcMethod rpc_dsp_methods[] = {
     { "dsp.get",          m_dsp_get },
     { "dsp.set_enabled",  m_dsp_set_enabled },
     { "dsp.select",       m_dsp_select },
     { "dsp.set_effect",   m_dsp_set_effect },
     { "dsp.reset",        m_dsp_reset },
+    { "dsp.set_routes",   m_dsp_set_routes },
     { "dsp.addon_decide", m_dsp_addon_decide },
     { NULL, NULL },
 };

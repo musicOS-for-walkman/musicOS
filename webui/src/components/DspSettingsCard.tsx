@@ -393,6 +393,56 @@ export function DspSettingsCard({ refreshTick, onSaved, onError }: Props) {
               </div>
             );
           })}
+
+          {dsp.routes && (
+            <div
+              style={{
+                borderTop: "1px solid var(--line, rgba(255,255,255,0.08))",
+                paddingTop: 8,
+                marginTop: 6,
+              }}
+            >
+              <div
+                className="muted"
+                style={{
+                  fontSize: 11.5,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.04em",
+                  marginBottom: 4,
+                }}
+              >
+                {t("settings.dspRoutesTitle")}
+              </div>
+              {(
+                [
+                  ["mix", "settings.dspRouteMix", "settings.dspRouteMixSub"],
+                  ["usbdac", "settings.dspRouteUsbdac", "settings.dspRouteUsbdacSub"],
+                  ["btsink", "settings.dspRouteBtsink", "settings.dspRouteBtsinkSub"],
+                ] as const
+              ).map(([rk, labelKey, subKey]) => {
+                const on = Boolean(dsp.routes?.[rk]);
+                return (
+                  <div className="setting-row" key={rk}>
+                    <div>
+                      <div className="setting-label">{t(labelKey)}</div>
+                      <div className="muted" style={{ fontSize: 12, marginTop: 2 }}>
+                        {t(subKey)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={on}
+                      className={`switch${on ? " on" : ""}`}
+                      onClick={() => void applyPatch({ routes: { [rk]: !on } })}
+                    >
+                      <span className="switch-thumb" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </section>

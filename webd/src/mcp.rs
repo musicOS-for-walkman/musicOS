@@ -922,12 +922,21 @@ async fn handle_tool_call(
                     }
                     dispatched = true;
                 }
+                if let Some(routes) = obj.get("routes").and_then(Value::as_object) {
+                    if let Err(e) = rpc
+                        .call("dsp.set_routes", Value::Object(routes.clone()), true)
+                        .await
+                    {
+                        return rpc_ok(id, tool_err("rpc_error", &format!("{e:?}")));
+                    }
+                    dispatched = true;
+                }
             }
             if !dispatched {
                 return rpc_err(
                     id,
                     -32602,
-                    "expected enabled, provider_id, effect_id, or reset",
+                    "expected enabled, provider_id, effect_id, routes, or reset",
                     None,
                 );
             }
@@ -1174,7 +1183,7 @@ fn tool_definitions() -> Value {
         },
         {
             "name": "set_dsp",
-            "description": "Update audio DSP master enable, select a provider, tune an effect's enabled state/params, or reset defaults (requires write or control scope).",
+            "description": "Update audio DSP master enable, select a provider, tune an effect's enabled state/params, toggle extra audio route opt-ins (mix/usbdac/btsink), or reset defaults (requires write or control scope).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -1182,6 +1191,15 @@ fn tool_definitions() -> Value {
                     "provider_id": { "type": "string", "description": "Provider ID to select or target" },
                     "effect_id": { "type": "string", "description": "Effect ID to configure or reset" },
                     "params": { "type": "object", "description": "Flat map of typed effect parameters matching get_dsp schema" },
+                    "routes": {
+                        "type": "object",
+                        "description": "Optional per-route opt-in flags (mix, usbdac, btsink)",
+                        "properties": {
+                            "mix": { "type": "boolean" },
+                            "usbdac": { "type": "boolean" },
+                            "btsink": { "type": "boolean" }
+                        }
+                    },
                     "reset": { "type": "boolean", "description": "When true, reset the targeted effect or provider to defaults" }
                 }
             }

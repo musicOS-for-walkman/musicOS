@@ -159,7 +159,9 @@ void dsp_host_query_output_spec(int src_rate, int channels, const char *route,
 
     pthread_mutex_lock(&g_rt.mu);
     const DspSpecCache *sc = &g_rt.spec_cache;
-    if (sc->enabled && sc->has_provider && channels == 2 && src_rate > 0) {
+    if (sc->enabled && sc->has_provider && channels == 2 && src_rate > 0 &&
+        (!(rbit & (DSP_ROUTE_MIX | DSP_ROUTE_USBDAC | DSP_ROUTE_BTSINK)) ||
+         (sc->extra_route_mask & rbit) != 0u)) {
         int any_active = 0;
         for (int i = 0; i < sc->effect_count; i++) {
             if (!sc->effects[i].enabled) continue;
@@ -232,15 +234,27 @@ void dsp_host_stream_open(int src_rate, int out_rate, int rate_ratio,
                                       g_rt.rate_ratio, g_rt.channels, g_rt.route);
 }
 
-void dsp_host_stream_close(void) {
-    free_fallback_swr();
+void dsp_host_stream_close_route(const char *route) {
     pthread_mutex_lock(&g_rt.mu);
-    g_rt.stream_open = 0;
-    g_rt.pending_in_count = 0u;
-    g_rt.latency_frames = 0u;
-    g_rt.in_fallback = 0;
+    if (route && route[0] && (!g_rt.stream_open || strcmp(g_rt.route, route) != 0)) {
+        pthread_mutex_unlock(&g_rt.mu);
+        return;
+    }
+    g_rt.stream_open = 0; g_rt.pending_in_count = 0u;
+    g_rt.latency_frames = 0u; g_rt.in_fallback = 0;
     pthread_mutex_unlock(&g_rt.mu);
+    free_fallback_swr();
     dsp_supervisor_notify_stream_close();
+}
+
+void dsp_host_stream_close(void) { dsp_host_stream_close_route(NULL); }
+
+int dsp_host_route_active(const char *route) {
+    pthread_mutex_lock(&g_rt.mu);
+    int act = g_rt.stream_open && (g_rt.active != NULL || g_rt.pending_in_count > 0u) &&
+              (!route || !route[0] || strcmp(g_rt.route, route) == 0);
+    pthread_mutex_unlock(&g_rt.mu);
+    return act;
 }
 
 void dsp_host_on_discontinuity(void) {

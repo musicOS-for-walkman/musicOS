@@ -111,6 +111,12 @@ typedef struct {
 } DspProviderInfo;
 
 typedef struct {
+    int mix;
+    int usbdac;
+    int btsink;
+} DspExtraRoutes;
+
+typedef struct {
     int available;
     int enabled;
     char selected_provider[33];
@@ -125,6 +131,7 @@ typedef struct {
     char error[128];
     int provider_count;
     DspProviderInfo providers[DSP_MAX_PROVIDERS];
+    DspExtraRoutes extra_routes;
 } DspSnapshot;
 
 /* ---- Supervisor lifecycle (daemon.c / daemon_poll.c / daemon_power.c) ---- */
@@ -150,6 +157,8 @@ int dsp_select_provider(const char *provider_id);
 int dsp_set_effect(const char *provider_id, const char *effect_id,
                    int has_enabled, int enabled, const char *params_json);
 int dsp_reset_provider(const char *provider_id, const char *effect_id);
+int dsp_set_extra_routes(int has_mix, int mix, int has_usbdac, int usbdac,
+                         int has_btsink, int btsink);
 void dsp_config_flush(void);
 
 /* ---- Audio-engine RT API (audio.c / decoder.c / writer.c) ---- */
@@ -163,6 +172,8 @@ void dsp_host_query_output_spec(int src_rate, int channels, const char *route,
 void dsp_host_stream_open(int src_rate, int out_rate, int rate_ratio,
                           int channels, const char *route);
 void dsp_host_stream_close(void);
+void dsp_host_stream_close_route(const char *route);
+int  dsp_host_route_active(const char *route);
 void dsp_host_on_discontinuity(void);
 
 size_t dsp_host_pending_in_frames(void);
@@ -181,5 +192,17 @@ int dsp_host_eof_flush(int32_t *out, size_t out_cap, size_t *out_frames_out);
 uint32_t dsp_host_active_session_id(void);
 unsigned dsp_host_fault_count(void);
 int dsp_host_in_fallback(void);
+
+/* ---- Phase 3b optional extra-route bridges (dsp_routes.c) ---- */
+void dsp_routes_register_mix(void);
+void dsp_routes_unregister_mix(void);
+void dsp_route_usbdac_open(int rate);
+void dsp_route_usbdac_close(void);
+void dsp_route_usbdac_discontinuity(void);
+size_t dsp_route_usbdac_process(int32_t *pcm, size_t frames, size_t cap);
+void dsp_route_btsink_open(int rate);
+void dsp_route_btsink_close(void);
+void dsp_route_btsink_discontinuity(void);
+size_t dsp_route_btsink_process_s16(int16_t *pcm, size_t frames, size_t cap);
 
 #endif /* PLAYER_DAEMON_DSP_H */

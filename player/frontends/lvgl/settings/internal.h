@@ -421,6 +421,7 @@ typedef struct {              /* PAGE_DSP */
     lv_obj_t *master_sw;
     lv_obj_t *master_sub;
     lv_obj_t *err_label;
+    lv_obj_t *route_sw[3];
     lv_obj_t *eff_sw[MF_DSP_MAX_EFFECTS];
     lv_obj_t *eff_sub[MF_DSP_MAX_EFFECTS];
     SettingsDspCtrl ctrls[SETTINGS_DSP_MAX_CTRLS];

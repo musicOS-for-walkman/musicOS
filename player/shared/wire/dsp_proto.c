@@ -75,7 +75,9 @@ DspPcmFormat dsp_format_parse(const char *name) {
 int dsp_route_valid(const char *route) {
     if (!route) return 0;
     return strcmp(route, "wired") == 0 || strcmp(route, "bt") == 0 ||
-           strcmp(route, "airplay") == 0 || strcmp(route, "sim") == 0;
+           strcmp(route, "airplay") == 0 || strcmp(route, "sim") == 0 ||
+           strcmp(route, "mix") == 0 || strcmp(route, "usbdac") == 0 ||
+           strcmp(route, "btsink") == 0;
 }
 
 int dsp_spec_validate(uint32_t in_rate, uint32_t out_rate,
