@@ -95,7 +95,7 @@ ZIG_ENV   := TMPDIR=$(ZIG_TMP) ZIG_GLOBAL_CACHE_DIR=$(ZIG_CACHE) ZIG_LOCAL_CACHE
 LVGL_SRCS := $(shell find $(LVGL_DIR)/src -name '*.c' 2>/dev/null)
 LVGL_OBJS := $(patsubst $(LVGL_DIR)/src/%.c,$(BUILD)/lvgl/%.o,$(LVGL_SRCS))
 
-.PHONY: all fetch clean lvgl host host-deps wasm wasm-clean airplayd-dev airplayd-host airplay-test shell-dump-regress shell-dump-regress-record power-test display-config-test opt-reset-test audio-test sink-test visualizer-test eq-test jack-test queue-order-test hold-test theme-test volume-cal-test loudness-calc-test loudness-test loudness-target-test mix-test mix-engine-test volume-fader-test tone-test rate-probe rate-probe-host ui-ref ui-ref-dev ref-test ref-audit ui-classic ui-classic-dev classic-audit classic-wheel-test platform-test dsp-proto-test dsp-reverb-dev dsp-reverb-host dsp-mock-provider dsp-bench dsp-reverb-test dsp-host-test
+.PHONY: all fetch clean lvgl host host-deps wasm wasm-clean airplayd-dev airplayd-host airplay-test shell-dump-regress shell-dump-regress-record power-test display-config-test opt-reset-test audio-test sink-test visualizer-test eq-test jack-test queue-order-test hold-test theme-test volume-cal-test loudness-calc-test loudness-test loudness-target-test mix-test mix-engine-test volume-fader-test tone-test rate-probe rate-probe-host ui-ref ui-ref-dev ref-test ref-audit ui-classic ui-classic-dev classic-audit classic-wheel-test platform-test dsp-proto-test dsp-reverb-dev dsp-reverb-host dsp-mock-provider dsp-bench dsp-reverb-test dsp-host-test dsp-sdk-test
 
 ifeq ($(LVGL_SRCS),)
 all: fetch
@@ -155,7 +155,7 @@ CORESRCS := \
 	daemon/rpc/rpc_route.c daemon/rpc/rpc_bt.c daemon/rpc/rpc_wifi.c daemon/rpc/rpc_airplay.c daemon/rpc/rpc_web.c daemon/rpc/rpc_usbdac.c \
 	daemon/rpc/rpc_eq.c daemon/rpc/rpc_btsink.c daemon/rpc/rpc_storage.c \
 	daemon/rpc/rpc_dirs.c daemon/rpc/rpc_queue.c daemon/rpc/rpc_display.c daemon/rpc/rpc_region.c \
-	daemon/rpc/rpc_frontend_prefs.c \
+	daemon/rpc/rpc_frontend_prefs.c daemon/rpc/rpc_dsp.c \
 	daemon/rpc/rpc_events.c daemon/rpc/rpc_ack.c daemon/rpc/rpc_op.c \
 	daemon/rpc/rpc_async.c daemon/rpc/rpc_media_async.c \
 	daemon/audio/audio.c daemon/audio/audio_policy.c daemon/audio/audio_settings.c \
@@ -261,7 +261,7 @@ $(EGL_STUB_STAMP): ../scripts/gen-egl-stub.sh platform/include/musicos_platform/
 clean:
 	rm -rf build build-wm1a build-host build-host-wm1a build-host-asan build-wasm dist .tmp
 	rm -f $(HOST_BIN) musicos-player-host-wm1a musicos-ui-ref-host musicos-ui-classic-host 	      musicos-shell-host musicos-shell-min-host musicosd-host musicos-airplayd-host musicos-ctl 	      $(REF_DEV_BIN) $(CLASSIC_DEV_BIN) $(CLASSIC_WHEEL_TEST_BIN) $(RPC_TEST_BIN) $(RPC_INPROC_TEST_BIN) $(MF_TEST_BIN) 	      $(TAP_LIVE_TEST_BIN) $(SESSION_TEST_BIN) $(TAP_TEST_BIN) 	      $(LAUNCHER_TEST_BIN) $(JSON_TEST_BIN) $(PNG_TEST_BIN) $(ARTWORK_TEST_BIN) 	      $(SETTINGS_TEST_BIN) $(SETTINGS_FEATURES_TEST_BIN) $(POWER_TEST_BIN) $(WIFI_TEST_BIN) $(AIRPLAY_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(OPT_RESET_TEST_BIN) $(JACK_TEST_BIN) 	      $(AUDIO_TEST_BIN) $(MIX_ENGINE_TEST_BIN) $(SINK_TEST_BIN) 	      $(VOLUME_TEST_BIN) $(LOUDNESS_TARGET_TEST_BIN) $(VOLUME_CAL_TEST_BIN) 	      $(TONE_TEST_BIN) $(LOUDNESS_CALC_TEST_BIN) $(LOUDNESS_TEST_BIN) 	      $(MIX_TEST_BIN) $(VOLUME_FADER_TEST_BIN) $(VISUALIZER_TEST_BIN) 	      $(EQ_TEST_BIN) $(QUEUE_ORDER_TEST_BIN) $(HOLD_TEST_BIN) $(THEME_TEST_BIN) $(AUDIO_POLICY_TEST_BIN) 	      $(RATE_PROBE_BIN) $(RATE_PROBE_HOST_BIN) $(PLATFORM_TEST_BIN) $(DSP_PROTO_TEST_BIN) \
-	      $(DSP_REVERB_HOST_BIN) $(DSP_MOCK_BIN) $(DSP_BENCH_BIN) $(DSP_REVERB_TEST_BIN) $(DSP_HOST_TEST_BIN)
+	      $(DSP_REVERB_HOST_BIN) $(DSP_MOCK_BIN) $(DSP_BENCH_BIN) $(DSP_REVERB_TEST_BIN) $(DSP_HOST_TEST_BIN) $(DSP_SDK_TEST_BIN)
 	rm -f *.rgba *.ppm sdlaudio.raw
 
 # ---------------------------------------------------------------------------
@@ -1732,6 +1732,22 @@ frontend-prefs-test: tests/frontend_prefs_test.c platform/inproc/inproc_bridge.c
 	  $(HOST_CORE_ARCHIVE) $(HOST_LIBWIRE) $(HOST_LDLIBS)
 	./$(FRONTEND_PREFS_TEST_BIN)
 
+DSP_SDK_TEST_BIN := dsp_sdk_test
+
+dsp-sdk-test: tests/dsp_sdk_test.c platform/inproc/inproc_bridge.c platform/inproc/inproc_bridge.h \
+              $(DSP_REVERB_HOST_BIN) $(HOST_LIBFRONTEND) $(HOST_CORE_ARCHIVE) $(HOST_LIBWIRE) \
+              $(HOST_BUILD)/daemon/audio/out_sdl_daemon.o $(DAEMON_HOST_SIM)
+	@mkdir -p $(HOST_BUILD)
+	$(HOST_CC) $(HOST_CORE_CFLAGS) -Isdk/include -Ishared/wire/include \
+	  -c tests/dsp_sdk_test.c -o $(HOST_BUILD)/dsp_sdk_test.o
+	$(HOST_CC) $(HOST_CORE_CFLAGS) -Isdk/include -Ishared/wire/include \
+	  -c platform/inproc/inproc_bridge.c -o $(HOST_BUILD)/inproc_bridge.o
+	$(HOST_CXX) -o $(DSP_SDK_TEST_BIN) $(HOST_BUILD)/dsp_sdk_test.o \
+	  $(HOST_BUILD)/inproc_bridge.o $(HOST_LIBFRONTEND) \
+	  $(HOST_BUILD)/daemon/audio/out_sdl_daemon.o $(DAEMON_HOST_SIM) \
+	  $(HOST_CORE_ARCHIVE) $(HOST_LIBWIRE) $(HOST_LDLIBS)
+	./$(DSP_SDK_TEST_BIN)
+
 tone-test: tests/tone_test.c daemon/media/media.c daemon/media/media.h daemon/media/taglib_probe.h $(HOST_BUILD)/daemon/media/taglib_probe.o
 	$(HOST_CC) -O2 -g -Wall -Wextra -Wno-unused-parameter -DMUSICOS_HOST \
 	  -I. -o $(TONE_TEST_BIN) tests/tone_test.c daemon/media/media.c $(HOST_BUILD)/daemon/media/taglib_probe.o \
@@ -1860,7 +1876,7 @@ HOST_TEST_BINS := $(POWER_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(OPT_RESET_TEST_
                   $(FRONTEND_PREFS_TEST_BIN) $(LIBRARY_ROOT_TEST_BIN) \
                   $(ARTWORK_TEST_BIN) $(PNG_TEST_BIN) $(JSON_TEST_BIN) \
                   $(RPC_TEST_BIN) $(RPC_INPROC_TEST_BIN) $(MF_TEST_BIN) $(LAUNCHER_TEST_BIN) \
-                  $(TAP_TEST_BIN) $(SFX_TEST_BIN) $(DSP_PROTO_TEST_BIN) $(DSP_REVERB_TEST_BIN) $(DSP_HOST_TEST_BIN) $(PLATFORM_TEST_BIN) $(CLASSIC_WHEEL_TEST_BIN)
+                  $(TAP_TEST_BIN) $(SFX_TEST_BIN) $(DSP_PROTO_TEST_BIN) $(DSP_REVERB_TEST_BIN) $(DSP_HOST_TEST_BIN) $(DSP_SDK_TEST_BIN) $(PLATFORM_TEST_BIN) $(CLASSIC_WHEEL_TEST_BIN)
 
 SAN_TESTS := audio-policy-test power-test display-config-test opt-reset-test jack-test \
              audio-test mix-engine-test sink-test volume-test \
@@ -1869,7 +1885,7 @@ SAN_TESTS := audio-policy-test power-test display-config-test opt-reset-test jac
              visualizer-test eq-test queue-order-test hold-test theme-test settings-test settings-features-test \
              frontend-prefs-test library-root-test \
              artwork-test png-test json-test rpc-test mf-test launcher-test \
-             tap-test sfx-shm-test dsp-proto-test dsp-reverb-test dsp-host-test platform-test classic-wheel-test
+             tap-test sfx-shm-test dsp-proto-test dsp-reverb-test dsp-host-test dsp-sdk-test platform-test classic-wheel-test
 
 SAN_ENV := ASAN_OPTIONS=detect_leaks=0:abort_on_error=0 \
            UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=0

@@ -88,7 +88,7 @@ int rpc_method_is_mutating(const char *method) {
         "usbdac.get", "usbdac.scope", "btsink.get", "btsink.scope",
         "route.get", "artwork.resolve",
         "loudness.get", "library.stats", "library.scan_status",
-        "eq.apply_result", "eq.profile_list", "frontend.prefs_get",
+        "eq.apply_result", "eq.profile_list", "frontend.prefs_get", "dsp.get",
         NULL
     };
     for (int i = 0; reads[i]; i++)
@@ -108,6 +108,7 @@ int rpc_method_is_mutating(const char *method) {
            !strncmp(method, "storage.", 8) ||
            !strncmp(method, "usb.", 4) ||
            !strncmp(method, "eq.", 3) ||
+           !strncmp(method, "dsp.", 4) ||
            !strncmp(method, "route.", 6) ||
            !strncmp(method, "btsink.", 7) ||
            !strncmp(method, "usbdac.", 7) ||

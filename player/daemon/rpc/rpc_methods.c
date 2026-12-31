@@ -562,7 +562,7 @@ const RpcMethod *rpc_find_method(const char *method) {
         rpc_airplay_methods, rpc_web_methods, rpc_usbdac_methods,
         rpc_eq_methods, rpc_btsink_methods, rpc_storage_methods,
         rpc_dirs_methods, rpc_queue_methods, rpc_display_methods,
-        rpc_region_methods, rpc_frontend_prefs_methods
+        rpc_region_methods, rpc_frontend_prefs_methods, rpc_dsp_methods
     };
     for (size_t t = 0; t < sizeof(k_tables) / sizeof(k_tables[0]); t++) {
         for (size_t i = 0; k_tables[t][i].method; i++)

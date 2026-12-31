@@ -218,6 +218,8 @@ extern const RpcMethod rpc_queue_methods[];
 extern const RpcMethod rpc_display_methods[];
 extern const RpcMethod rpc_region_methods[];
 extern const RpcMethod rpc_frontend_prefs_methods[];
+extern const RpcMethod rpc_dsp_methods[];
+void rpc_dsp_emit_changed(RpcServer *srv);
 void rpc_region_init(void);
 void rpc_region_trigger_ntp_auto(void);
 int rpc_m_display_get(RpcServer *srv, RpcClient *c, const JsonVal *params,

@@ -145,6 +145,8 @@ void daemon_poll(MusicosDaemon *d, int timeout_ms) {
     if (now - d->last_tick_ms >= 100) {
         d->last_tick_ms = now;
         core_tick_audio(&d->core);
+        if (dsp_supervisor_take_dirty())
+            rpc_dsp_emit_changed(d->rpc);
         if (dsp_supervisor_take_reopen_needed() &&
             audio_active() && !audio_cal_active() && !audio_mix_active() &&
             d->core.meta.audio_file[0]) {

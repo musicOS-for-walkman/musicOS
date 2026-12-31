@@ -101,6 +101,9 @@ void core_write_snapshot(PlayerCore *core, JsonWriter *w) {
                            NULL };
     for (int i = 0; caps[i]; i++) json_str(w, NULL, caps[i]);
     if (core_eq_available()) json_str(w, NULL, "hw_peq");
+#ifndef MUSICOS_WASM
+    json_str(w, NULL, "dsp");
+#endif
     json_arr_close(w);
 
     core_write_playback(core, w);

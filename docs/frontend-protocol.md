@@ -196,6 +196,11 @@ Request parameters: `protocol_version: 2` (integer, must equal `2`), `client` (s
 | `frontend.settings_register` | W | Register declarative custom setting schema for `namespace` and return persisted values (`primary` / `controller` only; [RFC-0002](rfcs/0002-frontend-custom-settings.md)) |
 | `frontend.prefs_get` | R | Read custom setting schema and persisted values for one `namespace`, or list all registered frontends when omitted |
 | `frontend.prefs_set` | W | Validate, merge, and atomically persist custom `values` for `namespace` (`primary` / `controller` / `webd`; emits `frontend.prefs_changed`) |
+| `dsp.get` | R | Current external DSP provider snapshot: `available`, `enabled`, `selected_provider`, `active_provider`, `state`, `bypass_reason`, `latency_frames`, `latency_ms`, `in_rate`, `out_rate`, `headroom_db`, `error`, and `providers[]` effect/parameter schemas ([RFC-0004](rfcs/0004-generic-dsp-providers.md)) |
+| `dsp.set_enabled` | W | Toggle master DSP enable (`enabled: true\|false`); persists preference and starts/bypasses selected provider (`primary` / `controller` / `webd`; emits `dsp.changed`) |
+| `dsp.select` | W | Select active DSP provider (`provider_id`), preserving per-provider saved parameters (`primary` / `controller` / `webd`; emits `dsp.changed`) |
+| `dsp.set_effect` | W | Update one effect's `enabled` flag and/or `params` map for `provider_id`/`effect_id` (`BAD_PARAMS` on unknown key or out-of-range value; `primary` / `controller` / `webd`; emits `dsp.changed`) |
+| `dsp.reset` | W | Reset one effect (`effect_id`) or an entire provider (`provider_id`) back to declared defaults (`primary` / `controller` / `webd`; emits `dsp.changed`) |
 
 ## 6. Events
 
@@ -222,6 +227,7 @@ Wire format (no `id` field):
 | `web.quiesce` | Storage quiesce requested before UMS/unmount | `quiesce_id`, `storage_busy` |
 | `web.revoke_all` | All sessions/tokens revoked on device | `reason` |
 | `eq.changed` | EQ curve, clock family, or apply state change | Same shape as `eq.get` |
+| `dsp.changed` | DSP enabled state, active provider, per-effect effective state, bypass reason, rate, error, or params change | Same shape as `dsp.get` |
 | `power.battery` | Sampled fuel-gauge update | Percentage, millivolts, charging state |
 | `power.screen_off` | Panel power-off transition | `ack_id`, target state |
 | `power.screen_on` | Panel power-on transition | `ack_id`, target state |

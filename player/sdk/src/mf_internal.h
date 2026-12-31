@@ -78,7 +78,8 @@ typedef enum MfReqKind {
     MF_REQ_POWER_CONFIG,
     MF_REQ_LOUDNESS,
     MF_REQ_FRONTEND_PREFS,
-    MF_REQ_OPT_USAGE
+    MF_REQ_OPT_USAGE,
+    MF_REQ_DSP
 } MfReqKind;
 
 /* One outstanding request.  Kept until its response arrives (or the
@@ -279,6 +280,7 @@ struct MfClient {
     void *sfx_writer;            /* RFC-0001: SfxWriter*, opened lazily */
     uint32_t sfx_writer_epoch;   /* epoch bound to sfx_writer */
     MfPrefSnapshot *prefs;       /* RFC-0002: cached frontend prefs snapshot */
+    MfDspView *dsp;              /* RFC-0004: cached external DSP snapshot */
     MfLoudnessEntry loudness[MF_LOUDNESS_CACHE_MAX];
     uint32_t loudness_clock;
 
@@ -378,6 +380,10 @@ void mf__prefs_free(MfClient *mf);
 void mf__handle_prefs_response(MfClient *mf, MfOpId op, const JsonVal *root,
                                const JsonVal *errv);
 void mf__apply_prefs_event(MfClient *mf, uint32_t seq, const JsonVal *data);
+void mf__dsp_free(MfClient *mf);
+void mf__handle_dsp_response(MfClient *mf, MfOpId op, const JsonVal *root,
+                             const JsonVal *errv);
+void mf__apply_dsp_event(MfClient *mf, const JsonVal *data);
 void mf__handle_loudness_response(MfClient *mf, const char *path,
                                   const JsonVal *root, const JsonVal *errv);
 void mf__emit_ext(MfClient *mf, MfExtDomain domain, MfDirtyFlags dirty);
