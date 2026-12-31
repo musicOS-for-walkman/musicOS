@@ -6,6 +6,7 @@
  */
 #include "daemon/audio/audio.h"
 #include "daemon/audio/engine.h"
+#include "daemon/dsp/dsp.h"
 #include "shared/log.h"
 
 #include <libavutil/channel_layout.h>
@@ -96,7 +97,7 @@ int decoder_next_track(void) {
      * BT output is always resampled to the negotiated codec rate, so a
      * different source rate/channel count is still a gapless switch. */
     int same = (g_eng.bt_output || g_eng.airplay_output) ? 1
-               : (nd->rate == g_eng.rate && nd->channels == g_eng.channels &&
+               : (nd->rate == g_eng.src_rate && nd->channels == g_eng.src_channels &&
                   nd->bits == g_eng.src_bits);
     if (!g_eng.run || !same) {
         pthread_mutex_unlock(&g_eng.mu);
@@ -110,7 +111,9 @@ int decoder_next_track(void) {
         return 0;
     }
 
-    size_t target = g_eng.stream_written + g_eng.fifo_count + g_eng.writer_inflight;
+    size_t ratio = (size_t)(g_eng.dsp_ratio > 0 ? g_eng.dsp_ratio : 1);
+    size_t target = g_eng.stream_written + g_eng.writer_inflight +
+                    (g_eng.fifo_count + dsp_host_pending_in_frames()) * ratio;
     g_eng.boundary_pending = 1;
     g_eng.boundary_target = target;
     snprintf(g_eng.boundary_path, sizeof(g_eng.boundary_path), "%s", next);

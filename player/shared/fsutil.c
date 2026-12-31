@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <unistd.h>
@@ -287,10 +288,30 @@ pid_t proc_spawn(const char *path, char *const argv[], unsigned flags) {
 pid_t proc_spawn_as(const char *path, char *const argv[], unsigned flags,
                     uid_t uid, gid_t gid, const gid_t *supp_gids,
                     size_t n_supp) {
+    ProcSpawnOpts opts;
+    memset(&opts, 0, sizeof(opts));
+    opts.uid = uid;
+    opts.gid = gid;
+    opts.supp_gids = supp_gids;
+    opts.n_supp = n_supp;
+    return proc_spawn_opts(path, argv, flags, &opts);
+}
+
+pid_t proc_spawn_opts(const char *path, char *const argv[], unsigned flags,
+                      const ProcSpawnOpts *opts) {
     if (!path || !path[0] || !argv || !argv[0]) {
         errno = EINVAL;
         return -1;
     }
+    uid_t uid = opts ? opts->uid : (uid_t)-1;
+    gid_t gid = opts ? opts->gid : (gid_t)-1;
+    const gid_t *supp_gids = opts ? opts->supp_gids : NULL;
+    size_t n_supp = opts ? opts->n_supp : 0;
+    int has_nice = opts ? opts->has_nice : 0;
+    int nice_val = opts ? opts->nice_val : 0;
+    unsigned rlimit_nofile = opts ? opts->rlimit_nofile : 0;
+    char *const *envp = opts ? opts->envp : NULL;
+
     /* The write end is close-on-exec, so a successful execv leaves the parent
      * reading EOF while an execv failure still delivers errno. */
     int errp[2] = { -1, -1 };
@@ -332,6 +353,12 @@ pid_t proc_spawn_as(const char *path, char *const argv[], unsigned flags,
             }
         }
         close_inherited(errp[1], -1);
+        /* Raise priority before setuid() since unprivileged users lack CAP_SYS_NICE. */
+        if (has_nice) (void)setpriority(PRIO_PROCESS, 0, nice_val);
+        if (rlimit_nofile > 0) {
+            struct rlimit rl = { (rlim_t)rlimit_nofile, (rlim_t)rlimit_nofile };
+            (void)setrlimit(RLIMIT_NOFILE, &rl);
+        }
         if (drop_priv) {
             if (setgroups(n_supp, n_supp > 0 ? supp_gids : NULL) != 0 ||
                 setgid(gid != (gid_t)-1 ? gid : (gid_t)uid) != 0 ||
@@ -344,7 +371,8 @@ pid_t proc_spawn_as(const char *path, char *const argv[], unsigned flags,
                 _exit(127);
             }
         }
-        execv(path, argv);
+        if (envp) execve(path, argv, envp);
+        else execv(path, argv);
         int e = errno;
         if (errp[1] >= 0) {
             ssize_t ignored = write(errp[1], &e, sizeof(e));
@@ -485,6 +513,16 @@ pid_t proc_spawn_as(const char *path, char *const argv[], unsigned flags,
     (void)gid;
     (void)supp_gids;
     (void)n_supp;
+    errno = ENOSYS;
+    return -1;
+}
+
+pid_t proc_spawn_opts(const char *path, char *const argv[], unsigned flags,
+                      const ProcSpawnOpts *opts) {
+    (void)path;
+    (void)argv;
+    (void)flags;
+    (void)opts;
     errno = ENOSYS;
     return -1;
 }

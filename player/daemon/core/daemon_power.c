@@ -21,6 +21,7 @@
 
 #include "daemon/audio/audio.h"
 #include "daemon/audio/sfx.h"
+#include "daemon/dsp/dsp.h"
 #include "daemon/audio/audio_settings.h"
 #include "daemon/bt/backend.h"
 #include "daemon/wifi/backend.h"
@@ -100,6 +101,7 @@ static int ph_prepare_suspend(void *ctx) {
         d->bt_hci_down = 1;
     audio_settings_flush();
     volume_state_flush();
+    dsp_supervisor_suspend();
     audio_sfx_idle_preempt();
     audio_sfx_discard();
     core_suspend_audio(&d->core);
@@ -183,6 +185,7 @@ static void ph_prepare_shutdown(void *ctx, int reboot) {
     session_save(&d->core);
     audio_sfx_idle_preempt();
     audio_stop();
+    dsp_supervisor_shutdown();
     sync();
 }
 static void ph_low_battery_warn(void *ctx, const PowerBattery *b,

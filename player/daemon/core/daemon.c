@@ -27,6 +27,7 @@
 #include <unistd.h>
 
 #include "daemon/audio/audio.h"
+#include "daemon/dsp/dsp.h"
 #include "daemon/bt/backend.h"
 #include "daemon/wifi/backend.h"
 #include "daemon/airplay/backend.h"
@@ -43,7 +44,6 @@
 #include "daemon/core/usbdac_handover.h"
 #include "daemon/audio/audio_settings.h"
 #include "daemon/usbdac/backend.h"
-#include "daemon/audio/audio.h"
 
 int artwork_take_ready(char *out, size_t cap, int *side);
 void artwork_shutdown(void);
@@ -379,6 +379,7 @@ MusicosDaemon *daemon_start(const DaemonOptions *opt) {
     LOG_I("daemon", "key devices=%d\n", keys);
     audio_set_rate_cb(core_eq_service_set_rate);   /* follow the output clock family */
     core_eq_service_init();
+    dsp_supervisor_start();
     /* The analyzer DB lives here; without init every lookup says 未分析. */
     loudness_init();
     loudness_set_ready_cb(audio_loudness_ready);
@@ -481,6 +482,7 @@ void daemon_stop(MusicosDaemon *d) {
         audio_settings_flush();
     }
     core_eq_service_shutdown();
+    dsp_supervisor_shutdown();
     loudness_shutdown();
     artwork_shutdown();
     keys_close();

@@ -23,6 +23,7 @@
 
 #include "daemon/audio/audio.h"
 #include "daemon/audio/sfx.h"
+#include "daemon/dsp/dsp.h"
 #include "daemon/bt/addon.h"
 #include "daemon/bt/backend.h"
 #include "daemon/bt/prefs.h"
@@ -144,6 +145,19 @@ void daemon_poll(MusicosDaemon *d, int timeout_ms) {
     if (now - d->last_tick_ms >= 100) {
         d->last_tick_ms = now;
         core_tick_audio(&d->core);
+        if (dsp_supervisor_take_reopen_needed() &&
+            audio_active() && !audio_cal_active() && !audio_mix_active() &&
+            d->core.meta.audio_file[0]) {
+            double pos = audio_position_seconds();
+            int was_paused = !audio_playing();
+            int rc = was_paused
+                ? audio_start_at_paused(d->core.meta.audio_file, pos)
+                : audio_start_at(d->core.meta.audio_file, pos);
+            if (rc == 0) {
+                audio_set_volume(d->core.volume);
+                core_queue_arm_engine(&d->core);
+            }
+        }
         /* Heartbeat makes a lost tail event visible: the next beat's seq is
          * not contiguous, so the shell re-pulls the snapshot (P0-05). */
         if (now - d->next_heartbeat_ms >= 5000) {
@@ -440,6 +454,7 @@ void daemon_poll(MusicosDaemon *d, int timeout_ms) {
             session_tick(&d->core);
             volume_state_tick();
             audio_settings_tick();
+            dsp_supervisor_tick();
         }
         daemon_refresh_tap_flags(d);
         if (d->power) {

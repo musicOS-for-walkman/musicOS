@@ -80,3 +80,4 @@ musicos-dsp-reverb-host
 dsp_mock_provider
 dsp_bench
 dsp_reverb_test
+dsp_host_test
