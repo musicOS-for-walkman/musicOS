@@ -58,13 +58,12 @@ decoder_thread -> g_eng.fifo (<= 1 s @ src_rate)
        6. Hardware DAC (wired only)    (CXD3778GF 5-band PEQ tone RAM + 0..120 hardware volume table)
 ```
 
-**Why a single `writer_thread` stage (even for upsampling DSPs)?**
+**Why a single `writer_thread` stage (and explicit buffering trade-off)?**
 - **Single IPC hop for multi-effect providers**: A provider that chains an upsampling effect and a post-upsample effect runs both in one session round-trip rather than splitting across `decoder_thread` and `writer_thread` with two helper processes.
-- **Responsive controls**: Keeping DSP after `g_eng.fifo` keeps same-rate toggle and parameter changes within the ~100 ms ALSA output buffer instead of ~1.1 s (FIFO + ALSA) lag.
-- **Lower FIFO memory**: Buffering `g_eng.fifo` at `src_rate` (e.g., 44.1 kHz) instead of 4x `out_rate` (176.4 kHz) uses 4x less RAM (~352 KiB vs. ~1.4 MiB).
-- **Clean `writer.c` locking**: `dsp_host.c` owns any fixed-block accumulation buffer internally; `writer.c` never needs to drop `g_eng.mu` per chunk to query provider state or send synchronous control messages.
-- **Dry UI SFX & clean output invariants**: UI clicks ([RFC-0001](0001-frontend-sfx-shm.md)) mix downstream of DSP; `channel_dsp` accessibility mono/balance and hardware DAC volume remain downstream of DSP, preserving full 32-bit headroom at low listening levels.
-- **Bit-depth promotion & rate negotiation on wired output**: At stream open (`audio.c`), `dsp_host_query_output_spec()` performs a lock-free in-memory lookup of the active provider's negotiated `rate_ratio` (`1`, `2`, or `4`) for `(src_rate, channels, route)` without blocking on IPC. On wired `hw:0,0`:
+- **Responsive controls & lower FIFO memory**: Keeping DSP after `g_eng.fifo` keeps same-rate toggle and parameter changes within the ~100 ms ALSA output buffer instead of ~1.1 s (FIFO + ALSA) lag, and keeps `g_eng.fifo` at `src_rate` (4x less RAM than a 176.4 kHz FIFO: ~352 KiB vs. ~1.4 MiB).
+- **Clean `writer.c` locking & output invariants**: `dsp_host.c` owns any fixed-block accumulation buffer internally; `writer.c` never drops `g_eng.mu` per chunk for provider control queries. UI clicks ([RFC-0001](0001-frontend-sfx-shm.md)), `channel_dsp` mono/balance, and hardware DAC volume remain downstream of DSP.
+- **Reduced buffering margin trade-off (explicit validation requirement)**: In PR #14's prototype, 4x upsampling ran in `decoder_thread` *before* `g_eng.fifo`, giving it up to ~1 s of FIFO cushion to absorb CPU spikes. Moving upsampling into `writer_thread` reduces the available spike-absorption margin to the **~100 ms ALSA output buffer** (`out_alsa.c`). Phase 1 real-device verification must therefore validate this unified `writer_thread` stage under representative heavy workloads modeled after PR #14 (~50–60% single-core load, 512→2048 fixed blocks, concurrent UI scrolling on ZX300A/WM1A); if hardware tests show unacceptable xruns even with SHM zero-copy and `nice -10`, fallback mitigations (such as increasing ALSA buffer margin or adding a decoupled pre-output queue) will be evaluated based on measured data.
+- **Bit-depth promotion & rate negotiation on wired output**: At stream open (`audio.c`), `dsp_host_query_output_spec()` performs a lock-free in-memory lookup of the active provider's expected overall `rate_ratio` (`1`, `2`, or `4`) for `(src_rate, channels, route)` without blocking on IPC. On wired `hw:0,0`:
   - `g_eng.rate = g_eng.src_rate * rate_ratio` (bounded to `<= 192000` Hz; stays in the same 44.1k/48k hardware EQ clock family).
   - When any DSP effect is active on wired output, `spec.bits` is promoted to 32-bit (falling back via `pick_format()` in `out_alsa.c` if needed) so 16-bit sources processed in 32-bit DSP keep full dynamic range into the DAC.
 
@@ -81,23 +80,28 @@ decoder_thread -> g_eng.fifo (<= 1 s @ src_rate)
 | Exclusive USB DAC (`uac_stream.c`) & BT Receiver (`btsink/backend.c`) | **Bypassed in Phase 1** (`route_unsupported`) | Separate real-time capture/playback threads with tight drift-control and `HZ=100` ALSA jiffies guards; deferred to Phase 3. |
 | Emscripten WASM (`MUSICOS_WASM`) | **Stubbed unavailable** | No external child processes in WASM; compiles cleanly with `available = false`. |
 
-**Format, block-size, and headroom rules**:
+**Format, block-size, internal pipeline, and headroom rules**:
+- **Provider-owned internal pipeline**: When a provider exposes multiple effects, the **provider** owns internal effect ordering, intermediate formats/buffers, inter-effect headroom staging, and internal block-size coordination. `musicosd` negotiates **only the single overall session input/output contract** (`in_rate`, `out_rate`, `rate_ratio`, `format`, `channels`, `fixed_block_frames`).
 - **Wire PCM formats**: `DSP_FMT_S32_LE` (mandatory host baseline, zero conversion from `writer.c`), `DSP_FMT_F32_LE` (host converts `S32_LE ↔ F32_LE` with `NaN`/`±Inf` → `0.0f` sanitization and `[-1.0f, +1.0f]` clamping on return), and `DSP_FMT_S16_LE`.
 - **Unsupported format bypass**: If the active stream's sample rate or channel count is not supported by an effect (e.g., an upsampling effect restricted to 44.1/48 kHz while playing a 96 kHz FLAC), that effect enters **`bypassed (unsupported_format)`** while other compatible effects in the same provider remain **`active`**. `musicosd` never silently downsamples hi-res streams to fit a narrower DSP.
 - **Fixed block sizes (`block_frames_by_rate`)**: Providers may declare either `flexible` block sizing (`min_block_frames..max_block_frames`) or `fixed` exact block sizes per input sample rate (e.g., `44100/48000 -> 512`, `88200/96000 -> 1024`, `176400/192000 -> 2048`). When `fixed` is negotiated, `dsp_host.c` accumulates input frames in a pre-allocated ring and dispatches exact `fixed_block_frames` blocks to the provider.
-- **Headroom attenuation**: Upsampling filters and harmonic/reverb effects can raise inter-sample peaks above 0 dBFS on full-scale masters. Each effect may declare optional `headroom_db` (e.g. `-2.0..0.0` dB) and whether the provider applies it internally or requests host-side pre-attenuation; the host always enforces final saturation (`INT32_MIN..INT32_MAX`) and tracks `DSP_RSP_FLAG_CLIPPED`.
+- **Headroom attenuation**: Upsampling filters and harmonic/reverb effects can raise inter-sample peaks above 0 dBFS on full-scale masters. Each effect (or the overall session) may declare optional `headroom_db` (e.g. `-2.0..0.0` dB) and whether the provider applies it internally or requests host-side pre-attenuation; the host always enforces final saturation (`INT32_MIN..INT32_MAX`) and tracks `DSP_RSP_FLAG_CLIPPED`.
 
-### 3.3 Stream Lifecycle, Gapless, Fallback & Discontinuity Semantics
+### 3.3 Frame Accounting, Latency, EOF, Gapless & Fallback Semantics
+
+**Frame coordinate domains**:
+- `g_eng.fifo` and `dsp_host`'s internal fixed-block accumulation buffer (`pending_in`) count frames in **`src_rate`**.
+- `g_eng.stream_written`, `g_eng.track_start_written`, `g_eng.writer_inflight`, `g_eng.boundary_target`, and `out_delay_frames()` count frames in **`out_rate` (`g_eng.rate = src_rate * rate_ratio`)**, matching `audio_position_seconds()` (`audio.c`).
+- `out_delay_frames()` returns `ops->delay_frames() + (long)pending_in * rate_ratio + provider_latency_frames` (all in `out_rate` frames; clamped `>= 0`).
 
 | Event | Host Behavior |
 |---|---|
-| **Stream open / rate or format change** | `audio.c` queries expected `rate_ratio` from in-memory provider capabilities without blocking RPCs and opens the output at `out_rate = src_rate * rate_ratio`. If a matching `DspDataSession` is not yet published (e.g., provider still warming up), `writer_thread` immediately plays dry audio (using `libswresample` if `rate_ratio > 1`) and transitions smoothly once ready. |
-| **Same-spec gapless track switch** (`decoder.c`) | `decoder_next_track()` compares `nd->rate == g_eng.src_rate` (source-to-source, **not** `nd->rate == g_eng.rate`) so gapless playback continues uninterrupted even under `2x`/`4x` upsampling. `boundary_target` accounts for any pending frames in `dsp_host`'s fixed-block accumulation buffer (`pending_in * rate_ratio`). |
-| **Mid-stream failure fallback (`rate_ratio == 1` vs. `> 1`)** | On timeout, `POLLHUP`, or error: for `rate_ratio == 1`, `writer_thread` immediately outputs untouched dry `in_pcm`. For `rate_ratio > 1` (output already open at `2x`/`4x`), `dsp_host` transparently falls back to a lazily initialized `libswresample` plain upsampler (`src_rate -> out_rate`) for the rest of the stream so playback never changes pitch/speed or stops. |
-| **Toggle / parameter change during playback** | Same-rate (`out_rate` unchanged): applied live with a 10 ms linear wet/dry crossfade on enable/disable. Rate-changing (`out_rate` changed): `musicosd` reopens the current track at its audible position (`audio_start_at` / `audio_start_at_paused`) and re-arms next-track prefetch (`core_queue_arm_engine()`), preserving paused state if paused. |
-| **Seek / pause-drop (`pause_dropped = 1`) / stop / handover** | Clears `dsp_host`'s accumulation buffer and sets atomic `need_reset`, attaching `DSP_BLOCK_FLAG_RESET` to the next `DspBlockReq` (zero control-plane blocking). On `stop` / `audio_mix_enter()`, the active data session detaches well within `handover_wait_writer()`'s 500 ms budget. |
-| **True EOF drain (`drain == 1`)** | If `dsp_host` holds a partial fixed-block remainder (`have > 0`), it zero-pads to `fixed_block_frames`, runs one final block, and trims output to exact `have * rate_ratio` frames (preserving exact track length). If `supports_drain == true` and `latency_frames > 0`, it may additionally drain up to `min(latency_frames, out_rate / 10)` (capped at 100 ms) with `DSP_BLOCK_FLAG_DRAIN`. |
-| **Audible position & latency accounting** | `dsp_host_latency_frames()` returns `(pending_in_frames * rate_ratio) + provider_latency_frames` (in `out_rate` frames; 0 when bypassed). `out_delay_frames()` in `audio.c` adds this delay so `audio_position_seconds()` and `commit_boundary_locked()` stay accurate. |
+| **Stream open / rate or format change** | `audio.c` queries expected overall `rate_ratio` from in-memory provider capabilities without blocking RPCs and opens the output at `out_rate = src_rate * rate_ratio`. If a matching `DspDataSession` is not yet published (e.g., provider still warming up), `writer_thread` immediately plays dry audio (using `libswresample` if `rate_ratio > 1`) and attaches the session once ready. |
+| **Same-spec gapless track switch** (`decoder.c`) | `decoder_next_track()` compares `nd->rate == g_eng.src_rate && nd->channels == g_eng.src_channels && nd->bits == g_eng.src_bits` (source-to-source, **not** `nd->rate == g_eng.rate`) so gapless playback continues under `2x`/`4x` upsampling. `boundary_target` is computed in `out_rate` frames as `stream_written + writer_inflight + (fifo_count + pending_in) * rate_ratio`. Partial fixed-block frames carry across same-spec boundaries without zero-padding or state reset. |
+| **Mid-stream fault & fallback (continuous & safe > seamless)** | Any data-plane watchdog timeout, `POLLHUP`, provider error, or frozen-spec protocol violation **immediately invalidates the active `DspDataSession`** (its SHM mapping is retired and never reused). `writer_thread` immediately drains any uncommitted `pending_in` and processes subsequent FIFO frames via dry passthrough (`rate_ratio == 1`) or a lazily initialized `libswresample` plain upsampler (`src_rate -> out_rate` when `rate_ratio > 1`) until the stream ends or reopens. **Policy**: Continuous, pitch-accurate, safe playback takes priority over seamless fault recovery—a brief transient, headroom level step, or minor sample-count/tail discrepancy across a fault boundary is explicitly acceptable. |
+| **Toggle / parameter change during playback** | Changes that preserve the frozen session spec (`out_rate`, `format`, `channels`, `fixed_block_frames` unchanged) apply live via `dsp.set_config` (with a 10 ms wet/dry crossfade on enable/disable). Changes that alter the session spec (reported by the provider via `needs_reopen: true` without mutating the running session) cause `musicosd` to close the session, reopen the track at its audible position (`audio_start_at` / `audio_start_at_paused`), re-arm next-track prefetch (`core_queue_arm_engine()`), and open a fresh session—preserving paused state if paused. |
+| **Seek / pause-drop (`pause_dropped = 1`) / stop / handover** | Clears `pending_in` (and resets any fallback `SwrContext`) and sets atomic `need_reset`, attaching `DSP_BLOCK_FLAG_RESET` to the next `DspBlockReq` (zero control-plane blocking). On `stop` / `audio_mix_enter()`, the active data session detaches well within `handover_wait_writer()`'s 500 ms budget. |
+| **True EOF (`drain == 1`)** | When `decode_done && fifo_count == 0`, if `pending_in > 0`, `dsp_host` zero-pads to `fixed_block_frames`, runs one final block, and emits exact `pending_in * rate_ratio` frames (trimming the padded tail to preserve exact track duration). When `supports_drain == true` and `provider_latency_frames > 0` (and not stopping/seeking), it may additionally feed up to `min(provider_latency_frames, out_rate / 10)` (capped at 100 ms) zero frames with `DSP_BLOCK_FLAG_DRAIN`. |
 | **Mem suspend / shutdown** (`daemon_power.c`) | `ph_prepare_suspend()` and `ph_prepare_shutdown()` call `dsp_supervisor_suspend()` / `dsp_supervisor_shutdown()` to cleanly close sessions and terminate the child provider before freeze/power-off, mirroring `airplay_backend_suspend()` and `web_backend_suspend()`. |
 
 ## 4. Threading & Supervision Architecture
@@ -121,7 +125,7 @@ Providers are launched by `musicosd` via `proc_spawn_as()` rather than run perma
 - **Zero idle overhead when disabled**: When DSP is off (default), no provider process runs and zero RAM or wakeups are consumed.
 - **No track-start stall when enabled**: When `enabled == 1` in `dsp.json`, `daemon_start()` triggers asynchronous pre-warming on `dsp_supervisor` so heavy external libraries (~1 s cold load on Cortex-A7) are already ready before playback begins, without blocking RPCs.
 - **Real-time priority with privilege drop**: Because `out_alsa.c` uses a 100 ms output buffer and an unprivileged process lacks `CAP_SYS_NICE`, `musicosd` sets `nice = -10` in the child **before** dropping privileges to `musicos-dsp` (UID/GID 3021).
-- **Clean crash containment**: Exponential restart backoff (1 s → 3 s → 10 s; >3 crashes in 30 s latches `state = "error"` until user action; sustained healthy processing resets the failure counter).
+- **Clean crash & timeout containment**: On any data-plane watchdog timeout or protocol error, `writer_thread` immediately invalidates the active `DspDataSession` (closing `data_fd`, unmapping SHM without reusing it, and waking `dsp_supervisor`). `dsp_supervisor` kills/reaps the wedged child, applies exponential restart backoff (1 s → 3 s → 10 s; >3 session faults in 30 s latches `state = "error"` until user action; sustained healthy processing resets the counter), and creates a **fresh SHM object, `socketpair`, and `session_id`** for any recovery.
 
 ## 5. Generic DSP Provider Protocol (MIT)
 
@@ -195,20 +199,22 @@ typedef struct {
 } DspBlockRsp;
 ```
 
-**Separate `in_pcm` and `out_pcm` buffers**: Keeping input and output disjoint (~65 KiB total) handles both 1:1 and `2x`/`4x` upsampling without overwriting input frames, and guarantees that a timeout, error, or mid-block crash never corrupts the host's dry audio buffer. For `DSP_FMT_F32_LE`, the host sanitizes `NaN`/`±Inf` → `0.0f` and clamps to `[-1.0f, +1.0f]` before converting back to `int32_t`.
+**Separate `in_pcm` and `out_pcm` buffers & strict non-reuse on timeout**: Keeping input and output disjoint (~65 KiB total) handles both `1:1` and `2x`/`4x` upsampling without overwriting input frames and prevents partial-write corruption of the dry buffer. **Session invalidation rule**: if a `DspBlockReq` times out at the watchdog cutoff, the provider may still be reading `in_pcm` or writing `out_pcm` asynchronously; therefore the host **must immediately invalidate that `DspDataSession`**, close its `data_fd`, unmap/retire its SHM mapping without writing another block to it, and use a freshly allocated SHM + `socketpair` + `session_id` on any subsequent recovery. For `DSP_FMT_F32_LE`, the host sanitizes `NaN`/`±Inf` → `0.0f` and clamps to `[-1.0f, +1.0f]` before converting back to `int32_t`.
 
 ### 5.3 Control-Plane Messages (Host ↔ Provider)
 
-All control messages are synchronous request/response NDJSON objects carrying an integer `id` (sent exclusively by the supervisor thread):
+All control messages are synchronous request/response NDJSON objects carrying an integer `id` (sent exclusively by the supervisor thread). **Session-contract immutability**: once `dsp.session_open` succeeds, the negotiated overall input/output specification `(format, in_rate, out_rate, rate_ratio, channels, fixed_block_frames, max_frames)` is **frozen for the lifetime of `session_id`**. Providers must never silently change the output rate, format, channel count, or block size on a live session, and the provider owns all internal effect ordering, intermediate formats, and internal block-size coordination behind that single session contract.
 
 | Method | Direction | Purpose & Key Fields |
 |---|---|---|
-| `dsp.hello` | Host → Provider | Negotiate `protocol_version: 1`. Provider returns `provider_id`, `name`, `version`, `vendor?`, `capabilities` (`formats`, `sample_rates`, `channels`, `block_mode`: `"flexible"\|"fixed"`, `min_block_frames`, `max_block_frames`, `preferred_block_frames`, `block_frames_by_rate?`, `supports_drain`, `realtime_safe_params`), and `effects[]` (max 8 effects, max 16 params/effect). |
-| `dsp.session_open` | Host → Provider (+ `SCM_RIGHTS`: `[shm_fd, data_fd]`) | Open processing session for `{session_id, format, in_rate, channels, route, max_block_frames, shm_bytes, effects: [...]}`. Provider maps SHM and replies `{ok, out_rate, rate_ratio, out_format, out_channels, fixed_block_frames, latency_frames, headroom_db, effect_states: [...]}`. |
-| `dsp.set_config` | Host → Provider | Push effect enable flags and parameter values `{param_gen, effects: [...]}`. Provider validates/applies atomically and replies with effective values, `latency_frames`, `out_rate` (so host detects rate-ratio changes), `headroom_db`, and per-effect `effect_states[]`. |
+| `dsp.hello` | Host → Provider | Negotiate `protocol_version: 1`. Provider returns `provider_id`, `name`, `version`, `vendor?`, overall `capabilities` (`formats`, `sample_rates`, `channels`, `block_mode`: `"flexible"\|"fixed"`, `min_block_frames`, `max_block_frames`, `preferred_block_frames`, `block_frames_by_rate?`, `supports_drain`, `realtime_safe_params`), and `effects[]` (max 8 effects, max 16 params/effect). |
+| `dsp.session_open` | Host → Provider (+ `SCM_RIGHTS`: `[shm_fd, data_fd]`) | Negotiate and freeze one overall session contract for `{session_id, format, in_rate, expected_out_rate, channels, route, max_block_frames, shm_bytes, effects: [...]}`. Provider maps SHM and replies `{ok, out_rate, rate_ratio, out_format, out_channels, fixed_block_frames, latency_frames, headroom_db, effect_states: [...]}`. Host rejects/closes if `out_rate`/`out_format`/`out_channels` violate v1 bounds or disagree with the open output stream. |
+| `dsp.set_config` | Host → Provider | Push effect enable flags and parameter values `{param_gen, effects: [...]}`. Provider validates and applies only updates compatible with the frozen session contract, replying with effective values, `latency_frames`, `headroom_db`, per-effect `effect_states[]`, and `needs_reopen: bool` (plus optional `next_out_rate` / `next_fixed_block_frames` when a spec change requires the host to close this session and reopen a new one—**never** mutating the live session's output spec). |
 | `dsp.session_reset` | Host → Provider | Explicit state reset outside active audio blocks. |
 | `dsp.session_close` | Host → Provider | Unmap SHM and close `data_fd`. |
 | `dsp.ping` / `dsp.shutdown` | Host → Provider | Liveness probe and graceful process exit. |
+
+Any `DspBlockRsp` violating the frozen contract (`session_id` or `seq` mismatch, `out_frames != req.frames * rate_ratio`, or `out_frames > max_frames`) is treated as a fatal protocol violation that immediately invalidates the session.
 
 **Self-describing effect & parameter schema**:
 - Per-effect metadata in `effects[]`: `id`, `title`, `description?`, `group?`, `default_enabled`, `supported_sample_rates?`, `supported_routes?` (default `["wired","bt","airplay"]`), `changes_output_rate?` (`bool`), `rate_ratios?` (e.g., `{"44100": 4, "48000": 4}` for lock-free pre-open lookup), `headroom_db?` (`float`, `-12.0..0.0`), `host_apply_headroom?` (`bool`).
@@ -305,30 +311,31 @@ External DSP providers execute native code and follow the same trust boundaries 
 
 ## 10. Performance Budgets & Verification Plan
 
-### 10.1 Real-Time Target Budgets (MT8590 Dual-Core Cortex-A7, Linux 3.10.26)
+### 10.1 Real-Time Processing Budget vs. Hard Watchdog Timeout (MT8590, Linux 3.10.26)
 
-Target budgets are acceptance gates to be measured and reported separately for **NW-ZX300A** and **NW-WM1A** before marking Phase 1 complete:
+Target budgets are acceptance gates to be measured and reported separately for **NW-ZX300A** and **NW-WM1A** before marking Phase 1 complete. **Normal real-time processing budgets** (steady-state block times required to avoid ALSA xruns) are strictly distinct from the **hard watchdog timeout** (a last-resort hang cutoff that immediately invalidates the session):
 
-| Metric | Target Budget |
-|---|---|
-| Null/passthrough external provider IPC round-trip (10 ms chunk) | Median ≤ 0.5 ms, p99 ≤ 2.0 ms (44.1–96 kHz); p99 ≤ 3.0 ms (192 kHz) |
-| `musicos-dsp-reverb` total per-block time (IPC + compute) | ≤ 3.0 ms avg @ 44.1/48 kHz; ≤ 5.0 ms avg @ 96 kHz |
-| Heavy external multi-effect / 4x upsampler reference envelope | Up to ~50–60% of one core @ 44.1 → 176.4 kHz (motivating SHM zero-copy + `nice -10`) |
-| Cold-start handshake budget (`START_MS`) | 4000 ms (asynchronous on `dsp_supervisor`; never blocks RPC loop) |
-| Hard per-block host deadline (`DSP_BLOCK_DEADLINE_MS`) | 50 ms (half of 100 ms ALSA buffer, 1/10 of 500 ms handover gate; single timeout → fallback chunk; 3 consecutive or >5/s → circuit-breaker + supervisor recovery) |
-| Control-change audible latency (same-rate, wired ALSA 100 ms buffer) | ≤ 120 ms |
-| Active session memory footprint | ~65 KiB SHM (unlinked); ≤ 2 MiB RSS for `musicos-dsp-reverb`; 0 B when disabled |
-| Playback stability | 0 ALSA xruns over 10-minute playback + UI scroll soak |
+| Metric | Category | Target / Contract |
+|---|---|---|
+| Null/passthrough external provider IPC round-trip (10 ms chunk) | Normal RT budget | Median ≤ 0.5 ms, p99 ≤ 2.0 ms (44.1–96 kHz); p99 ≤ 3.0 ms (192 kHz) |
+| `musicos-dsp-reverb` total per-block time (IPC + compute) | Normal RT budget | ≤ 3.0 ms avg @ 44.1/48 kHz; ≤ 5.0 ms avg @ 96 kHz |
+| Representative PR #14-class heavy workload (multi-effect + 4x upsampling, 512→2048 fixed blocks) | Normal RT budget | Sustained avg well below one block period (~11.6 ms @ 44.1 kHz, e.g., ≤ 6–7 ms / ~50–60% of 1 core), validated inside `writer_thread`'s 100 ms ALSA ring with `nice -10` + SHM zero-copy |
+| Hard data-plane watchdog (`DSP_BLOCK_WATCHDOG_MS`) | Watchdog cutoff (not normal budget) | **50 ms** (half of 100 ms ALSA ring, 1/10 of 500 ms handover gate); **a single watchdog trip immediately invalidates the session and retires its SHM**, switching to fallback until `dsp_supervisor` recovers in a fresh session |
+| Cold-start handshake budget (`START_MS`) | Control-plane startup | 4000 ms (asynchronous on `dsp_supervisor`; never blocks RPC loop) |
+| Control-change audible latency (same-rate, wired ALSA 100 ms buffer) | Responsiveness | ≤ 120 ms |
+| Active session memory footprint | Resource budget | ~65 KiB SHM (unlinked); ≤ 2 MiB RSS for `musicos-dsp-reverb`; 0 B when disabled |
+| Playback stability | Soak gate | 0 ALSA xruns over 10-minute playback + UI scroll soak (including heavy workload stress test) |
 
 ### 10.2 Verification Gates
 
 1. **Unit & Sanitizer tests (`SANITIZE=1`, host CI, zero Walkman hardware required)**:
-   - `dsp-proto-test`: `MusicosDspShm` creation/unlinking/`SCM_RIGHTS` handoff, `SOCK_SEQPACKET` doorbell sequence/session verification, `S32_LE`/`F32_LE`/`S16_LE` conversion, `NaN`/`Inf` sanitization, fixed-block accumulation + EOF trim, and descriptor validation.
-   - `dsp-host-test`: end-to-end `musicosd` ↔ `musicos-dsp-reverb-host` plus a mock test provider (supporting `1x` & `4x` upsampling, fixed blocks, and fault injection) covering:
-     - `SIGKILL` crash → `POLLHUP` instant dry fallback (`1x`) and `libswresample` plain-upsample fallback (`4x`);
-     - hang → 50 ms deadline fallback + circuit-breaker + backoff;
+   - `dsp-proto-test`: `MusicosDspShm` creation/unlinking/`SCM_RIGHTS` handoff, `SOCK_SEQPACKET` doorbell sequence/session verification, frozen-spec violation rejection (`out_frames != req.frames * rate_ratio`), `S32_LE`/`F32_LE`/`S16_LE` conversion, `NaN`/`Inf` sanitization, fixed-block accumulation + EOF trim, and descriptor validation.
+   - `dsp-host-test`: end-to-end `musicosd` ↔ `musicos-dsp-reverb-host` plus a mock test provider (supporting `1x` & `4x` upsampling, fixed blocks, multi-effect coordination, and fault injection) covering:
+     - `SIGKILL` crash → `POLLHUP` immediate session invalidation + dry fallback (`1x`) / `libswresample` plain-upsample fallback (`4x`);
+     - single hang → 50 ms watchdog immediately invalidates the session (verifying zero writes to the retired SHM), kills/reaps the hung process, and recovers only via a fresh `session_id` + SHM;
+     - frozen-spec enforcement (`dsp.set_config` returning `needs_reopen: true` triggers clean close + stream reopen + fresh session; unexpected `out_frames` in `DspBlockRsp` invalidates the session);
      - cold-start non-blocking playback startup;
-     - exact output frame count (`src_frames * rate_ratio`) across non-block-aligned track lengths and same-spec gapless track transitions;
+     - exact output frame count (`src_frames * rate_ratio`) across non-block-aligned track lengths and same-spec gapless track transitions (including `pending_in` boundary and latency accounting);
      - unsupported format per-effect bypass (e.g., 96 kHz track bypassing a 44.1/48 kHz-only effect while keeping a 96 kHz-capable effect active);
      - seek/pause/stop reset flags, rate-changing reopen preserving paused state and audible position, wet/dry crossfade, and `dsp.json` persistence across restart.
    - `mf-test` / `rpc-test`: `dsp.*` RPC commit points, `webd` allowlist enforcement, and MIT SDK `mf_dsp_*` view/events.
@@ -337,6 +344,7 @@ Target budgets are acceptance gates to be measured and reported separately for *
    - `python3 scripts/i18n-check.py --strict-cjk`, `make -C player shell-audit classic-audit`, `cargo test` in `webd/`, and clean Buildroot build with zero external add-ons installed.
 3. **Real-device verification (reported separately for NW-ZX300A and NW-WM1A)**:
    - Measure `dsp-bench` (direct `reverb_core` vs. external IPC) across 44.1 / 48 / 96 / 192 kHz.
+   - Stress-test the unified `writer_thread` stage with a **representative PR #14-class heavy workload** (synthetic open-source load provider matching ~50–60% single-core CPU with 512→2048 fixed-block 4x upsampling) alongside active UI scrolling/library browsing to confirm zero ALSA xruns within the 100 ms ALSA buffer margin.
    - Verify wired 3.5 mm / 4.4 mm, Bluetooth A2DP source, and AirPlay 2 playback with live enable/disable and parameter dragging (no clicks, pops, or xruns).
    - Verify route switches (wired ↔ BT ↔ AirPlay ↔ USB DAC / mix mode), headphone unplug, calibration tone bypass, and `mem` suspend/resume recovery.
 
@@ -360,12 +368,12 @@ Target budgets are acceptance gates to be measured and reported separately for *
 
 ## 12. Resolved Design Decisions
 
-1. **Unified pipeline insertion point**: Single DSP Host stage in `writer_thread` (`writer.c`), with `g_eng.fifo` kept at `src_rate`; runs after `cal_gain_q20`/`track_gain_q20` and before `push_ring()`, `audio_sfx_mix_route()`, `ops->write()` (`channel_dsp`), and hardware CXD3778GF PEQ/volume.
-2. **Initial routes, formats & integer upsampling**: Phase 1 supports local exclusive playback over wired `hw:0,0` (including `1x`/`2x`/`4x` integer upsampling up to 192 kHz, promoted to 32-bit wire depth when DSP is active), BT A2DP source (`1x`), AirPlay 2 sender (`1x`), and desktop SDL; `S32_LE` mandatory + `F32_LE`/`S16_LE` optional; `decoder_next_track()` compares `nd->rate == g_eng.src_rate` for gapless playback; mid-stream failures under `rate_ratio > 1` fall back to `libswresample` plain upsampling.
-3. **Fixed block sizes & exact length**: Providers may declare `flexible` or rate-keyed `fixed` block sizes (`block_frames_by_rate`); `dsp_host.c` handles internal accumulation, latency/boundary accounting, and EOF zero-pad + trim so `writer.c` locking stays clean.
-4. **SHM & synchronization**: Dedicated MIT `MusicosDspShm` (~65 KiB, disjoint `in_pcm`/`out_pcm`, `4096`-frame max covering `512x4` and 192 kHz) created via `shm_open` + immediate `shm_unlink` + `SCM_RIGHTS` (Linux 3.10.26 compatible), synchronized by lock-step 24-byte `DspBlockReq`/`DspBlockRsp` over `socketpair(AF_UNIX, SOCK_SEQPACKET)` with 50 ms `poll()` deadline and instant `POLLHUP` crash fallback.
+1. **Unified pipeline insertion point & margin validation**: Single DSP Host stage in `writer_thread` (`writer.c`), with `g_eng.fifo` kept at `src_rate`; runs after `cal_gain_q20`/`track_gain_q20` and before `push_ring()`, `audio_sfx_mix_route()`, `ops->write()` (`channel_dsp`), and hardware CXD3778GF PEQ/volume. Explicitly trades PR #14's ~1 s pre-FIFO margin down to the 100 ms ALSA ring and gates Phase 1 sign-off on real-device stress tests with representative PR #14-class heavy workloads.
+2. **Frozen session contract & provider-owned internal pipeline**: Phase 1 supports local exclusive playback over wired `hw:0,0` (including `1x`/`2x`/`4x` integer upsampling up to 192 kHz, promoted to 32-bit wire depth when DSP is active), BT A2DP source (`1x`), AirPlay 2 sender (`1x`), and desktop SDL. A provider owns its internal effect ordering, intermediate formats, and internal block-size coordination; the host negotiates one overall `(format, in_rate, out_rate, rate_ratio, channels, fixed_block_frames)` session contract that stays **immutable for the lifetime of `session_id`** (spec changes require explicit close + stream reopen + fresh session).
+3. **Frame accounting, fixed blocks, gapless & safe fallback**: `g_eng.fifo` and `pending_in` are accounted in `src_rate`, while `stream_written`, `boundary_target`, and `out_delay_frames()` are accounted in `out_rate`. `decoder_next_track()` compares `nd->rate == g_eng.src_rate`; EOF zero-pads and trims to exact `pending_in * rate_ratio`. Mid-stream faults prioritize continuous, safe, pitch-accurate playback (dry for `1x`, lazy `libswresample` for `rate_ratio > 1`) over perfectly seamless recovery.
+4. **SHM, synchronization & immediate session invalidation**: Dedicated MIT `MusicosDspShm` (~65 KiB, disjoint `in_pcm`/`out_pcm`, `4096`-frame max) created via `shm_open` + immediate `shm_unlink` + `SCM_RIGHTS` (Linux 3.10.26 compatible), synchronized by lock-step 24-byte `DspBlockReq`/`DspBlockRsp` over `socketpair(AF_UNIX, SOCK_SEQPACKET)`. **Any single watchdog timeout (50 ms), `POLLHUP`, or protocol violation immediately invalidates the session and retires its SHM**; recovery always creates a fresh SHM, `socketpair`, and `session_id`.
 5. **Process supervision, pre-warming & priority**: On-demand child supervision by `musicosd` (`dsp_supervisor` thread + async pre-warming at boot with 4000 ms cold-start budget, never blocking RPCs); `proc_spawn_as()` sets `nice = -10` before dropping to unprivileged `musicos-dsp` (UID/GID 3021).
 6. **Per-effect schema, status & headroom**: Dedicated `dsp.*` RPC domain + `MF_EXT_DSP`/`mf_dsp.h` using RFC-0002's declarative descriptor model extended with `float`/`step`/`unit`, per-effect `supported_sample_rates`/`supported_routes`/`headroom_db`, and per-effect runtime `effective_state` + `bypass_reason`; atomic `<config-dir>/dsp.json` separates user intent from effective runtime state.
 7. **Reference provider execution**: External standalone `musicos-dsp-reverb` binary exercising the production protocol, with pure `reverb_core.c` math also linkable into `dsp-bench` to measure IPC overhead.
-8. **Hardware budgets**: Explicit measurable targets (≤ 0.5 ms median null-IPC, ≤ 3.0 ms avg reverb @ 44.1/48 kHz, 50 ms hard deadline, 0 xruns over 10-min soak), verified separately on NW-ZX300A and NW-WM1A.
+8. **Hardware budgets**: Separates normal real-time block budgets (≤ 0.5 ms median null-IPC, ≤ 3.0 ms avg reverb @ 44.1/48 kHz, ≤ 6–7 ms avg for heavy 4x upsampling blocks) from the 50 ms hard watchdog cutoff, verified separately on NW-ZX300A and NW-WM1A with 0 xruns over 10-min soak.
 9. **Add-on trust model & ABI decoupling**: Built-ins in `/etc/musicos/dsp.d/`, optional add-ons in `/opt3/musicOS/addons/dsp/<id>/` supporting `ABI_MODE=buildroot` (`BUILDROOT_VERSION` guard) and `ABI_MODE=standalone` (for static or self-bootstrapping external bridges) with `system.opt_usage`/`system.opt_reset` integration, zero auto-execution from `/contents/`, and RFC-0003 confirmation parity for drop-in installs.
