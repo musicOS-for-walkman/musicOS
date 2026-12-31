@@ -83,7 +83,9 @@ typedef enum MfExtDomain {
     MF_EXT_WIFI = 7,
     MF_EXT_REGION = 8,
     MF_EXT_AIRPLAY = 9,
-    MF_EXT_WEB = 10
+    MF_EXT_WEB = 10,
+    MF_EXT_OPT_USAGE = 11,
+    MF_EXT_DSP = 12
 } MfExtDomain;
 
 typedef enum MfVolumeSource {

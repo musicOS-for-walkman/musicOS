@@ -253,6 +253,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
             post(api_config::post_eq_profile_load),
         )
         .route(
+            "/api/v1/dsp",
+            get(api_config::get_dsp).patch(api_config::patch_dsp),
+        )
+        .route(
             "/api/v1/settings",
             get(api_config::get_settings).patch(api_config::patch_setting),
         )

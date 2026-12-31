@@ -17,3 +17,6 @@ avahi -1 avahi -1 * - - inet Avahi mDNS/DNS-SD daemon
 # Independent Rust HTTP/REST + Web UI + MCP daemon (ADR-0103).
 # Fixed UID 3020 is verified via SO_PEERCRED by musicosd for the restricted `webd` RPC role.
 musicos-web 3020 musicos-web 3020 * - /bin/false inet,musicos-media,musicos-rpc musicOS Web/MCP daemon
+
+# External DSP providers (RFC-0004): zero supplementary groups (no inet/media/rpc/alsa).
+musicos-dsp 3021 musicos-dsp 3021 * - /bin/false - musicOS external DSP provider

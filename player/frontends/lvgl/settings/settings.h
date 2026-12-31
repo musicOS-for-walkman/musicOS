@@ -18,6 +18,7 @@
 #include "frontends/lvgl/ui/ui_fonts.h"
 #include "shared/power.h"
 #include "shared/display_config.h"
+#include "musicos_frontend/mf_dsp.h"
 
 typedef struct SettingsUI SettingsUI;
 
@@ -181,6 +182,26 @@ typedef struct {
 } SettingsRegionStatus;
 
 typedef struct {
+    int present;
+    int available;
+    char root[128];
+    unsigned long long total_bytes;
+    unsigned long long used_bytes;
+    unsigned long long free_bytes;
+    unsigned long long firmware_bytes;
+    unsigned long long cache_bytes;
+    unsigned long long library_bytes;
+    unsigned long long addons_bytes;
+    unsigned long long settings_bytes;
+    unsigned long long system_bytes;
+} SettingsOptUsage;
+
+#define SETTINGS_OPT_RESET_CACHE    (1u << 0)
+#define SETTINGS_OPT_RESET_LIBRARY  (1u << 1)
+#define SETTINGS_OPT_RESET_ADDONS   (1u << 2)
+#define SETTINGS_OPT_RESET_SETTINGS (1u << 3)
+
+typedef struct {
     /* The overlay hides itself first, then calls on_close so the host can drop
      * its page-depth bookkeeping. */
     void (*on_close)(void *ctx);
@@ -328,6 +349,11 @@ typedef struct {
      * host saves state and asks power.c to reboot. */
     void (*request_reboot)(void *ctx);
 
+    /* /opt3 storage usage analysis and selective reset (Debug/Advanced). */
+    void (*get_opt_usage)(void *ctx, SettingsOptUsage *out);
+    int (*refresh_opt_usage)(void *ctx);
+    int (*opt_reset)(void *ctx, unsigned mask);
+
     /* Hand the screen back to LVGL for `ms` milliseconds.  While a GPU scene
      * owns the surface LVGL is not rasterising, so a widget animation (switch
      * knob, toggle fade) is only visible as the scene's 100-500 ms snapshot:
@@ -335,6 +361,7 @@ typedef struct {
      * controls call this before the animation starts so the frames come from
      * LVGL, and the scene resumes on its own afterwards. */
     void (*pause_gpu)(void *ctx, double ms);
+    MfClient *mf;
     void *ctx;
 } SettingsHooks;
 
@@ -362,6 +389,8 @@ int settings_ui_overlay_modal_active(const SettingsUI *s);
 lv_obj_t *settings_ui_host(const SettingsUI *s);
 lv_obj_t *settings_ui_header(const SettingsUI *s);
 void settings_ui_tick(SettingsUI *s);
+void settings_ui_refresh_opt(SettingsUI *s);
+void settings_ui_refresh_dsp(SettingsUI *s);
 void settings_ui_destroy(SettingsUI *s);
 
 #endif

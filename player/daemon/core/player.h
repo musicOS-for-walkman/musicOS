@@ -42,7 +42,7 @@ typedef struct {
     int shuffle;
     int repeat;
     int play_mode;
-    const char *now_title;
+    char now_title[128];     /* a copy: library strings die with the snapshot */
     char pending_path[512];  /* async remote track currently buffering (WASM) */
     double pending_seek;
 } PlaybackState;
@@ -70,7 +70,7 @@ typedef struct {
     int shuffle_swap;
     int shuffle_anchor;      /* library index, -1 when unknown */
     /* Bumped whenever order[]/custom/label/origin changes.  The session writer
-     * uses it to keep the (possibly 4096-row) queue snapshot off the 5 s tick
+     * uses it to keep the (possibly whole-library) queue snapshot off the 5 s tick
      * and write it only when the queue really moved. */
     unsigned queue_epoch;
     /* Page/scroll that created this custom queue; NONE for whole library. */

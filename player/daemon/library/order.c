@@ -62,3 +62,22 @@ int library_track_order_cmp(const LibraryTrack *a, const LibraryTrack *b) {
     if (r) return r;
     return strcmp(a->path, b->path);
 }
+
+/* Snapshot rows are ordered by path except while tracks are appended, so a hit
+ * is normally O(log n): restoring a whole-library queue looks up every row.
+ * The scan covers the unsorted case and misses. */
+int library_find_path(const char *path) {
+    if (!path) return -1;
+    int n = library_count();
+    int lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        int r = strcmp(library_get(mid)->path, path);
+        if (r == 0) return mid;
+        if (r < 0) lo = mid + 1;
+        else hi = mid - 1;
+    }
+    for (int i = 0; i < n; i++)
+        if (!strcmp(library_get(i)->path, path)) return i;
+    return -1;
+}

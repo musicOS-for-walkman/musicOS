@@ -9,7 +9,6 @@
 #include "shared/pathcfg.h"
 
 #include <ctype.h>
-#include <dirent.h>
 #include <errno.h>
 #include <limits.h>
 #include <stdio.h>
@@ -186,74 +185,4 @@ int dirconfig_set_ignore(const char *dir, int on) {
         return -1;
     }
     return 0;
-}
-
-typedef struct {
-    char (*paths)[DIRCONFIG_PATH_MAX];
-    int max;
-    int count;
-} IgnoreList;
-
-static void walk_ignored(const char *dir, int inherited, IgnoreList *out) {
-    int own = dirconfig_own_ignore(dir);
-    if (own && !inherited) {
-        if (out->paths && out->count < out->max)
-            snprintf(out->paths[out->count], DIRCONFIG_PATH_MAX, "%s", dir);
-        out->count++;
-        return;
-    }
-    if (inherited || own) return; /* parent already covers this subtree */
-
-    DIR *d = opendir(dir);
-    if (!d) return;
-    struct dirent *de;
-    while ((de = readdir(d)) != NULL) {
-        if (de->d_name[0] == '.') continue;
-        char full[PATH_MAX];
-        int n = snprintf(full, sizeof(full), "%s/%s", dir, de->d_name);
-        if (n < 0 || (size_t)n >= sizeof(full)) continue;
-        struct stat st;
-        if (lstat(full, &st) != 0 || !S_ISDIR(st.st_mode)) continue;
-        walk_ignored(full, 0, out);
-    }
-    closedir(d);
-}
-
-/* True when `inner` is `outer` or lives below it: the SD root is usually a
- * subdirectory of the music root, and walking both would list every ignored
- * directory twice. */
-static int root_within(const char *inner, const char *outer) {
-    char ci[PATH_MAX], co[PATH_MAX];
-    clean_dir(inner, ci, sizeof(ci));
-    clean_dir(outer, co, sizeof(co));
-    size_t n = strlen(co);
-    if (n == 0) return 0;
-    if (strncmp(ci, co, n) != 0) return 0;
-    return ci[n] == 0 || ci[n] == '/';
-}
-
-static int list_walk(IgnoreList *out) {
-    const char *roots[2] = { music_root(), music_sd_root() };
-    for (int i = 0; i < 2; i++) {
-        if (!roots[i] || !roots[i][0]) continue;
-        /* The SD root often *is* the music root (or a symlink to it); walking
-         * both would report every ignored directory twice. */
-        int dup = 0;
-        for (int j = 0; j < i; j++)
-            if (roots[j] && roots[j][0] && root_within(roots[i], roots[j]))
-                dup = 1;
-        if (dup) continue;
-        if (access(roots[i], R_OK) == 0) walk_ignored(roots[i], 0, out);
-    }
-    return out->count;
-}
-
-int dirconfig_list_ignored(char (*paths)[DIRCONFIG_PATH_MAX], int max) {
-    IgnoreList out = { paths, max, 0 };
-    return list_walk(&out);
-}
-
-int dirconfig_count_ignored(void) {
-    IgnoreList out = { NULL, 0, 0 };
-    return list_walk(&out);
 }

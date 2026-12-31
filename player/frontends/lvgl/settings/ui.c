@@ -18,10 +18,12 @@ static void clear_page_refs(SettingsUI *s) {
     wifi_close_modals(s);
     airplay_close_modals(s);
     web_close_modals(s);
+    opt_reset_close_modal(s);
     if (s->ums_modal) { lv_obj_delete(s->ums_modal); s->ums_modal = NULL; }
     if (s->bt_modal) { lv_obj_delete(s->bt_modal); s->bt_modal = NULL; }
     if (s->bt_sheet) { lv_obj_delete(s->bt_sheet); s->bt_sheet = NULL; }
     if (s->touch60_modal) { lv_obj_delete(s->touch60_modal); s->touch60_modal = NULL; }
+    opt_reset_close_modal(s);
     if (s->volume_step_numpad) ui_numpad_close(s->volume_step_numpad);
     if (s->touch_test) { touch_test_destroy(s->touch_test); s->touch_test = NULL; }
     cal_page_reset(s);
@@ -221,6 +223,7 @@ void settings_ui_back(SettingsUI *s) {
     if (wifi_handle_back(s)) return;
     if (airplay_handle_back(s)) return;
     if (web_handle_back(s)) return;
+    if (opt_reset_handle_back(s)) return;
     if (settings_ums_modal_active(s)) {
         (void)settings_ums_back(s);
         return;
@@ -361,7 +364,8 @@ static SettingsPage page_from_name(const char *name, int *option_kind) {
     if (!strcmp(name, "storage") || !strcmp(name, "settings-storage")) return PAGE_STORAGE;
     if (!strcmp(name, "stats") || !strcmp(name, "storage-stats") ||
         !strcmp(name, "settings-stats")) return PAGE_STATS;
-    if (!strcmp(name, "ignored") || !strcmp(name, "settings-ignored")) return PAGE_IGNORED;
+    if (!strcmp(name, "ignored") || !strcmp(name, "settings-ignored"))
+        return PAGE_IGNORED;
     if (!strcmp(name, "region") || !strcmp(name, "settings-region")) return PAGE_REGION;
     if (!strcmp(name, "region-lang") || !strcmp(name, "language") ||
         !strcmp(name, "settings-language"))
@@ -372,14 +376,17 @@ static SettingsPage page_from_name(const char *name, int *option_kind) {
     if (!strcmp(name, "gpu") || !strcmp(name, "hardware-accel") ||
         !strcmp(name, "settings-gpu") || !strcmp(name, "settings-hardware-accel"))
         return PAGE_GPU;
-    if (!strcmp(name, "accent") || !strcmp(name, "settings-accent")) return PAGE_ACCENT;
+    if (!strcmp(name, "accent") || !strcmp(name, "settings-accent"))
+        return PAGE_ACCENT;
     if (!strcmp(name, "accent-custom") || !strcmp(name, "settings-accent-custom"))
         return PAGE_ACCENT_CUSTOM;
     if (!strcmp(name, "home-tiles")) return PAGE_HOME_TILES;
     if (!strcmp(name, "power") || !strcmp(name, "settings-power")) return PAGE_POWER;
     if (!strcmp(name, "playback") || !strcmp(name, "settings-playback"))
         return PAGE_PLAYBACK;
-    if (!strcmp(name, "sound") || !strcmp(name, "settings-sound")) return PAGE_SOUND;
+    if (!strcmp(name, "sound") || !strcmp(name, "settings-sound"))
+        return PAGE_SOUND;
+    if (!strcmp(name, "dsp") || !strcmp(name, "settings-dsp")) return PAGE_DSP;
     if (!strcmp(name, "balance") || !strcmp(name, "sound-balance"))
         return PAGE_SOUND_BALANCE;
     if (!strcmp(name, "loudness") || !strcmp(name, "settings-loudness") ||
@@ -423,31 +430,22 @@ static SettingsPage page_from_name(const char *name, int *option_kind) {
         !strcmp(name, "settings-bluetooth") || !strcmp(name, "settings-bt"))
         return (!strcmp(name, "bluetooth-pair") || !strcmp(name, "bt-pair"))
                    ? PAGE_BT_PAIR : PAGE_BLUETOOTH;
-    if (!strcmp(name, "bluetooth-source") || !strcmp(name, "bt-source"))
-        return PAGE_BT_SOURCE;
-    if (!strcmp(name, "bluetooth-sink") || !strcmp(name, "bt-sink"))
-        return PAGE_BT_SINK;
-    if (!strcmp(name, "bluetooth-codec") || !strcmp(name, "bt-codec"))
-        return PAGE_BT_CODEC;
-    if (!strcmp(name, "bluetooth-auto-off") || !strcmp(name, "bt-auto-off"))
-        return PAGE_BT_AUTO_OFF;
-    if (!strcmp(name, "wifi") || !strcmp(name, "settings-wifi"))
-        return PAGE_WIFI;
-    if (!strcmp(name, "airplay") || !strcmp(name, "settings-airplay"))
-        return PAGE_AIRPLAY;
-    if (!strcmp(name, "web") || !strcmp(name, "settings-web"))
-        return PAGE_WEB;
+    if (!strcmp(name, "bluetooth-source") || !strcmp(name, "bt-source")) return PAGE_BT_SOURCE;
+    if (!strcmp(name, "bluetooth-sink") || !strcmp(name, "bt-sink")) return PAGE_BT_SINK;
+    if (!strcmp(name, "bluetooth-codec") || !strcmp(name, "bt-codec")) return PAGE_BT_CODEC;
+    if (!strcmp(name, "bluetooth-auto-off") || !strcmp(name, "bt-auto-off")) return PAGE_BT_AUTO_OFF;
+    if (!strcmp(name, "wifi") || !strcmp(name, "settings-wifi")) return PAGE_WIFI;
+    if (!strcmp(name, "airplay") || !strcmp(name, "settings-airplay")) return PAGE_AIRPLAY;
+    if (!strcmp(name, "web") || !strcmp(name, "settings-web")) return PAGE_WEB;
     if (!strncmp(name, "bluetooth-", 10) || !strncmp(name, "settings-bluetooth-", 19) ||
-        !strncmp(name, "bt-", 3) || !strncmp(name, "settings-bt-", 12))
-        return PAGE_BT_PAIR;
+        !strncmp(name, "bt-", 3) || !strncmp(name, "settings-bt-", 12)) return PAGE_BT_PAIR;
     if (!strcmp(name, "rebuild") || !strcmp(name, "settings-rebuild")) return PAGE_REBUILD;
-    if (!strcmp(name, "advanced") || !strcmp(name, "settings-advanced"))
-        return PAGE_ADVANCED;
-    if (!strcmp(name, "logs") || !strcmp(name, "settings-logs"))
-        return PAGE_LOGS;
+    if (!strcmp(name, "advanced") || !strcmp(name, "settings-advanced")) return PAGE_ADVANCED;
+    if (!strcmp(name, "logs") || !strcmp(name, "settings-logs")) return PAGE_LOGS;
+    if (!strcmp(name, "opt") || !strcmp(name, "opt3") || !strcmp(name, "settings-opt"))
+        return PAGE_OPT_STORAGE;
     if (!strcmp(name, "touch-test") || !strcmp(name, "settings-touch-test") ||
-        !strcmp(name, "touch"))
-        return PAGE_TOUCH_TEST;
+        !strcmp(name, "touch")) return PAGE_TOUCH_TEST;
     if (!strcmp(name, "log") || !strcmp(name, "settings-log")) {
         if (option_kind) *option_kind = OPT_DIM;
         return PAGE_LOG_VIEW;
@@ -570,6 +568,7 @@ void settings_ui_close(SettingsUI *s) {
     wifi_close_modals(s);
     airplay_close_modals(s);
     web_close_modals(s);
+    opt_reset_close_modal(s);
     s->visible = 0;
     s->bt_details = 0;
     s->bt_modal_dismissed = 0;
@@ -610,6 +609,7 @@ int settings_ui_overlay_modal_active(const SettingsUI *s) {
            /* The 60 Hz touch-helper dialog is a modal too: it sits under
             * s->overlay, so the panel scene painted over it (UI-01). */
            s->touch60_modal != NULL ||
+           opt_reset_modal_active(s) ||
            wifi_modal_active(s) ||
            airplay_modal_active(s) ||
            web_modal_active(s) ||

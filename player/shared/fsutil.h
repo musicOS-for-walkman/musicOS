@@ -110,6 +110,22 @@ pid_t proc_spawn_as(const char *path, char *const argv[], unsigned flags,
                     uid_t uid, gid_t gid, const gid_t *supp_gids,
                     size_t n_supp);
 
+/* Extended spawn options (RFC-0004): sets nice_val and rlimit_nofile in the
+ * child BEFORE dropping privileges, and optionally passes an explicit envp. */
+typedef struct {
+    uid_t uid;              /* (uid_t)-1 = keep current */
+    gid_t gid;              /* (gid_t)-1 = keep current */
+    const gid_t *supp_gids;
+    size_t n_supp;
+    int has_nice;
+    int nice_val;           /* e.g. -10 set before setuid() */
+    unsigned rlimit_nofile; /* 0 = unchanged */
+    char *const *envp;      /* NULL = inherit parent environ */
+} ProcSpawnOpts;
+
+pid_t proc_spawn_opts(const char *path, char *const argv[], unsigned flags,
+                      const ProcSpawnOpts *opts);
+
 /* proc_spawn() + waitpid().  Returns the exit status (0..255), or -1 when the
  * child could not be started.  A signal-terminated child also reads as -1. */
 int proc_run(const char *path, char *const argv[], unsigned flags);

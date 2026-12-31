@@ -1,0 +1,7 @@
+{
+  "id": "reverb",
+  "name": "Stereo Reverb",
+  "version": "1.0.0",
+  "vendor": "musicOS",
+  "exec": "/usr/bin/musicos-dsp-reverb"
+}

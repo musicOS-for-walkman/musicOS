@@ -18,7 +18,10 @@ MfLibReplica *mf__replica_new(int capacity, const MfCommitPoint *commit) {
     r->capacity = capacity;
     if (capacity > 0) {
         r->tracks = calloc((size_t)capacity, sizeof(*r->tracks));
-        if (!r->tracks) {
+        r->pool = strpool_new();
+        if (!r->tracks || !r->pool) {
+            free(r->tracks);
+            strpool_free(r->pool);
             free(r);
             return NULL;
         }
@@ -27,11 +30,17 @@ MfLibReplica *mf__replica_new(int capacity, const MfCommitPoint *commit) {
     return r;
 }
 
-static void replica_add_artist(MfLibReplica *r, const char *name) {
+/* `name` is a pool string, so equal names are equal pointers. */
+static void replica_add_artist(MfLibReplica *r, const char *name, int *last) {
     if (!name || !name[0]) return;
+    if (*last < r->artist_count && r->artist_keys[*last] == name) {
+        r->artists[*last].track_count++;
+        return;
+    }
     for (int k = 0; k < r->artist_count; k++) {
-        if (!strcmp(r->artists[k].name, name)) {
+        if (r->artist_keys[k] == name) {
             r->artists[k].track_count++;
+            *last = k;
             return;
         }
     }
@@ -40,9 +49,15 @@ static void replica_add_artist(MfLibReplica *r, const char *name) {
         MfArtistInfo *p = realloc(r->artists, (size_t)ncap * sizeof(*p));
         if (!p) return;
         r->artists = p;
+        const char **q = realloc((void *)r->artist_keys,
+                                 (size_t)ncap * sizeof(*q));
+        if (!q) return;
+        r->artist_keys = q;
         r->artist_cap = ncap;
     }
-    MfArtistInfo *a = &r->artists[r->artist_count++];
+    *last = r->artist_count++;
+    r->artist_keys[*last] = name;
+    MfArtistInfo *a = &r->artists[*last];
     snprintf(a->name, sizeof(a->name), "%s", name);
     a->track_count = 1;
 }
@@ -50,17 +65,18 @@ static void replica_add_artist(MfLibReplica *r, const char *name) {
 void mf__replica_finalize(MfLibReplica *r) {
     if (!r) return;
     r->artist_count = 0;
+    int last = 0;
     for (int i = 0; i < r->count; i++) {
         const MfTrackInfo *t = &r->tracks[i];
         if (t->artist_count > 0) {
             for (int a = 0; a < t->artist_count && a < MF_MAX_TRACK_ARTISTS; a++) {
                 bool dup = false;
                 for (int b = 0; b < a; b++)
-                    if (!strcmp(t->artists[a], t->artists[b])) { dup = true; break; }
-                if (!dup) replica_add_artist(r, t->artists[a]);
+                    if (t->artists[a] == t->artists[b]) { dup = true; break; }
+                if (!dup) replica_add_artist(r, t->artists[a], &last);
             }
         } else {
-            replica_add_artist(r, t->artist);
+            replica_add_artist(r, t->artist, &last);
         }
     }
 }
@@ -68,7 +84,9 @@ void mf__replica_finalize(MfLibReplica *r) {
 void mf__free_replica(MfLibReplica *r) {
     if (!r) return;
     free(r->artists);
+    free((void *)r->artist_keys);
     free(r->tracks);
+    strpool_free(r->pool);
     free(r);
 }
 

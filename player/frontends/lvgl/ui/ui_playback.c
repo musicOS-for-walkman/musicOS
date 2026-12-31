@@ -175,6 +175,12 @@ void player_ui_sync_view(PlayerUI *ui) {
     if (first || mode != ui->view_mode) update_mode_ui(ui);
     if (first || volume != ui->view_volume || vol_aux != ui->view_vol_aux)
         ui_volume_refresh(ui);
+    if (first || queue_changed || track_changed) {
+        char name[MF_MAX_LABEL];
+        player_ui_queue_origin_name(ui, name, sizeof(name));
+        quick_menu_set_tile_sub(ui->quick, QUICK_TILE_BACK, name);
+        gpu_home_mark_dirty(GPU_HOME_DIRTY_QUICK);
+    }
     if (first || queue_changed) {
         if (ui->playlist) playlist_view_refresh(ui->playlist);
     }
@@ -286,7 +292,6 @@ static int mf_queue_set(PlayerUI *ui, const int *indices, int count, int start,
             return 0;
         }
     }
-    if (origin) ui->queue_origin = *origin;
     MfQueueOrigin org, *orgp = NULL;
     if (origin && origin->kind != UI_QUEUE_ORIGIN_NONE) {
         memset(&org, 0, sizeof(org));
@@ -295,6 +300,7 @@ static int mf_queue_set(PlayerUI *ui, const int *indices, int count, int start,
         snprintf(org.arg2, sizeof(org.arg2), "%s", origin->arg2);
         org.scroll_y = origin->scroll_y;
         org.parent_scroll_y = origin->parent_scroll_y;
+        snprintf(org.trail, sizeof(org.trail), "%s", origin->trail);
         org.focus = origin->focus;
         orgp = &org;
     }

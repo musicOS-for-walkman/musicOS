@@ -69,6 +69,10 @@ typedef struct MfTransport {
  * cannot return an error code).  `mf_default_sock_path()` resolves the device
  * / desktop default, honouring $MUSICOS_SOCK and $XDG_RUNTIME_DIR. */
 MfTransport mf_transport_unix(const char *sock_path);
+/* Same, but keeps trying while nothing listens yet.  The daemon opens its
+ * socket only after loading the library, which takes seconds when it is large;
+ * a frontend that exits meanwhile is counted as a crash by the launcher. */
+MfTransport mf_transport_unix_wait(const char *sock_path, int timeout_ms);
 void mf_default_sock_path(char *out, size_t cap);
 
 /* Adopt an already-connected stream socket fd (e.g. socketpair(AF_UNIX) in

@@ -22,7 +22,7 @@
 
 #include "daemon/rpc/rpc_internal.h"
 
-/* One RPC_MAX_LINE frame (256 KiB) plus a burst of events.  A response the
+/* One RPC_MAX_LINE frame plus a burst of events.  A response the
  * client never drains is a programming error, not back pressure: the write
  * returns -1/EAGAIN (events) or -1/EPIPE (replies) and the connection is
  * retired/handles the drop.  Keeping this small is deliberate: the ring has to

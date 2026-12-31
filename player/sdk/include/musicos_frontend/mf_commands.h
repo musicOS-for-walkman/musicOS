@@ -56,26 +56,16 @@ MfError mf_cmd_play_track(MfClient *mf, const MfTrackRef *ref, MfOpId *op_out);
 
 /* One item of a whole-queue replacement.  It carries the library index and
  * rendered UID together because the daemon validates the pair.  Prefer
- * mf_lib_make_queue_item() over filling `library_index` by hand. */
+ * mf_lib_make_queue_item() over filling `library_index` by hand.  The strings
+ * are borrowed from the replica: send the queue before the next mf_tick(). */
 typedef struct MfQueueItem {
     int32_t library_index;
-    char track_uid[MF_MAX_TRACK_UID];
-    char path[MF_MAX_PATH];
+    const char *track_uid;
+    const char *path;
 } MfQueueItem;
 
 /* Fill `out` from replica row `index`; false when the row is not materialised. */
 bool mf_lib_make_queue_item(const MfClient *mf, int index, MfQueueItem *out);
-
-/* Optional "back to album/artist/folder" identity for a temporary queue
- * (same fields the daemon's QueueOrigin persists). */
-typedef struct MfQueueOrigin {
-    int32_t kind;
-    char arg[512];
-    char arg2[128];
-    int32_t scroll_y;
-    int32_t parent_scroll_y;
-    int32_t focus;
-} MfQueueOrigin;
 
 MfError mf_cmd_queue_set(MfClient *mf, const MfCommitPoint *commit,
                          const MfQueueItem *items, int count, int start,
@@ -125,6 +115,12 @@ MfError mf_cmd_storage_mount(MfClient *mf, MfOpId *op_out);
 MfError mf_cmd_storage_unmount(MfClient *mf, MfOpId *op_out);
 MfError mf_cmd_storage_set_auto_mount(MfClient *mf, bool on, MfOpId *op_out);
 MfError mf_cmd_storage_ums(MfClient *mf, bool on, MfOpId *op_out);
+
+/* On-demand /opt3 partition usage breakdown and selective reset
+ * (system.opt_usage / system.opt_reset). */
+MfError mf_opt_usage_refresh(MfClient *mf);
+MfError mf_cmd_opt_reset(MfClient *mf, uint32_t mask, bool reboot,
+                         MfOpId *op_out);
 
 /* Bluetooth A2DP source (bt.*). */
 MfError mf_cmd_bt_power(MfClient *mf, bool on, MfOpId *op_out);

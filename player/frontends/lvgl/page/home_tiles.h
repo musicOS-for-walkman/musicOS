@@ -12,11 +12,12 @@
 
 #include <stddef.h>
 
-/* Tile identities.  0..11 are the numbers ui.c routes by. */
-#define HOME_TILE_COUNT 12   /* tiles the user can arrange */
-#define QUICK_TILE_MORE 12   /* opens the hidden tiles */
-#define QUICK_TILE_MAIN 13   /* first tile there: back to the main menu */
-#define QUICK_TILE_SLOTS 14
+/* Tile identities.  0..12 are the numbers ui.c routes by. */
+#define QUICK_TILE_BACK 12   /* "Back to ...": where the queue was picked */
+#define HOME_TILE_COUNT 13   /* tiles the user can arrange */
+#define QUICK_TILE_MORE 13   /* opens the hidden tiles */
+#define QUICK_TILE_MAIN 14   /* first tile there: back to the main menu */
+#define QUICK_TILE_SLOTS 15
 
 /* Longest text home_tiles_format() writes, with the terminator. */
 #define HOME_TILES_TEXT 128
@@ -34,7 +35,7 @@ int  home_tiles_hidden_count(const HomeTiles *t);
 void home_tiles_move(HomeTiles *t, int from, int to);
 
 /* Stored form: names in order, a leading '-' marks a hidden tile, for example
- * "library,playlists,-files".  Parsing skips unknown and repeated names and appends
+ * "back,library,-files".  Parsing skips unknown and repeated names and appends
  * tiles the text does not mention, shown, so any text gives a full menu. */
 void home_tiles_format(const HomeTiles *t, char *buf, size_t cap);
 void home_tiles_parse(HomeTiles *t, const char *text);

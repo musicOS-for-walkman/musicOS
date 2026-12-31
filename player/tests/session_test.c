@@ -92,6 +92,60 @@ static int track_at(MusicosClient *c, int index, char *path, size_t pn,
     return 0;
 }
 
+/* The queue epoch and session generation that a queue command has to carry. */
+static long commit_point(const char *snap, char *sg, size_t n) {
+    const char *q = strstr(snap, "\"queue\":");
+    const char *e = q ? strstr(q, "\"epoch\":") : NULL;
+    const char *sgp = strstr(snap, "\"session_generation\":");
+    const char *sb = sgp ? strchr(sgp, '{') : NULL;
+    const char *se = sb ? strchr(sb, '}') : NULL;
+    snprintf(sg, n, "{}");
+    if (sb && se && (size_t)(se - sb + 1) < n) {
+        memcpy(sg, sb, (size_t)(se - sb + 1));
+        sg[se - sb + 1] = 0;
+    }
+    return e ? strtol(e + 8, NULL, 10) : 0;
+}
+
+/* A key may hold several names, separated by tabs. */
+#define ORIGIN "\"origin\":{\"kind\":3," \
+    "\"arg\":\"Artist 1\\tAlbum 1\\tArtist 2\"," \
+    "\"arg2\":\"album\",\"scroll_y\":120,\"parent_scroll_y\":340," \
+    "\"trail\":\"0,340\"}"
+
+/* Play one track as a queue that was started from an album page. */
+static void queue_with_origin(const char *sock) {
+    char err[192], res[2048], snap[8192], sg[192];
+    char path[512], uid[24], params[1200];
+    MusicosClient *c = musicos_client_connect(sock, "session-test", "primary",
+                                              NULL, 0, err, sizeof(err));
+    CHECK(c != NULL);
+    if (!c) return;
+    CHECK(musicos_client_call(c, "state.snapshot", NULL, snap, sizeof(snap),
+                              err, sizeof(err)) == 1);
+    long ep = commit_point(snap, sg, sizeof(sg));
+    CHECK(track_at(c, 3, path, sizeof(path), uid, sizeof(uid)) == 0);
+    snprintf(params, sizeof(params),
+             "{\"indices\":[3],\"uids\":[\"%s\"],\"paths\":[\"%s\"],"
+             "\"start\":0,\"label\":\"Album 1\",\"epoch\":%ld,"
+             "\"session_generation\":%s," ORIGIN "}", uid, path, ep, sg);
+    CHECK(musicos_client_call(c, "queue.set", params, res, sizeof(res),
+                              err, sizeof(err)) == 1);
+    sleep_ms(300);
+    musicos_client_close(c);
+}
+
+static int snapshot_has(const char *sock, const char *text) {
+    char err[192], snap[8192];
+    MusicosClient *c = musicos_client_connect(sock, "session-test", "observer",
+                                              NULL, 0, err, sizeof(err));
+    if (!c) return 0;
+    int rc = musicos_client_call(c, "state.snapshot", NULL, snap, sizeof(snap),
+                                 err, sizeof(err));
+    musicos_client_close(c);
+    return rc == 1 && strstr(snap, text) != NULL;
+}
+
 int main(void) {
     const char *db = "build/dump-fixtures/library.db";
     const char *music = "build/dump-fixtures/Music";
@@ -142,17 +196,8 @@ int main(void) {
         char snap[8192];
         CHECK(musicos_client_call(c, "state.snapshot", NULL, snap,
                                   sizeof(snap), err, sizeof(err)) == 1);
-        const char *q = strstr(snap, "\"queue\":");
-        const char *e = q ? strstr(q, "\"epoch\":") : NULL;
-        long ep = e ? strtol(e + 8, NULL, 10) : 0;
-        const char *sgp = strstr(snap, "\"session_generation\":");
-        const char *sb = sgp ? strchr(sgp, '{') : NULL;
-        const char *se = sb ? strchr(sb, '}') : NULL;
-        char sg[192] = "{}";
-        if (sb && se && (size_t)(se - sb + 1) < sizeof(sg)) {
-            memcpy(sg, sb, (size_t)(se - sb + 1));
-            sg[se - sb + 1] = 0;
-        }
+        char sg[192];
+        long ep = commit_point(snap, sg, sizeof(sg));
         char path[512], uid[24], params[800];
         int oidx = 3;
         {
@@ -183,6 +228,16 @@ int main(void) {
     CHECK(snapshot_song(sock2, &song, NULL) == 0);
     printf("session_test: restored song=%d (expected 3)\n", song);
     CHECK(song == 3);
+    queue_with_origin(sock2);
+    CHECK(snapshot_has(sock2, ORIGIN));
+    kill(pid, SIGTERM);
+    waitpid(pid, NULL, 0);
+    sleep_ms(200);
+
+    /* Boot 3: the page the queue was started from survives a restart. */
+    pid = start_daemon(dir, sock1, db_copy, music);
+    CHECK(snapshot_song(sock1, &song, NULL) == 0);
+    CHECK(snapshot_has(sock1, ORIGIN));
     kill(pid, SIGTERM);
     waitpid(pid, NULL, 0);
 

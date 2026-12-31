@@ -22,7 +22,7 @@ int rpc_m_library_dirs(RpcServer *srv, RpcClient *c, const JsonVal *params,
                        JsonWriter *out, const char **code, const char **msg) {
     (void)srv; (void)c; (void)params; (void)code; (void)msg;
     static char paths[256][DIRCONFIG_PATH_MAX];
-    int n = dirconfig_list_ignored(paths, 256);
+    int n = library_list_ignored(paths, 256);
     if (n < 0) n = 0;
     json_obj_open(out, NULL);
     json_int(out, "count", n);
@@ -59,7 +59,7 @@ int rpc_m_library_set_dir_ignored(RpcServer *srv, RpcClient *c,
     json_obj_open(out, NULL);
     json_str(out, "path", path);
     json_bool(out, "ignored", dirconfig_effective(path) != 0);
-    json_int(out, "count", dirconfig_count_ignored());
+    json_int(out, "count", library_list_ignored(NULL, 0));
     json_obj_close(out);
     return 0;
 }

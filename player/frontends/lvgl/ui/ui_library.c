@@ -1,8 +1,12 @@
 /* ui_library.c - the split shell's library projection (ADR-0100 Phase 3c). */
 #include "frontends/lvgl/ui/ui_library.h"
+#include "frontends/lvgl/ui/ui_sortname.h"
+#include "shared/log.h"
 
 #include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <strings.h>
 
@@ -28,6 +32,18 @@ const MfTrackInfo *ui_lib_borrow(int index) {
 int ui_lib_find_path(const char *path) {
     if (!path || !path[0]) return -1;
     int n = ui_lib_count();
+    /* The daemon publishes rows ordered by path; the scan below covers the
+     * window where it does not, and misses. */
+    int lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int mid = lo + (hi - lo) / 2;
+        const MfTrackInfo *t = ui_lib_borrow(mid);
+        if (!t) break;
+        int r = strcmp(t->path, path);
+        if (r == 0) return mid;
+        if (r < 0) lo = mid + 1;
+        else hi = mid - 1;
+    }
     for (int i = 0; i < n; i++) {
         const MfTrackInfo *t = ui_lib_borrow(i);
         if (t && !strcmp(t->path, path)) return i;
@@ -44,23 +60,28 @@ int ui_lib_find_id(int id) {
     return -1;
 }
 
-static int text_cmp(const char *a, const char *b) {
-    int r = strcasecmp(a, b);
-    return r ? r : strcmp(a, b);
-}
-
 static int key_cmp(const char *a, const char *b, const char *unknown_tok) {
     int ua = (!a || !a[0] || !strcmp(a, unknown_tok));
     int ub = (!b || !b[0] || !strcmp(b, unknown_tok));
     if (ua != ub) return ua ? 1 : -1;
     if (ua) return 0;
-    return text_cmp(a, b);
+    return ui_name_cmp(a, b);
+}
+
+int ui_lib_artist_cmp(const char *a, const char *b) {
+    return key_cmp(a, b, UI_LIB_UNKNOWN_ARTIST);
 }
 
 static const char *album_artist_key(const MfTrackInfo *t) {
     if (t->album_artist[0]) return t->album_artist;
     if (t->artist[0]) return t->artist;
     return UI_LIB_UNKNOWN_ARTIST;
+}
+
+const char *ui_lib_title(const MfTrackInfo *t) {
+    if (t->title[0]) return t->title;
+    const char *slash = strrchr(t->path, '/');
+    return slash ? slash + 1 : t->path;
 }
 
 int ui_lib_index_cmp(int ia, int ib) {
@@ -82,10 +103,89 @@ int ui_lib_index_cmp(int ia, int ib) {
     int ta = a->track_no > 0 ? a->track_no : INT_MAX;
     int tb = b->track_no > 0 ? b->track_no : INT_MAX;
     if (ta != tb) return ta < tb ? -1 : 1;
-    r = text_cmp(a->title[0] ? a->title : a->path,
-                 b->title[0] ? b->title : b->path);
+    r = ui_name_cmp(ui_lib_title(a), ui_lib_title(b));
     if (r) return r;
     return strcmp(a->path, b->path);
+}
+
+typedef struct {
+    uint64_t prefix;   /* most comparisons end here, without a row lookup */
+    int index;
+} SortRow;
+
+static int album_order_cmp(const void *pa, const void *pb) {
+    const SortRow *a = pa, *b = pb;
+    if (a->prefix != b->prefix) return a->prefix < b->prefix ? -1 : 1;
+    return ui_lib_index_cmp(a->index, b->index);
+}
+
+static int title_order_cmp(const void *pa, const void *pb) {
+    const SortRow *a = pa, *b = pb;
+    if (a->prefix != b->prefix) return a->prefix < b->prefix ? -1 : 1;
+    const MfTrackInfo *ta = ui_lib_borrow(a->index);
+    const MfTrackInfo *tb = ui_lib_borrow(b->index);
+    int r = ta && tb ? ui_name_cmp(ui_lib_title(ta), ui_lib_title(tb)) : 0;
+    return r ? r : ui_lib_index_cmp(a->index, b->index);
+}
+
+typedef struct {
+    int rows[UI_LIB_MAX_TRACKS];
+    int n;
+    /* what the rows were sorted from */
+    const MfClient *mf;
+    uint32_t gen;
+    char inst[MF_MAX_DAEMON_INSTANCE];
+} Order;
+
+/* Pages used to sort their matches on every open, which takes seconds on the
+ * player with tens of thousands of tracks. */
+static const int *cached_order(Order *o, int by_title, int *count) {
+    int total = g_mf ? mf_lib_page_count(g_mf) : 0;
+    if (total > UI_LIB_MAX_TRACKS) total = UI_LIB_MAX_TRACKS;
+    uint32_t gen = g_mf ? mf_lib_generation(g_mf) : 0;
+    MfCommitPoint now;
+    memset(&now, 0, sizeof(now));
+    if (g_mf) now = mf_commit_point(g_mf);
+    if (o->mf != g_mf || o->n != total || o->gen != gen ||
+        strcmp(o->inst, now.daemon_instance) != 0) {
+        SortRow *rows = total > 0 ? malloc((size_t)total * sizeof(*rows)) : NULL;
+        if (total > 0 && !rows) {
+            *count = 0;
+            return o->rows;
+        }
+        for (int i = 0; i < total; i++) {
+            const MfTrackInfo *t = ui_lib_borrow(i);
+            const char *name = !t ? "" : by_title ? ui_lib_title(t)
+                                                  : album_artist_key(t);
+            rows[i].index = i;
+            /* Unknown artists stay last, as in key_cmp(). */
+            rows[i].prefix = strcmp(name, UI_LIB_UNKNOWN_ARTIST)
+                                 ? ui_name_prefix(name) : UINT64_MAX;
+        }
+        if (total > 1)
+            qsort(rows, (size_t)total, sizeof(*rows),
+                  by_title ? title_order_cmp : album_order_cmp);
+        for (int i = 0; i < total; i++) o->rows[i] = rows[i].index;
+        free(rows);
+        o->n = total;
+        o->mf = g_mf;
+        o->gen = gen;
+        snprintf(o->inst, sizeof(o->inst), "%s", now.daemon_instance);
+        LOG_I("library", "sorted %d tracks by %s\n", total,
+              by_title ? "title" : "album artist");
+    }
+    *count = o->n;
+    return o->rows;
+}
+
+const int *ui_lib_order(int *count) {
+    static Order order;
+    return cached_order(&order, 0, count);
+}
+
+const int *ui_lib_title_order(int *count) {
+    static Order order;
+    return cached_order(&order, 1, count);
 }
 
 bool ui_lib_dir_ignored(const char *dir) {

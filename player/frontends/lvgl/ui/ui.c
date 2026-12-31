@@ -218,12 +218,12 @@ static void playlist_on_open_cb(void *ctx) {
 
 static int playlist_has_origin_cb(void *ctx) {
     PlayerUI *ui = (PlayerUI *)ctx;
-    return ui && ui->queue_origin.kind != UI_QUEUE_ORIGIN_NONE;
+    return player_ui_queue_origin(ui, NULL);
 }
 
 static void playlist_jump_origin_cb(void *ctx) {
     PlayerUI *ui = (PlayerUI *)ctx;
-    if (!ui || !ui->browser || ui->queue_origin.kind == UI_QUEUE_ORIGIN_NONE) return;
+    if (!player_ui_queue_origin(ui, NULL)) return;
     /* Set before closing: the close transition's done callback reopens the
      * browser at the saved page/scroll. */
     ui->jump_to_origin = 1;
@@ -235,9 +235,7 @@ static void playlist_on_close_cb(void *ctx) {
     ui_page_leave(ui);
     if (ui->jump_to_origin) {
         ui->jump_to_origin = 0;
-        if (!ui->browser ||
-            !browser_ui_open_origin(ui->browser, &ui->queue_origin))
-            ui_show_toast(ui, TR(STR_UI_ORIGIN_UNAVAILABLE));
+        player_ui_open_queue_origin(ui);
     }
 }
 
@@ -304,6 +302,10 @@ static void quick_tile_cb(void *ctx, int idx) {
         return;
     }
     if (gpu_home_active()) home_gpu_stop(ui);
+    if (idx == QUICK_TILE_BACK) {
+        player_ui_open_queue_origin(ui);
+        return;
+    }
     if (idx == 5) {
         player_ui_open_settings(ui, "root");
         return;

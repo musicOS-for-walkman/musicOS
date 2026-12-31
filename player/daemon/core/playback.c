@@ -66,7 +66,8 @@ static void bind_track(PlayerCore *core) {
     if (!core || core->playback.song < 0) return;
     const LibraryTrack *t = library_get(core->playback.song);
     if (!t) return;
-    core->playback.now_title = t->title;
+    snprintf(core->playback.now_title, sizeof(core->playback.now_title), "%s",
+             t->title);
     core->playback.duration = t->duration;
 }
 
@@ -85,7 +86,8 @@ static void sync_meta(PlayerCore *core) {
              t->format);
     snprintf(core->meta.audio_file, sizeof(core->meta.audio_file), "%s",
              t->path);
-    core->playback.now_title = t->title;
+    snprintf(core->playback.now_title, sizeof(core->playback.now_title), "%s",
+             t->title);
 }
 
 void core_boot(PlayerCore *core, int volume) {
@@ -157,7 +159,7 @@ void core_clear_track(PlayerCore *core) {
     audio_stop();
     core->playback.playing = 0;
     core->playback.song = -1;
-    core->playback.now_title = NULL;
+    core->playback.now_title[0] = 0;
     core->playback.elapsed = 0;
     core->playback.duration = 0;
     memset(&core->meta, 0, sizeof(core->meta));
@@ -171,7 +173,7 @@ void core_forget_track(PlayerCore *core) {
     if (!core) return;
     core->playback.playing = 0;
     core->playback.song = -1;
-    core->playback.now_title = NULL;
+    core->playback.now_title[0] = 0;
     core->playback.elapsed = 0;
     core->playback.duration = 0;
     memset(&core->meta, 0, sizeof(core->meta));

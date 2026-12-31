@@ -3,8 +3,8 @@
  * Sixth per-page slice.  It owned 9 PlayerUI fields (layer, header, label, two
  * grip widgets, tiles container and four 9-slot arrays) plus the tile grid
  * content and the scroll-enable rule for the mini state.  The 2026-10-28
- * visualizer entry made the grid ten tiles; the first six still fill the
- * compact viewport (播放列表 / 音乐库 / 文件 / 蓝牙 / 可视化 / 设置).
+ * visualizer entry made the grid ten tiles; the first six fill the
+ * compact viewport (返回 / 播放列表 / 音乐库 / 文件 / 蓝牙 / 可视化).
  *
  * The user arranges and hides tiles (home_tiles.h).  Hidden ones move to a
  * second grid behind a More tile; both grids share the same container, so the

@@ -21,6 +21,7 @@
 #include "daemon/audio/engine.h"
 #include "daemon/audio/mix.h"
 #include "daemon/audio/sfx.h"
+#include "daemon/dsp/dsp.h"
 #include "daemon/media/media.h"
 
 AudioEngine g_eng = {
@@ -47,28 +48,8 @@ AudioEngine g_eng = {
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
-
-
-
-/* USB DAC mode owns the output while audio.c's decoder/writer are stopped.
- * Keep the hardware volume path live for the volume keys and the bridge. */
-
-
-/* Output PCM.  Default is the internal CXD3778GF; BT source mode sets this to
- * "bluealsa:DEV=...,PROFILE=a2dp" before starting playback.  hw_volume is
- * disabled for external PCMs so the local DAC mixer is not touched. */
 static int pcm_is_bt(void);
-
-/* Audible-position ledger, pause/seek state, same-spec gapless boundary,
- * ALSA xrun counter, and decoded S32 PCM FIFO live on AudioEngine g_eng
- * (see audio/engine.h, decoder.c, and writer.c). */
-
-/* Volume state lives in audio/volume.c; the gain decision and the external
- * gate are read here through the audio-layer-private header (A9: no bare
- * extern in a .c). */
 #include "daemon/audio/internal.h"
-
-/* Selects hardware or software volume for the stream about to start. */
 void audio_hw_volume_prepare(int is_bt);
 
 
@@ -111,7 +92,8 @@ long out_delay_frames(void) {
          * (24000 x 96000 = 2.3e9), review round 2 P1. */
         return sr > 0 ? (long)((long long)delay * g_eng.rate / sr) : delay;
     }
-    return audio_active_out_ops(g_eng.airplay_output)->delay_frames();
+    return audio_active_out_ops(g_eng.airplay_output)->delay_frames() +
+           dsp_host_provider_latency_frames();
 }
 
 
@@ -143,11 +125,8 @@ static int start_decoder(MediaDecoder *dec, const char *display_path,
     g_eng.src_rate = dec->rate > 0 ? dec->rate : 44100;
     g_eng.src_channels = dec->channels > 0 ? dec->channels : 2;
     g_eng.src_bits = dec->bits > 0 ? dec->bits : 16;
+    g_eng.dsp_ratio = 1;
     if (g_eng.bt_output || g_eng.airplay_output) {
-        /* A2DP and AirPlay Sender have one negotiated codec rate.  Keep the
-         * output at that rate for the whole session and let the decoder
-         * resample every source into it; changing the source rate must not
-         * close/reconfigure the output. */
         int def_rate = g_eng.airplay_output ? 44100 : 48000;
         g_eng.rate = g_eng.bt_rate > 0 ? g_eng.bt_rate : def_rate;
         g_eng.channels = 2;
@@ -155,11 +134,23 @@ static int start_decoder(MediaDecoder *dec, const char *display_path,
         g_eng.spec.channels = 2;
         g_eng.spec.bits = 16;
     } else {
-        g_eng.rate = g_eng.src_rate;
+        int out_rate = g_eng.src_rate, ratio = 1, promote32 = 0;
+        if (!cal_mode && !g_eng.mix_output) {
+            const char *rt =
+#ifdef MUSICOS_HOST
+                "sim";
+#else
+                "wired";
+#endif
+            dsp_host_query_output_spec(g_eng.src_rate, g_eng.src_channels, rt,
+                                       &out_rate, &ratio, &promote32);
+        }
+        g_eng.dsp_ratio = ratio;
+        g_eng.rate = out_rate;
         g_eng.channels = g_eng.src_channels;
         g_eng.spec.rate = (unsigned)g_eng.rate;
         g_eng.spec.channels = g_eng.channels;
-        g_eng.spec.bits = g_eng.src_bits;
+        g_eng.spec.bits = (promote32 && g_eng.src_bits < 32) ? 32 : g_eng.src_bits;
     }
     g_eng.track_start_sec = seconds < 0 ? 0 : seconds;
     g_eng.track_start_written = 0;
@@ -167,7 +158,8 @@ static int start_decoder(MediaDecoder *dec, const char *display_path,
     g_eng.writer_inflight = 0;
     g_eng.writer_ready = 0;
     g_eng.writer_ops = 0;
-    g_eng.fifo_cap = (size_t)g_eng.rate * FIFO_SECONDS;
+    int fifo_rate = (g_eng.bt_output || g_eng.airplay_output) ? g_eng.rate : g_eng.src_rate;
+    g_eng.fifo_cap = (size_t)fifo_rate * FIFO_SECONDS;
     if (g_eng.fifo_cap < 4096) g_eng.fifo_cap = 4096;
     g_eng.fifo = (int32_t *)calloc(g_eng.fifo_cap * (size_t)g_eng.channels, sizeof(int32_t));
     if (!g_eng.fifo) {

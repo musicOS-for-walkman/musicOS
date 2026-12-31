@@ -8,6 +8,7 @@
 #include "daemon/rpc/rpc_internal.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "daemon/audio/audio.h"
@@ -98,15 +99,19 @@ static void emit_position(RpcServer *srv) {
 }
 
 static void emit_queue(RpcServer *srv) {
-    /* Full row list (see core_write_queue): 4096 indices is ~20 KiB. */
-    char buf[64 + LIBRARY_MAX_TRACKS * 8];
+    /* Full row list (see core_write_queue): ~350 KiB at LIBRARY_MAX_TRACKS,
+     * too much for the stack. */
+    size_t cap = 2048 + (size_t)LIBRARY_MAX_TRACKS * 8;
+    char *buf = malloc(cap);
+    if (!buf) return;
     JsonWriter w;
-    json_init(&w, buf, sizeof(buf));
+    json_init(&w, buf, cap);
     json_obj_open(&w, NULL);
     core_write_queue(srv->core, &w);
     json_obj_close(&w);
     const char *doc = json_done(&w);
     if (doc) rpc_server_emit(srv, "queue.changed", doc);
+    free(buf);
 }
 
 static void emit_volume(RpcServer *srv) {

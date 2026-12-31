@@ -27,12 +27,12 @@
 #include <wire/json_scan.h>
 
 /* Same bound as the old client: the daemon never writes a longer line. */
-#define CTL_LINE_MAX (256 * 1024)
+#define CTL_LINE_MAX (512 * 1024)
 #define CTL_CALL_TIMEOUT_MS 5000
 #define CTL_PENDING_POLLS 1200
 /* A hello result is the whole initial snapshot; the parser needs the same
  * arena size the old client used or it would reject legal lines. */
-#define CTL_ARENA_NODES (8192 + 64)
+#define CTL_ARENA_NODES (50000 + 8192)
 
 struct CtlRaw {
     MfTransport tp;

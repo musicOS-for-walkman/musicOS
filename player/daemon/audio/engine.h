@@ -50,6 +50,7 @@ typedef struct {
     int src_rate;       /* current source rate (BT resamples to `rate`) */
     int src_channels;   /* current source channels */
     int src_bits;       /* bit depth of the current source (16/24/32) */
+    int dsp_ratio;      /* integer DSP upsampling ratio (1, 2, or 4) */
     int bt_rate;        /* negotiated A2DP codec rate requested by the UI */
     OutputSpec spec;
     char path[512];

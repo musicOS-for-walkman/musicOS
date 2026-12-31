@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <sys/socket.h>
 #include <sys/un.h>
 #include <unistd.h>
@@ -171,6 +172,16 @@ MfTransport mf_transport_unix(const char *sock_path) {
     tp.reopen = unix_reopen;
     tp.close = stream_close;
     return tp;
+}
+
+MfTransport mf_transport_unix_wait(const char *sock_path, int timeout_ms) {
+    MfTransport t = mf_transport_unix(sock_path);
+    for (int waited = 0; !t.ctx && waited < timeout_ms; waited += 50) {
+        struct timespec ts = { 0, 50 * 1000000L };
+        nanosleep(&ts, NULL);
+        t = mf_transport_unix(sock_path);
+    }
+    return t;
 }
 
 MfTransport mf_transport_fd(int fd, bool take_ownership) {

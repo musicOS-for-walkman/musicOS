@@ -245,7 +245,7 @@ int main(int argc, char **argv) {
         mf_default_sock_path(def, sizeof(def));
         sock = def;
     }
-    mcfg.transport = mf_transport_unix(sock);
+    mcfg.transport = mf_transport_unix_wait(sock, 15000);
     mcfg.auto_reconnect = true;
 #endif
     MfErrorInfo merr;

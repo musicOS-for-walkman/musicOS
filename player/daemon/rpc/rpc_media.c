@@ -9,20 +9,13 @@
 #include "daemon/rpc/rpc_internal.h"
 #include "daemon/audio/loudness.h"
 
-#include <stdio.h>
-#include <string.h>
-#include <sys/stat.h>
-#include <unistd.h>
-
 #include <pthread.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "daemon/core/artwork.h"
 #include "daemon/core/playback.h"
-#include "daemon/media/media.h"
 #include "daemon/library/library.h"
-#include "shared/pathcfg.h"
 
 static void fail(const char **code, const char **msg, const char *c,
                  const char *m) {
@@ -89,51 +82,6 @@ int rpc_m_library_list(RpcServer *srv, RpcClient *c, const JsonVal *params,
     return 0;
 }
 
-/* Decode album art in the daemon and hand the frontend a raw RGBA file: the
- * shell then needs no libjpeg/FFmpeg at all (ADR-0098 D4 artwork.resolve). */
-static unsigned fnv1a(const char *s) {
-    unsigned h = 2166136261u;
-    for (; s && *s; s++) {
-        h ^= (unsigned char)*s;
-        h *= 16777619u;
-    }
-    return h;
-}
-
-/* The cover source for a *track* path, in priority order: the library row's
- * cover (what the browser already renders), the container's embedded picture,
- * then the path itself when the caller passed an image.  The previous version
- * fed the audio path straight to the decoder, which can only sniff JPEG/PNG
- * and therefore failed for every real FLAC/MP3. */
-static int resolve_cover_source(const char *path, char *out, size_t cap) {
-    int idx = library_find_path(path);
-    if (idx >= 0) {
-        const LibraryTrack *t = library_get(idx);
-        if (t && t->cover[0] && access(t->cover, R_OK) == 0) {
-            snprintf(out, cap, "%s", t->cover);
-            return 0;
-        }
-    }
-    char tmp[512];
-    if (media_export_cover(path, tmp, sizeof(tmp)) == 0) {
-        snprintf(out, cap, "%s", tmp);
-        return 0;
-    }
-    if (access(path, R_OK) == 0) {
-        /* An image path (browser thumbnails, explicit cover file). */
-        snprintf(out, cap, "%s", path);
-        return 0;
-    }
-    return -1;
-}
-
-/* Embedded art is exported into a mkstemp file under /tmp; whatever happens
- * next, the daemon must not leave it behind. */
-static void release_extracted(char *source, size_t cap) {
-    if (strncmp(source, "/tmp/musicos-cover-", 19) == 0) unlink(source);
-    if (cap) source[0] = 0;
-}
-
 /* Start a rescan (the settings/browser pages trigger this from the UI). */
 int rpc_m_library_scan(RpcServer *srv, RpcClient *c, const JsonVal *params,
                        JsonWriter *out, const char **code,
@@ -198,78 +146,6 @@ int rpc_m_library_scan_status(RpcServer *srv, RpcClient *c,
     return 0;
 }
 
-
-/* ---- artwork cache (shared by the RPC handler and the prefetcher) ------- */
-
-static void art_cache_path(const char *path, int side, char *out, size_t cap) {
-    char dir[600];
-    snprintf(dir, sizeof(dir), "%s/cache/art", music_config_dir());
-    char mk[660];
-    snprintf(mk, sizeof(mk), "%s", dir);
-    for (char *p = mk + 1; *p; p++) {
-        if (*p != '/') continue;
-        *p = 0;
-        mkdir(mk, 0755);
-        *p = '/';
-    }
-    mkdir(dir, 0755);
-    /* The source's identity belongs in the key: a file replaced at the same
-     * path used to keep serving the old bitmap because only the path was
-     * hashed (2026-12-03 review P2-14).  Prefer the cover file when the
-     * library knows one, otherwise the track file itself. */
-    struct stat st;
-    memset(&st, 0, sizeof(st));
-    const char *key_path = path;
-    int idx = library_find_path(path);
-    if (idx >= 0) {
-        const LibraryTrack *t = library_get(idx);
-        if (t && t->cover[0]) key_path = t->cover;
-    }
-    if (stat(key_path, &st) != 0 && key_path != path) stat(path, &st);
-    snprintf(out, cap, "%s/%08x-%d-%llx-%llx.argb", dir, fnv1a(path), side,
-             (unsigned long long)st.st_mtime, (unsigned long long)st.st_size);
-}
-
-static int art_cache_ready(const char *file, size_t want) {
-    struct stat st;
-    return stat(file, &st) == 0 && (size_t)st.st_size == want;
-}
-
-/* Decode + write the cache file.  Slow (0.3-0.7 s on the device), so callers
- * either accept the stall (explicit artwork.resolve) or run it on the
- * prefetch thread and wait for `artwork.ready`. */
-static int art_cache_build(const char *path, int side) {
-    char file[700];
-    art_cache_path(path, side, file, sizeof(file));
-    size_t want = (size_t)side * (size_t)side * 4;
-    if (art_cache_ready(file, want)) return 0;
-    char source[512] = "";
-    if (resolve_cover_source(path, source, sizeof(source)) != 0) return -1;
-    CoverImage img;
-    int rc = cover_load_rgba(source, side, &img);
-    release_extracted(source, sizeof(source));
-    if (rc != 0) return -1;
-    if (img.width != side || img.height != side) {
-        cover_image_free(&img);
-        return -1;
-    }
-    char tmp[720];
-    snprintf(tmp, sizeof(tmp), "%s.tmp", file);
-    FILE *f = fopen(tmp, "wb");
-    if (!f) {
-        cover_image_free(&img);
-        return -1;
-    }
-    size_t wrote = fwrite(img.data, 1, want, f);
-    if (fflush(f) != 0) wrote = 0;
-    fclose(f);
-    cover_image_free(&img);
-    if (wrote != want || rename(tmp, file) != 0) {
-        unlink(tmp);
-        return -1;
-    }
-    return 0;
-}
 
 /* ---- artwork prefetch worker ------------------------------------------
  *
@@ -348,7 +224,7 @@ static void *art_worker(void *arg) {
         g_art_qn--;
         pthread_mutex_unlock(&g_art_mu);
 
-        int rc = art_cache_build(g_art_inflight.path, g_art_inflight.side);
+        int rc = rpc_art_cache_build(g_art_inflight.path, g_art_inflight.side);
 
         pthread_mutex_lock(&g_art_mu);
         if (rc == 0) {
@@ -454,9 +330,9 @@ int rpc_m_artwork_resolve(RpcServer *srv, RpcClient *c,
     int nowait = nw && (nw->type == JSON_BOOL ? nw->bval : nw->num != 0);
 
     char file[700];
-    art_cache_path(path, side, file, sizeof(file));
+    rpc_art_cache_path(path, side, file, sizeof(file));
     size_t want = (size_t)side * (size_t)side * 4;
-    int cached = art_cache_ready(file, want);
+    int cached = rpc_art_cache_ready(file, want);
 
     if (!cached && nowait) {
         /* The frontend must not stall on a 0.3-0.7 s decode: build it in the
@@ -476,7 +352,7 @@ int rpc_m_artwork_resolve(RpcServer *srv, RpcClient *c,
         json_obj_close(out);
         return 0;
     }
-    if (!cached && art_cache_build(path, side) != 0) {
+    if (!cached && rpc_art_cache_build(path, side) != 0) {
         fail(code, msg, "NOT_FOUND", "no cover for this track");
         return -1;
     }

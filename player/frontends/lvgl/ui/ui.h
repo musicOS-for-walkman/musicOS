@@ -36,10 +36,6 @@ typedef struct {
     lv_obj_t *root;
 
 
-    /* UI-side copy of the queue origin: the jump-back button needs it even
-     * though the daemon owns the queue (ADR-0100 Phase 3e). */
-    UiQueueOrigin queue_origin;
-
     /* Library poll bookkeeping (ADR-0100 Phase 3e: no UI-side core). */
     int lib_last_count;
     int lib_was_scanning;
@@ -129,7 +125,7 @@ typedef struct {
     DisplayConfig display_cfg;  /* persisted GPU scene switches */
     int settings_gpu;            /* experimental GPU row snapshots */
     int home_gpu;                /* GPU home scene (default on, device only) */
-    /* Set by the playlist's jump button; the close hook reopens browser.origin. */
+    /* Set by the playlist's jump button; the close hook opens the origin page. */
     int jump_to_origin;
 
     /* Lazy USB DAC mode page (usbdac/). */
@@ -248,6 +244,14 @@ void player_ui_open_file_dir(PlayerUI *ui, const char *path);
  * artist key, `arg2` the album artist.  Returns 1 when the page opened. */
 int  player_ui_open_library_page(PlayerUI *ui, UiQueueOriginKind kind,
                                  const char *arg, const char *arg2);
+/* The page the playing queue was started from.  The whole library counts as All
+ * Tracks; a queue without a page (made by another client) gives the playing
+ * track's album.  Returns 0 when there is nothing to go back to. */
+int  player_ui_queue_origin(PlayerUI *ui, UiQueueOrigin *out);
+/* That page's name, or "Nothing playing". */
+void player_ui_queue_origin_name(PlayerUI *ui, char *out, size_t n);
+/* Open that page at its saved position; shows a message when it is gone. */
+void player_ui_open_queue_origin(PlayerUI *ui);
 void player_ui_open_usbdac(PlayerUI *ui);
 /* Main-menu 均衡器.  Opens the full-content EQ page (通用/专业). */
 void player_ui_open_eq(PlayerUI *ui);

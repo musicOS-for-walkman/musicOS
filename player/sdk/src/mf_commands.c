@@ -53,7 +53,7 @@ MfError mf__command_kind(MfClient *mf, MfReqKind kind, const char *method,
     if (!mf || !method || !body || body_len < 2 || body[0] != '{' ||
         body[body_len - 1] != '}')
         return MF_ERR_INVALID_ARG;
-    if (body_len + 256 > (size_t)MF_LINE_MAX) {
+    if (body_len + 256 > (size_t)MF_REQUEST_MAX) {
         mf__seterr(mf, MF_ERR_OVERLOAD, "command does not fit one frame");
         return MF_ERR_OVERLOAD;
     }
@@ -203,15 +203,15 @@ bool mf_lib_make_queue_item(const MfClient *mf, int index, MfQueueItem *out) {
     if (!out || !mf_lib_track_at(mf, index, &info)) return false;
     memset(out, 0, sizeof(*out));
     out->library_index = index;
-    snprintf(out->track_uid, sizeof(out->track_uid), "%s", info.uid);
-    snprintf(out->path, sizeof(out->path), "%s", info.path);
+    out->track_uid = info.uid;
+    out->path = info.path;
     return true;
 }
 
 static int find_track_index(const MfClient *mf, const char *uid, int hint) {
     if (!mf || !mf->lib || !uid || !uid[0]) return -1;
     /* The rendered item usually still points at the same library index.  The
-     * O(1) hint keeps a 4096-item queue.set linear instead of O(N^2); the
+     * O(1) hint keeps a whole-library queue.set linear instead of O(N^2); the
      * linear scan is only the rescan/shrink fallback. */
     if (hint >= 0 && hint < mf->lib->count &&
         !strcmp(mf->lib->tracks[hint].uid, uid))
@@ -246,7 +246,8 @@ static MfError queue_set_common(MfClient *mf, const MfCommitPoint *commit,
     json_obj_open(&w, NULL);
     json_arr_open(&w, "indices");
     for (int i = 0; i < count; i++) {
-        if (!items[i].track_uid[0] || !items[i].path[0]) {
+        if (!items[i].track_uid || !items[i].track_uid[0] ||
+            !items[i].path || !items[i].path[0]) {
             free(body);
             return MF_ERR_INVALID_ARG;
         }
@@ -282,6 +283,7 @@ static MfError queue_set_common(MfClient *mf, const MfCommitPoint *commit,
         if (origin->arg2[0]) json_str(&w, "arg2", origin->arg2);
         json_int(&w, "scroll_y", origin->scroll_y);
         json_int(&w, "parent_scroll_y", origin->parent_scroll_y);
+        if (origin->trail[0]) json_str(&w, "trail", origin->trail);
         json_int(&w, "focus", origin->focus);
         json_obj_close(&w);
     }

@@ -95,13 +95,13 @@ ZIG_ENV   := TMPDIR=$(ZIG_TMP) ZIG_GLOBAL_CACHE_DIR=$(ZIG_CACHE) ZIG_LOCAL_CACHE
 LVGL_SRCS := $(shell find $(LVGL_DIR)/src -name '*.c' 2>/dev/null)
 LVGL_OBJS := $(patsubst $(LVGL_DIR)/src/%.c,$(BUILD)/lvgl/%.o,$(LVGL_SRCS))
 
-.PHONY: all fetch clean lvgl host host-deps wasm wasm-clean airplayd-dev airplayd-host airplay-test shell-dump-regress shell-dump-regress-record power-test display-config-test audio-test sink-test visualizer-test eq-test jack-test queue-order-test home-tiles-test hold-test theme-test volume-cal-test loudness-calc-test loudness-test loudness-target-test mix-test mix-engine-test volume-fader-test tone-test rate-probe rate-probe-host ui-ref ui-ref-dev ref-test ref-audit ui-classic ui-classic-dev classic-audit classic-wheel-test platform-test
+.PHONY: all fetch clean lvgl host host-deps wasm wasm-clean airplayd-dev airplayd-host airplay-test shell-dump-regress shell-dump-regress-record power-test display-config-test opt-reset-test audio-test sink-test visualizer-test eq-test jack-test queue-order-test artist-list-test sortname-test home-tiles-test hold-test theme-test volume-cal-test loudness-calc-test loudness-test loudness-target-test mix-test mix-engine-test volume-fader-test tone-test rate-probe rate-probe-host ui-ref ui-ref-dev ref-test ref-audit ui-classic ui-classic-dev classic-audit classic-wheel-test platform-test dsp-proto-test dsp-reverb-dev dsp-reverb-host dsp-mock-provider dsp-bench dsp-reverb-test dsp-host-test dsp-sdk-test
 
 ifeq ($(LVGL_SRCS),)
 all: fetch
-	@$(MAKE) --no-print-directory daemon airplayd-dev launcher-dev shell-dev ctl-dev
+	@$(MAKE) --no-print-directory daemon airplayd-dev dsp-reverb-dev launcher-dev shell-dev ctl-dev
 else
-all: daemon airplayd-dev launcher-dev shell-dev ctl-dev
+all: daemon airplayd-dev dsp-reverb-dev launcher-dev shell-dev ctl-dev
 endif
 
 fetch: $(LVGL_STAMP)
@@ -142,7 +142,7 @@ ALL_HEADERS := $(shell find . -name '*.h' -not -path './build*' -not -path './th
 # and power backends); the name changed with it.
 # ---------------------------------------------------------------------------
 CORESRCS := \
-	daemon/core/player.c daemon/core/queue.c daemon/core/playback.c daemon/core/session.c \
+	daemon/core/player.c daemon/core/queue.c daemon/core/playback.c daemon/core/session.c daemon/core/session_path.c \
 	daemon/core/route.c daemon/core/settings.c daemon/core/settings_defaults.c \
 	daemon/core/frontend_prefs.c \
 	daemon/core/artwork.c daemon/core/png_decode.c daemon/core/snapshot.c \
@@ -151,11 +151,11 @@ CORESRCS := \
 	daemon/core/daemon.c daemon/core/daemon_poll.c daemon/core/daemon_scope.c \
 	daemon/core/daemon_stop.c daemon/core/daemon_power.c \
 	daemon/rpc/rpc.c daemon/rpc/rpc_unix.c daemon/rpc/rpc_inproc.c \
-	daemon/rpc/rpc_methods.c daemon/rpc/rpc_media.c daemon/rpc/rpc_power.c \
+	daemon/rpc/rpc_methods.c daemon/rpc/rpc_media.c daemon/rpc/rpc_art_cache.c daemon/rpc/rpc_power.c \
 	daemon/rpc/rpc_route.c daemon/rpc/rpc_bt.c daemon/rpc/rpc_wifi.c daemon/rpc/rpc_airplay.c daemon/rpc/rpc_web.c daemon/rpc/rpc_usbdac.c \
 	daemon/rpc/rpc_eq.c daemon/rpc/rpc_btsink.c daemon/rpc/rpc_storage.c \
 	daemon/rpc/rpc_dirs.c daemon/rpc/rpc_queue.c daemon/rpc/rpc_display.c daemon/rpc/rpc_region.c \
-	daemon/rpc/rpc_frontend_prefs.c \
+	daemon/rpc/rpc_frontend_prefs.c daemon/rpc/rpc_dsp.c \
 	daemon/rpc/rpc_events.c daemon/rpc/rpc_ack.c daemon/rpc/rpc_op.c \
 	daemon/rpc/rpc_async.c daemon/rpc/rpc_media_async.c \
 	daemon/audio/audio.c daemon/audio/audio_policy.c daemon/audio/audio_settings.c \
@@ -165,7 +165,8 @@ CORESRCS := \
 	daemon/audio/tap.c daemon/audio/out_alsa.c daemon/audio/out_airplay.c \
 	daemon/media/media.c \
 	daemon/library/library.c daemon/library/order.c daemon/library/returning.c daemon/library/scan.c \
-	daemon/library/store.c daemon/library/dirconfig.c \
+	daemon/library/store.c daemon/library/dirconfig.c daemon/library/ignored.c \
+	daemon/library/tracks.c daemon/library/scan_walk.c \
 	daemon/bt/backend.c daemon/bt/ops.c daemon/bt/snapshot.c daemon/bt/prefs.c daemon/bt/addon.c \
 	daemon/wifi/backend.c daemon/wifi/ops.c daemon/wifi/wpa_ctrl.c daemon/wifi/prefs.c \
 	daemon/airplay/backend.c daemon/airplay/ipc.c \
@@ -174,9 +175,12 @@ CORESRCS := \
 	daemon/usbdac/backend.c daemon/usbdac/uac_gadget.c daemon/usbdac/uac_guard.c \
 	daemon/usbdac/uac_stream.c daemon/usbdac/uac_events.c \
 	daemon/eq/eq_table.c daemon/eq/eq_backend.c \
+	daemon/dsp/dsp_registry.c daemon/dsp/dsp_config.c daemon/dsp/dsp_host.c \
+	daemon/dsp/dsp_ipc.c daemon/dsp/dsp_supervisor.c \
 	daemon/power/power.c daemon/power/power_backlight.c daemon/power/power_json.c \
 	daemon/power/power_names.c daemon/power/power_sysfs.c \
 	daemon/storage/storage.c daemon/storage/storage_usage.c \
+	daemon/storage/opt_state.c \
 	daemon/storage/storage_auto_mount.c daemon/storage/usb_mode_lock.c \
 	shared/log.c shared/fsutil.c shared/pathcfg.c \
 	shared/display_config.c shared/region_config.c shared/power_config.c shared/eq_profile.c shared/i18n.c
@@ -196,7 +200,7 @@ CORE_CFLAGS := $(filter-out -I$(LVGL_DIR) -I$(LVGL_DIR)/include -I$(LVGL_DIR)/sr
 # so neither ever has to #include a core/ header to parse JSON or read a tap.
 # Compiled with the core flags (no LVGL include path), never the UI ones.
 # ---------------------------------------------------------------------------
-WIRESRCS   := shared/wire/json.c shared/wire/json_scan.c shared/wire/tap_shm.c shared/wire/sfx_shm.c shared/wire/eq_math.c
+WIRESRCS   := shared/wire/json.c shared/wire/json_scan.c shared/wire/tap_shm.c shared/wire/sfx_shm.c shared/wire/dsp_shm.c shared/wire/dsp_proto.c shared/wire/eq_math.c shared/wire/strpool.c
 WIRE_BUILD := $(BUILD)/wire
 LIBWIRE    := $(BUILD)/libmusicos_wire.a
 WIRE_OBJS  := $(addprefix $(WIRE_BUILD)/,$(WIRESRCS:.c=.o))
@@ -256,7 +260,8 @@ $(EGL_STUB_STAMP): ../scripts/gen-egl-stub.sh platform/include/musicos_platform/
 
 clean:
 	rm -rf build build-wm1a build-host build-host-wm1a build-host-asan build-wasm dist .tmp
-	rm -f $(HOST_BIN) musicos-player-host-wm1a musicos-ui-ref-host musicos-ui-classic-host 	      musicos-shell-host musicos-shell-min-host musicosd-host musicos-airplayd-host musicos-ctl 	      $(REF_DEV_BIN) $(CLASSIC_DEV_BIN) $(CLASSIC_WHEEL_TEST_BIN) $(RPC_TEST_BIN) $(RPC_INPROC_TEST_BIN) $(MF_TEST_BIN) 	      $(TAP_LIVE_TEST_BIN) $(SESSION_TEST_BIN) $(TAP_TEST_BIN) 	      $(LAUNCHER_TEST_BIN) $(JSON_TEST_BIN) $(PNG_TEST_BIN) $(ARTWORK_TEST_BIN) 	      $(SETTINGS_TEST_BIN) $(SETTINGS_FEATURES_TEST_BIN) $(POWER_TEST_BIN) $(WIFI_TEST_BIN) $(AIRPLAY_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(JACK_TEST_BIN) 	      $(AUDIO_TEST_BIN) $(MIX_ENGINE_TEST_BIN) $(SINK_TEST_BIN) 	      $(VOLUME_TEST_BIN) $(LOUDNESS_TARGET_TEST_BIN) $(VOLUME_CAL_TEST_BIN) 	      $(TONE_TEST_BIN) $(LOUDNESS_CALC_TEST_BIN) $(LOUDNESS_TEST_BIN) 	      $(MIX_TEST_BIN) $(VOLUME_FADER_TEST_BIN) $(VISUALIZER_TEST_BIN) 	      $(EQ_TEST_BIN) $(QUEUE_ORDER_TEST_BIN) $(HOLD_TEST_BIN) $(THEME_TEST_BIN) $(AUDIO_POLICY_TEST_BIN) 	      $(RATE_PROBE_BIN) $(RATE_PROBE_HOST_BIN) $(PLATFORM_TEST_BIN)
+	rm -f $(HOST_BIN) musicos-player-host-wm1a musicos-ui-ref-host musicos-ui-classic-host 	      musicos-shell-host musicos-shell-min-host musicosd-host musicos-airplayd-host musicos-ctl 	      $(REF_DEV_BIN) $(CLASSIC_DEV_BIN) $(CLASSIC_WHEEL_TEST_BIN) $(RPC_TEST_BIN) $(RPC_INPROC_TEST_BIN) $(MF_TEST_BIN) 	      $(TAP_LIVE_TEST_BIN) $(SESSION_TEST_BIN) $(TAP_TEST_BIN) 	      $(LAUNCHER_TEST_BIN) $(JSON_TEST_BIN) $(PNG_TEST_BIN) $(ARTWORK_TEST_BIN) 	      $(SETTINGS_TEST_BIN) $(SETTINGS_FEATURES_TEST_BIN) $(POWER_TEST_BIN) $(WIFI_TEST_BIN) $(AIRPLAY_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(OPT_RESET_TEST_BIN) $(JACK_TEST_BIN) 	      $(AUDIO_TEST_BIN) $(MIX_ENGINE_TEST_BIN) $(SINK_TEST_BIN) 	      $(VOLUME_TEST_BIN) $(LOUDNESS_TARGET_TEST_BIN) $(VOLUME_CAL_TEST_BIN) 	      $(TONE_TEST_BIN) $(LOUDNESS_CALC_TEST_BIN) $(LOUDNESS_TEST_BIN) 	      $(MIX_TEST_BIN) $(VOLUME_FADER_TEST_BIN) $(VISUALIZER_TEST_BIN) 	      $(EQ_TEST_BIN) $(QUEUE_ORDER_TEST_BIN) $(ARTIST_LIST_TEST_BIN) $(HOLD_TEST_BIN) $(THEME_TEST_BIN) $(AUDIO_POLICY_TEST_BIN) 	      $(RATE_PROBE_BIN) $(RATE_PROBE_HOST_BIN) $(PLATFORM_TEST_BIN) $(DSP_PROTO_TEST_BIN) \
+	      $(DSP_REVERB_HOST_BIN) $(DSP_MOCK_BIN) $(DSP_BENCH_BIN) $(DSP_REVERB_TEST_BIN) $(DSP_HOST_TEST_BIN) $(DSP_SDK_TEST_BIN)
 	rm -f *.rgba *.ppm sdlaudio.raw
 
 # ---------------------------------------------------------------------------
@@ -331,12 +336,12 @@ HOST_CORE_OBJS   := $(addprefix $(HOST_BUILD)/hcore/,$(HOST_CORE_SRCS:.c=.o))
 HOST_CORE_ARCHIVE := $(HOST_BUILD)/libmusicos_core.a
 SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/shell_ui_events.c \
                  frontends/lvgl/app/debug_state.c frontends/lvgl/app/shell_dump.c \
-                 frontends/lvgl/app/app_peripherals.c frontends/lvgl/app/app_runtime.c \
+                 frontends/lvgl/app/app_peripherals.c frontends/lvgl/app/app_shell_prefs.c frontends/lvgl/app/app_runtime.c \
                  frontends/lvgl/app/shell_restore.c frontends/lvgl/app/app_ports.c \
                  frontends/lvgl/app/app_settings_wiring.c frontends/lvgl/app/app_browser_wiring.c \
                  frontends/lvgl/app/app_eq_wiring.c frontends/lvgl/app/app_usbdac_wiring.c \
                  frontends/lvgl/app/app_btsink_wiring.c frontends/lvgl/app/display_lvgl.c \
-                 frontends/lvgl/ui/ui_library.c frontends/lvgl/ui/ui_art.c frontends/lvgl/ui/ui_audio.c \
+                 frontends/lvgl/ui/ui_library.c frontends/lvgl/ui/ui_sortname.c frontends/lvgl/ui/ui_art.c frontends/lvgl/ui/ui_audio.c \
                  frontends/lvgl/ui/ui.c frontends/lvgl/ui/ui_playback.c frontends/lvgl/ui/ui_volume_bt.c \
                  frontends/lvgl/ui/ui_module_dummy.c \
                  frontends/lvgl/ui/ui_fonts.c frontends/lvgl/ui/ui_scale.c frontends/lvgl/ui/ui_input.c \
@@ -362,12 +367,13 @@ SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/s
                  frontends/lvgl/page/toast.c frontends/lvgl/page/home_tiles.c frontends/lvgl/page/pull.c \
                  frontends/lvgl/app/indev_lvgl.c \
                  frontends/lvgl/browser/browser.c frontends/lvgl/browser/browser_sheets.c \
-                 frontends/lvgl/browser/m3u.c frontends/lvgl/browser/library.c \
-                 frontends/lvgl/browser/queue.c frontends/lvgl/browser/files.c \
+                 frontends/lvgl/browser/m3u.c frontends/lvgl/browser/artist_image.c \
+                 frontends/lvgl/browser/artists.c frontends/lvgl/browser/library.c \
+                 frontends/lvgl/browser/origin.c frontends/lvgl/browser/queue.c frontends/lvgl/browser/files.c frontends/lvgl/browser/items.c frontends/lvgl/browser/letters.c \
                  frontends/lvgl/settings/ui.c frontends/lvgl/settings/page_system.c frontends/lvgl/settings/page_accent.c frontends/lvgl/settings/page_accent_custom.c frontends/lvgl/settings/page_home_tiles.c \
-                 frontends/lvgl/settings/page_sound.c frontends/lvgl/settings/page_cal.c \
+                 frontends/lvgl/settings/page_sound.c frontends/lvgl/settings/page_dsp.c frontends/lvgl/settings/page_cal.c \
                  frontends/lvgl/settings/page_bt.c frontends/lvgl/settings/page_bt_menu.c frontends/lvgl/settings/page_bt_codec.c frontends/lvgl/settings/page_wifi.c frontends/lvgl/settings/page_airplay.c frontends/lvgl/settings/page_web.c frontends/lvgl/settings/page_region.c frontends/lvgl/settings/page_connectivity.c frontends/lvgl/settings/page_info.c frontends/lvgl/settings/page_licenses.c \
-                 frontends/lvgl/settings/page_logs.c frontends/lvgl/settings/page_storage.c \
+                 frontends/lvgl/settings/page_logs.c frontends/lvgl/settings/page_opt.c frontends/lvgl/settings/page_storage.c \
                  frontends/lvgl/settings/registry.c frontends/lvgl/settings/status.c \
                  frontends/lvgl/settings/nvp.c frontends/lvgl/settings/touch_test.c \
                  frontends/lvgl/eq/eq_ui.c frontends/lvgl/eq/eq_curve.c \
@@ -385,7 +391,7 @@ SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/s
                  shared/i18n.c \
                  shared/log.c shared/fsutil.c shared/pathcfg.c
 
-host: host-deps $(HOST_BIN) airplayd-host
+host: host-deps $(HOST_BIN) airplayd-host dsp-reverb-host
 
 host-deps:
 	@for p in $(HOST_PKGS); do pkg-config --exists $$p || { \
@@ -761,6 +767,20 @@ display-config-test: $(HOST_BUILD)/shared/display_config.o $(HOST_BUILD)/shared/
 	  $(HOST_BUILD)/shared/display_config.o $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o
 	@ls -lh $(DISPLAY_CONFIG_TEST_BIN)
 
+# Host unit test for /opt3 usage analysis and selective reset.
+#   make opt-reset-test && ./opt_reset_test
+OPT_RESET_TEST_BIN := opt_reset_test
+
+opt-reset-test: $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/pathcfg.o \
+                $(HOST_BUILD)/shared/fsutil.o \
+                tests/opt_reset_test.c daemon/storage/opt_state.c daemon/storage/opt_state.h
+	$(HOST_CC) -O2 -g -Wall -Wextra -Wno-unused-parameter -DMUSICOS_HOST \
+	  -I. -o $(OPT_RESET_TEST_BIN) tests/opt_reset_test.c \
+	  daemon/storage/opt_state.c \
+	  $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/pathcfg.o \
+	  $(HOST_BUILD)/shared/fsutil.o
+	@ls -lh $(OPT_RESET_TEST_BIN)
+
 # Host unit test for the CXD3778GF headphone switch reader (ADR-0065).
 #   make jack-test && ./jack_test
 JACK_TEST_BIN := jack_test
@@ -784,6 +804,9 @@ audio-test: host-deps tests/audio_test.c daemon/audio/sample_convert.h daemon/au
             $(HOST_BUILD)/daemon/audio/sfx.o $(HOST_BUILD)/shared/wire/sfx_shm.o \
             $(HOST_BUILD)/daemon/audio/jack.o $(HOST_BUILD)/daemon/audio/out_sdl.o \
             $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
+            $(HOST_BUILD)/daemon/dsp/dsp_registry.o $(HOST_BUILD)/daemon/dsp/dsp_config.o \
+            $(HOST_BUILD)/daemon/dsp/dsp_host.o $(HOST_BUILD)/daemon/dsp/dsp_ipc.o \
+            $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_LIBWIRE) \
             $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o \
             $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o
 	$(HOST_CC) -O2 -g -Wall -Wextra -Wno-unused-parameter -DMUSICOS_HOST \
@@ -795,6 +818,9 @@ audio-test: host-deps tests/audio_test.c daemon/audio/sample_convert.h daemon/au
 	  $(HOST_BUILD)/daemon/audio/sfx.o $(HOST_BUILD)/shared/wire/sfx_shm.o \
 	  $(HOST_BUILD)/daemon/audio/jack.o $(HOST_BUILD)/daemon/audio/out_sdl.o \
 	  $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
+	  $(HOST_BUILD)/daemon/dsp/dsp_registry.o $(HOST_BUILD)/daemon/dsp/dsp_config.o \
+	  $(HOST_BUILD)/daemon/dsp/dsp_host.o $(HOST_BUILD)/daemon/dsp/dsp_ipc.o \
+	  $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_LIBWIRE) \
 	  $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o $(HOST_BUILD)/shared/pathcfg.o \
 	  $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o \
 	  -lSDL3 -lavformat -lavcodec -lswresample -lavutil -ltag -lunistring -lsqlite3 -lstdc++ -lpthread -lm -lz
@@ -815,6 +841,9 @@ mix-engine-test: host-deps tests/mix_engine_test.c daemon/audio/mix.h daemon/aud
             $(HOST_BUILD)/daemon/audio/sfx.o $(HOST_BUILD)/shared/wire/sfx_shm.o \
             $(HOST_BUILD)/daemon/audio/jack.o $(HOST_BUILD)/daemon/audio/out_sdl.o \
             $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
+            $(HOST_BUILD)/daemon/dsp/dsp_registry.o $(HOST_BUILD)/daemon/dsp/dsp_config.o \
+            $(HOST_BUILD)/daemon/dsp/dsp_host.o $(HOST_BUILD)/daemon/dsp/dsp_ipc.o \
+            $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_LIBWIRE) \
             $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o \
             $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o
 	$(HOST_CC) -O2 -g -Wall -Wextra -Wno-unused-parameter -DMUSICOS_HOST \
@@ -826,6 +855,9 @@ mix-engine-test: host-deps tests/mix_engine_test.c daemon/audio/mix.h daemon/aud
 	  $(HOST_BUILD)/daemon/audio/sfx.o $(HOST_BUILD)/shared/wire/sfx_shm.o \
 	  $(HOST_BUILD)/daemon/audio/jack.o $(HOST_BUILD)/daemon/audio/out_sdl.o \
 	  $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
+	  $(HOST_BUILD)/daemon/dsp/dsp_registry.o $(HOST_BUILD)/daemon/dsp/dsp_config.o \
+	  $(HOST_BUILD)/daemon/dsp/dsp_host.o $(HOST_BUILD)/daemon/dsp/dsp_ipc.o \
+	  $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_LIBWIRE) \
 	  $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o $(HOST_BUILD)/shared/pathcfg.o \
 	  $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o \
 	  -lSDL3 -lavformat -lavcodec -lswresample -lavutil -ltag -lunistring -lsqlite3 -lstdc++ -lpthread -lm -lz
@@ -1081,6 +1113,53 @@ $(AIRPLAYD_HOST_BIN): $(AIRPLAYD_SRCS) $(AIRPLAYD_HEADERS)
 
 airplayd-host: $(AIRPLAYD_HOST_BIN)
 
+# ---------------------------------------------------------------------------
+# MIT open-source reference DSP provider: `musicos-dsp-reverb` (RFC-0004).
+# Links ONLY libmusicos_wire.a + libm + pthread; zero musicosd headers.
+# ---------------------------------------------------------------------------
+DSP_REVERB_SRCS     := dsp/reverb/reverb_core.c dsp/reverb/main.c
+DSP_REVERB_HEADERS  := dsp/reverb/reverb_core.h shared/wire/dsp_shm.h shared/wire/dsp_proto.h shared/wire/json.h
+DSP_REVERB_DEV_BIN  := $(BUILD)/musicos-dsp-reverb
+DSP_REVERB_HOST_BIN := musicos-dsp-reverb-host
+DSP_MOCK_BIN        := dsp_mock_provider
+DSP_BENCH_BIN       := dsp_bench
+
+$(DSP_REVERB_DEV_BIN): $(DSP_REVERB_SRCS) $(DSP_REVERB_HEADERS) $(LIBWIRE)
+	@mkdir -p $(dir $@) $(ZIG_TMP) $(ZIG_CACHE)
+	$(ZIG_ENV) $(CROSS_CC) -O3 -g0 -std=c99 -Wall -Wextra -Werror -pedantic \
+	  -D_GNU_SOURCE -DMUSICOS_DEVICE -U_FILE_OFFSET_BITS -D_FILE_OFFSET_BITS=64 \
+	  -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard \
+	  -ffunction-sections -fdata-sections -Ishared/wire/include \
+	  $(LDFLAGS) -o $@ $(DSP_REVERB_SRCS) $(LIBWIRE) -lm -pthread
+	@ls -lh $@
+
+dsp-reverb-dev: $(DSP_REVERB_DEV_BIN)
+
+$(DSP_REVERB_HOST_BIN): $(DSP_REVERB_SRCS) $(DSP_REVERB_HEADERS) $(HOST_LIBWIRE)
+	$(HOST_CC) $(SAN_FLAGS) -O2 -g -std=c99 -Wall -Wextra -Werror -pedantic \
+	  -D_GNU_SOURCE -DMUSICOS_HOST -Ishared/wire/include \
+	  -o $@ $(DSP_REVERB_SRCS) $(HOST_LIBWIRE) -lm -pthread $(SAN_LDFLAGS)
+	chmod 0755 $@
+	@ls -lh $@
+
+dsp-reverb-host: $(DSP_REVERB_HOST_BIN)
+
+$(DSP_MOCK_BIN): tests/dsp_mock_provider.c $(HOST_LIBWIRE) shared/wire/dsp_shm.h shared/wire/dsp_proto.h shared/wire/json.h
+	$(HOST_CC) $(SAN_FLAGS) -O1 -g -std=c99 -Wall -Wextra -Werror -pedantic \
+	  -D_GNU_SOURCE -DMUSICOS_HOST -Ishared/wire/include \
+	  -o $@ tests/dsp_mock_provider.c $(HOST_LIBWIRE) -lm -pthread $(SAN_LDFLAGS)
+	chmod 0755 $@
+
+dsp-mock-provider: $(DSP_MOCK_BIN)
+
+$(DSP_BENCH_BIN): tests/dsp_bench.c dsp/reverb/reverb_core.c dsp/reverb/reverb_core.h $(HOST_LIBWIRE) $(DSP_REVERB_HOST_BIN)
+	$(HOST_CC) $(SAN_FLAGS) -O2 -g -std=c99 -Wall -Wextra -Werror -pedantic \
+	  -D_GNU_SOURCE -DMUSICOS_HOST -Ishared/wire/include \
+	  -o $@ tests/dsp_bench.c dsp/reverb/reverb_core.c $(HOST_LIBWIRE) -lm -pthread $(SAN_LDFLAGS)
+
+dsp-bench: $(DSP_BENCH_BIN)
+	./$(DSP_BENCH_BIN) ./$(DSP_REVERB_HOST_BIN) 200
+
 AIRPLAY_TEST_BIN := airplay_test
 airplay-test: tests/airplay_test.c airplayd/tlv8.c airplayd/bplist.c airplayd/crypto.c \
               airplayd/sender_setup.c airplayd/sender_rtp.c airplayd/sender.c $(HOST_BUILD)/platform/sim/airplay_sim.o \
@@ -1133,6 +1212,60 @@ sfx-shm-test: tests/sfx_shm_test.c shared/wire/sfx_shm.c shared/wire/sfx_shm.h \
 	  $(HOST_BUILD)/shared/pathcfg.o \
 	  -lswresample -lavutil -lm -lpthread $(SAN_LDFLAGS)
 	./$(SFX_TEST_BIN)
+
+# MIT DSP provider protocol & SHM/doorbell transport (RFC-0004).
+DSP_PROTO_TEST_BIN := dsp_proto_test
+
+dsp-proto-test: tests/dsp_proto_test.c shared/wire/dsp_shm.c shared/wire/dsp_shm.h \
+                shared/wire/dsp_proto.c shared/wire/dsp_proto.h
+	$(HOST_CC) $(SAN_FLAGS) -O1 -g -Wall -Wextra -Werror -pedantic -std=c99 -D_GNU_SOURCE \
+	  -DMUSICOS_HOST -Ishared/wire/include \
+	  -o $(DSP_PROTO_TEST_BIN) tests/dsp_proto_test.c shared/wire/dsp_shm.c shared/wire/dsp_proto.c \
+	  -lm -lpthread $(SAN_LDFLAGS)
+	./$(DSP_PROTO_TEST_BIN)
+
+DSP_REVERB_TEST_BIN := dsp_reverb_test
+
+dsp-reverb-test: tests/dsp_reverb_test.c $(HOST_LIBWIRE) $(DSP_REVERB_HOST_BIN) $(DSP_MOCK_BIN)
+	$(HOST_CC) $(SAN_FLAGS) -O1 -g -std=c99 -Wall -Wextra -Werror -pedantic -D_GNU_SOURCE \
+	  -DMUSICOS_HOST -Ishared/wire/include \
+	  -o $(DSP_REVERB_TEST_BIN) tests/dsp_reverb_test.c $(HOST_LIBWIRE) \
+	  -lm -lpthread $(SAN_LDFLAGS)
+	./$(DSP_REVERB_TEST_BIN)
+
+DSP_HOST_TEST_BIN := dsp_host_test
+
+dsp-host-test: host-deps tests/dsp_host_test.c $(DSP_REVERB_HOST_BIN) $(DSP_MOCK_BIN) \
+               $(HOST_BUILD)/shared/pathcfg.o $(HOST_BUILD)/daemon/audio/audio.o \
+               $(HOST_BUILD)/daemon/audio/decoder.o $(HOST_BUILD)/daemon/audio/writer.o \
+               $(HOST_BUILD)/daemon/audio/tap.o $(HOST_BUILD)/daemon/audio/volume.o \
+               $(HOST_BUILD)/daemon/audio/audio_policy.o $(HOST_BUILD)/daemon/audio/volume_cal.o \
+               $(HOST_BUILD)/daemon/audio/audio_settings.o $(HOST_BUILD)/daemon/audio/loudness_calc.o \
+               $(HOST_BUILD)/daemon/audio/loudness.o $(HOST_BUILD)/daemon/audio/mix.o \
+               $(HOST_BUILD)/daemon/audio/sfx.o $(HOST_BUILD)/shared/wire/sfx_shm.o \
+               $(HOST_BUILD)/daemon/audio/jack.o $(HOST_BUILD)/daemon/audio/out_sdl.o \
+               $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
+               $(HOST_BUILD)/daemon/dsp/dsp_registry.o $(HOST_BUILD)/daemon/dsp/dsp_config.o \
+               $(HOST_BUILD)/daemon/dsp/dsp_host.o $(HOST_BUILD)/daemon/dsp/dsp_ipc.o \
+               $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_LIBWIRE) \
+               $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o \
+               $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o
+	$(HOST_CC) $(SAN_FLAGS) -O1 -g -Wall -Wextra -Wno-unused-parameter -DMUSICOS_HOST \
+	  -I. -o $(DSP_HOST_TEST_BIN) tests/dsp_host_test.c \
+	  $(HOST_BUILD)/daemon/audio/audio.o $(HOST_BUILD)/daemon/audio/decoder.o $(HOST_BUILD)/daemon/audio/writer.o \
+	  $(HOST_BUILD)/daemon/audio/tap.o $(HOST_BUILD)/daemon/audio/volume.o $(HOST_BUILD)/daemon/audio/audio_policy.o \
+	  $(HOST_BUILD)/daemon/audio/volume_cal.o $(HOST_BUILD)/daemon/audio/audio_settings.o \
+	  $(HOST_BUILD)/daemon/audio/loudness_calc.o $(HOST_BUILD)/daemon/audio/loudness.o $(HOST_BUILD)/daemon/audio/mix.o \
+	  $(HOST_BUILD)/daemon/audio/sfx.o $(HOST_BUILD)/shared/wire/sfx_shm.o \
+	  $(HOST_BUILD)/daemon/audio/jack.o $(HOST_BUILD)/daemon/audio/out_sdl.o \
+	  $(HOST_BUILD)/daemon/audio/out_airplay.o $(HOST_BUILD)/platform/sim/airplay_sim.o \
+	  $(HOST_BUILD)/daemon/dsp/dsp_registry.o $(HOST_BUILD)/daemon/dsp/dsp_config.o \
+	  $(HOST_BUILD)/daemon/dsp/dsp_host.o $(HOST_BUILD)/daemon/dsp/dsp_ipc.o \
+	  $(HOST_BUILD)/daemon/dsp/dsp_supervisor.o $(HOST_LIBWIRE) \
+	  $(HOST_BUILD)/daemon/media/media.o $(HOST_BUILD)/daemon/media/taglib_probe.o $(HOST_BUILD)/shared/pathcfg.o \
+	  $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o \
+	  -lSDL3 -lavformat -lavcodec -lswresample -lavutil -ltag -lunistring -lsqlite3 -lstdc++ -lpthread -lm -lz $(SAN_LDFLAGS)
+	./$(DSP_HOST_TEST_BIN)
 
 # ---------------------------------------------------------------------------
 # musicos-shell-host: the split LVGL frontend.  Links LVGL, SDL3 and the SDK
@@ -1497,7 +1630,7 @@ rpc-test: rpc-inproc-test tests/rpc_test.c $(CLIENT_CORE_SRCS) tests/raw_client.
 # ---------------------------------------------------------------------------
 MF_TEST_BIN := mf_test
 
-# Replica/LSan gate: 4096 tracks through 30 shadow resyncs with leak detection
+# Replica/LSan gate: 50000 tracks through 30 shadow resyncs with leak detection
 # on.  Kept separate because the other host tests intentionally leave process
 # globals behind (LVGL/sqlite), so `make sanitize` runs them with
 # detect_leaks=0.
@@ -1600,6 +1733,22 @@ frontend-prefs-test: tests/frontend_prefs_test.c platform/inproc/inproc_bridge.c
 	  $(HOST_CORE_ARCHIVE) $(HOST_LIBWIRE) $(HOST_LDLIBS)
 	./$(FRONTEND_PREFS_TEST_BIN)
 
+DSP_SDK_TEST_BIN := dsp_sdk_test
+
+dsp-sdk-test: tests/dsp_sdk_test.c platform/inproc/inproc_bridge.c platform/inproc/inproc_bridge.h \
+              $(DSP_REVERB_HOST_BIN) $(HOST_LIBFRONTEND) $(HOST_CORE_ARCHIVE) $(HOST_LIBWIRE) \
+              $(HOST_BUILD)/daemon/audio/out_sdl_daemon.o $(DAEMON_HOST_SIM)
+	@mkdir -p $(HOST_BUILD)
+	$(HOST_CC) $(HOST_CORE_CFLAGS) -Isdk/include -Ishared/wire/include \
+	  -c tests/dsp_sdk_test.c -o $(HOST_BUILD)/dsp_sdk_test.o
+	$(HOST_CC) $(HOST_CORE_CFLAGS) -Isdk/include -Ishared/wire/include \
+	  -c platform/inproc/inproc_bridge.c -o $(HOST_BUILD)/inproc_bridge.o
+	$(HOST_CXX) -o $(DSP_SDK_TEST_BIN) $(HOST_BUILD)/dsp_sdk_test.o \
+	  $(HOST_BUILD)/inproc_bridge.o $(HOST_LIBFRONTEND) \
+	  $(HOST_BUILD)/daemon/audio/out_sdl_daemon.o $(DAEMON_HOST_SIM) \
+	  $(HOST_CORE_ARCHIVE) $(HOST_LIBWIRE) $(HOST_LDLIBS)
+	./$(DSP_SDK_TEST_BIN)
+
 tone-test: tests/tone_test.c daemon/media/media.c daemon/media/media.h daemon/media/taglib_probe.h $(HOST_BUILD)/daemon/media/taglib_probe.o
 	$(HOST_CC) -O2 -g -Wall -Wextra -Wno-unused-parameter -DMUSICOS_HOST \
 	  -I. -o $(TONE_TEST_BIN) tests/tone_test.c daemon/media/media.c $(HOST_BUILD)/daemon/media/taglib_probe.o \
@@ -1640,6 +1789,28 @@ queue-order-test: tests/queue_order_test.c daemon/core/queue_order.c daemon/core
 	$(HOST_CC) -O2 -g -Wall -Wextra -Wno-unused-parameter -I. \
 	  -o $(QUEUE_ORDER_TEST_BIN) tests/queue_order_test.c daemon/core/queue_order.c
 	./$(QUEUE_ORDER_TEST_BIN)
+
+# Artist lists and artist pages in both groupings, on a made-up library.
+#   make artist-list-test
+ARTIST_LIST_TEST_BIN := artist_list_test
+ARTIST_LIST_TEST_SRCS := frontends/lvgl/browser/artists.c frontends/lvgl/browser/library.c \
+                         frontends/lvgl/browser/items.c frontends/lvgl/browser/origin.c \
+                         frontends/lvgl/ui/ui_library.c frontends/lvgl/ui/ui_sortname.c \
+                         daemon/core/session_path.c shared/i18n.c shared/fsutil.c shared/log.c
+
+artist-list-test: tests/artist_list_test.c $(ARTIST_LIST_TEST_SRCS) frontends/lvgl/browser/internal.h
+	$(HOST_CC) $(HOST_CFLAGS) $(HOST_FRONTEND_INCLUDES) -ffunction-sections -Wl,--gc-sections \
+	  -o $(ARTIST_LIST_TEST_BIN) tests/artist_list_test.c $(ARTIST_LIST_TEST_SRCS)
+	./$(ARTIST_LIST_TEST_BIN)
+
+# Library name order and A-Z sections:
+#   make sortname-test
+SORTNAME_TEST_BIN := sortname_test
+
+sortname-test: tests/sortname_test.c frontends/lvgl/ui/ui_sortname.c frontends/lvgl/ui/ui_sortname.h
+	$(HOST_CC) -O2 -g -Wall -Wextra -I. -o $(SORTNAME_TEST_BIN) \
+	  tests/sortname_test.c frontends/lvgl/ui/ui_sortname.c
+	./$(SORTNAME_TEST_BIN)
 
 # Main-menu tile order, visibility and stored form:
 #   make home-tiles-test
@@ -1685,7 +1856,8 @@ rate-probe:
 	  daemon/audio/audio.c daemon/audio/audio_policy.c daemon/audio/decoder.c daemon/audio/writer.c daemon/audio/tap.c daemon/audio/volume.c \
 	  daemon/audio/volume_cal.c daemon/audio/audio_settings.c daemon/audio/loudness_calc.c daemon/audio/loudness.c \
 	  daemon/audio/jack.c daemon/audio/mix.c daemon/audio/sfx.c daemon/audio/out_alsa.c daemon/audio/out_airplay.c \
-	  shared/wire/sfx_shm.c \
+	  daemon/dsp/dsp_registry.c daemon/dsp/dsp_config.c daemon/dsp/dsp_host.c daemon/dsp/dsp_ipc.c daemon/dsp/dsp_supervisor.c \
+	  shared/wire/sfx_shm.c shared/wire/dsp_shm.c shared/wire/dsp_proto.c shared/wire/json.c shared/wire/json_scan.c \
 	  daemon/airplay/backend.c daemon/airplay/ipc.c \
 	  daemon/media/media.c shared/pathcfg.c shared/log.c shared/fsutil.c \
 	  -L$(STAGING)/usr/lib -lasound -lavformat -lavcodec \
@@ -1704,7 +1876,8 @@ rate-probe-host:
 	  daemon/audio/audio.c daemon/audio/audio_policy.c daemon/audio/decoder.c daemon/audio/writer.c daemon/audio/tap.c daemon/audio/volume.c \
 	  daemon/audio/volume_cal.c daemon/audio/audio_settings.c daemon/audio/loudness_calc.c daemon/audio/loudness.c \
 	  daemon/audio/jack.c daemon/audio/mix.c daemon/audio/sfx.c daemon/audio/out_alsa.c daemon/audio/out_airplay.c \
-	  shared/wire/sfx_shm.c \
+	  daemon/dsp/dsp_registry.c daemon/dsp/dsp_config.c daemon/dsp/dsp_host.c daemon/dsp/dsp_ipc.c daemon/dsp/dsp_supervisor.c \
+	  shared/wire/sfx_shm.c shared/wire/dsp_shm.c shared/wire/dsp_proto.c shared/wire/json.c shared/wire/json_scan.c \
 	  platform/sim/airplay_sim.c \
 	  daemon/media/media.c shared/pathcfg.c shared/log.c shared/fsutil.c \
 	  -lasound -lavformat -lavcodec -lswresample -lavutil -lsqlite3 -lm -lpthread -lz
@@ -1725,26 +1898,26 @@ rate-probe-host:
 # process-global state behind (LVGL singletons, sqlite handles), but keeps the
 # hard errors (use-after-free, double free, UB) fatal.
 # ---------------------------------------------------------------------------
-HOST_TEST_BINS := $(POWER_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(JACK_TEST_BIN) \
+HOST_TEST_BINS := $(POWER_TEST_BIN) $(DISPLAY_CONFIG_TEST_BIN) $(OPT_RESET_TEST_BIN) $(JACK_TEST_BIN) \
                   $(AUDIO_TEST_BIN) $(MIX_ENGINE_TEST_BIN) $(SINK_TEST_BIN) \
                   $(VOLUME_TEST_BIN) $(LOUDNESS_TARGET_TEST_BIN) \
                   $(VOLUME_CAL_TEST_BIN) $(TONE_TEST_BIN) $(LOUDNESS_CALC_TEST_BIN) \
                   $(LOUDNESS_TEST_BIN) $(MIX_TEST_BIN) $(AUDIO_POLICY_TEST_BIN) \
                   $(VOLUME_FADER_TEST_BIN) $(VISUALIZER_TEST_BIN) $(EQ_TEST_BIN) \
-                  $(QUEUE_ORDER_TEST_BIN) $(HOME_TILES_TEST_BIN) $(THEME_TEST_BIN) $(SETTINGS_TEST_BIN) $(SETTINGS_FEATURES_TEST_BIN) \
+                  $(QUEUE_ORDER_TEST_BIN) $(ARTIST_LIST_TEST_BIN) $(SORTNAME_TEST_BIN) $(HOME_TILES_TEST_BIN) $(THEME_TEST_BIN) $(SETTINGS_TEST_BIN) $(SETTINGS_FEATURES_TEST_BIN) \
                   $(FRONTEND_PREFS_TEST_BIN) $(LIBRARY_ROOT_TEST_BIN) \
                   $(ARTWORK_TEST_BIN) $(PNG_TEST_BIN) $(JSON_TEST_BIN) \
                   $(RPC_TEST_BIN) $(RPC_INPROC_TEST_BIN) $(MF_TEST_BIN) $(LAUNCHER_TEST_BIN) \
-                  $(TAP_TEST_BIN) $(SFX_TEST_BIN) $(PLATFORM_TEST_BIN) $(CLASSIC_WHEEL_TEST_BIN)
+                  $(TAP_TEST_BIN) $(SFX_TEST_BIN) $(DSP_PROTO_TEST_BIN) $(DSP_REVERB_TEST_BIN) $(DSP_HOST_TEST_BIN) $(DSP_SDK_TEST_BIN) $(PLATFORM_TEST_BIN) $(CLASSIC_WHEEL_TEST_BIN)
 
-SAN_TESTS := audio-policy-test power-test display-config-test jack-test \
+SAN_TESTS := audio-policy-test power-test display-config-test opt-reset-test jack-test \
              audio-test mix-engine-test sink-test volume-test \
              loudness-target-test volume-cal-test loudness-calc-test \
              loudness-test mix-test volume-fader-test tone-test \
-             visualizer-test eq-test queue-order-test home-tiles-test hold-test theme-test settings-test settings-features-test \
+             visualizer-test eq-test queue-order-test artist-list-test sortname-test home-tiles-test hold-test theme-test settings-test settings-features-test \
              frontend-prefs-test library-root-test \
              artwork-test png-test json-test rpc-test mf-test launcher-test \
-             tap-test sfx-shm-test platform-test classic-wheel-test
+             tap-test sfx-shm-test dsp-proto-test dsp-reverb-test dsp-host-test dsp-sdk-test platform-test classic-wheel-test
 
 SAN_ENV := ASAN_OPTIONS=detect_leaks=0:abort_on_error=0 \
            UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=0

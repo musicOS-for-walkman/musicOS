@@ -8,11 +8,13 @@
 static const char *const k_names[HOME_TILE_COUNT] = {
     "playlists", "library", "files", "bluetooth", "visualizer", "settings",
     "usbdac", "btsink", "power", "eq", "airplay", "sync",
+    "back",
 };
 
 void home_tiles_default(HomeTiles *t) {
     memset(t, 0, sizeof(*t));
-    for (int i = 0; i < HOME_TILE_COUNT; i++) t->order[i] = (unsigned char)i;
+    t->order[0] = QUICK_TILE_BACK;
+    for (int i = 1; i < HOME_TILE_COUNT; i++) t->order[i] = (unsigned char)(i - 1);
 }
 
 int home_tiles_equal(const HomeTiles *a, const HomeTiles *b) {

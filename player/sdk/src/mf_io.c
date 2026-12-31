@@ -184,7 +184,7 @@ MfError mf__drain(MfClient *mf) {
         if (!mf->tp_open) return MF_OK;
         if (!grow_inbuf(mf)) {
             mf__drop_connection(mf, MF_SYNC_REASON_IO, MF_ERR_PROTOCOL,
-                                "inbound frame exceeds 256 KiB");
+                                "inbound frame exceeds 512 KiB");
             return mf->last_err.code;
         }
         size_t room = mf->in_cap - mf->in_len;
@@ -199,7 +199,7 @@ MfError mf__drain(MfClient *mf) {
             consume_lines(mf);
             if (mf->in_len > (size_t)MF_LINE_MAX) {
                 mf__drop_connection(mf, MF_SYNC_REASON_IO, MF_ERR_PROTOCOL,
-                                    "inbound frame exceeds 256 KiB");
+                                    "inbound frame exceeds 512 KiB");
                 return mf->last_err.code;
             }
             if (drained >= MF_DRAIN_BUDGET_BYTES) return MF_OK;

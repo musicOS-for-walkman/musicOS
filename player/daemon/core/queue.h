@@ -8,8 +8,8 @@
  *
  * Shuffle contract: `order[]` is always a pure function of
  * (base order, seed, anchor placement).  The session file stores that triple
- * instead of the permutation, so a 4096-row queue replays exactly after a
- * reboot without writing 4096 indices on every change.
+ * instead of the permutation, so a whole-library queue replays exactly after a
+ * reboot without writing every index on every change.
  */
 #ifndef PLAYER_CORE_QUEUE_H
 #define PLAYER_CORE_QUEUE_H

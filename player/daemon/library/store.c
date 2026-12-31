@@ -273,7 +273,7 @@ fail:
     return -1;
 }
 
-void track_from_row(sqlite3_stmt *st, LibraryTrack *t) {
+void track_from_row(sqlite3_stmt *st, LibraryRow *t) {
     memset(t, 0, sizeof(*t));
     t->id = sqlite3_column_int(st, 0);
     const unsigned char *p;
@@ -303,66 +303,6 @@ void track_from_row(sqlite3_stmt *st, LibraryTrack *t) {
                     t->uid, sizeof(t->uid));
 }
 
-typedef struct {
-    int id;
-    int index;
-} IdIndexEntry;
-
-int id_index_cmp(const void *a, const void *b) {
-    const IdIndexEntry *x = (const IdIndexEntry *)a;
-    const IdIndexEntry *y = (const IdIndexEntry *)b;
-    return (x->id > y->id) - (x->id < y->id);
-}
-
-/* Fill role-0 artist names for the snapshot.  The join is ordered so a track's
- * names stay in ARTISTS order; the id->snapshot map avoids a query per row. */
-void load_track_artists(sqlite3 *db, int n) {
-    if (!db || n <= 0) return;
-    IdIndexEntry *map = malloc((size_t)n * sizeof(*map));
-    if (!map) return;
-    for (int i = 0; i < n; i++) {
-        map[i].id = g_lib.tracks[i].id;
-        map[i].index = i;
-    }
-    qsort(map, (size_t)n, sizeof(*map), id_index_cmp);
-
-    sqlite3_stmt *st = NULL;
-    if (sqlite3_prepare_v2(db,
-        "SELECT ta.track_id, a.id, a.name"
-        " FROM track_artists ta JOIN artists a ON a.id=ta.artist_id"
-        " WHERE ta.role=0 ORDER BY ta.track_id, ta.pos", -1, &st, NULL) == SQLITE_OK) {
-        while (sqlite3_step(st) == SQLITE_ROW) {
-            int id = sqlite3_column_int(st, 0);
-            IdIndexEntry key = { id, 0 };
-            IdIndexEntry *hit = bsearch(&key, map, (size_t)n, sizeof(*map), id_index_cmp);
-            if (!hit) continue;
-            LibraryTrack *t = &g_lib.tracks[hit->index];
-            if (t->artist_count >= MEDIA_MAX_ARTISTS) continue;
-            int aid = sqlite3_column_int(st, 1);
-            const unsigned char *name = sqlite3_column_text(st, 2);
-            if (!name || !name[0]) continue;
-            int dup = 0;
-            for (int k = 0; k < t->artist_count; k++) {
-                /* Keep same-name/different-MBID artists separate; fall back
-                 * to name equality only for rows with no id. */
-                if (aid > 0 ? t->artist_ids[k] == aid
-                            : t->artist_ids[k] == 0 &&
-                              !strcmp(t->artists[k], (const char *)name)) {
-                    dup = 1;
-                    break;
-                }
-            }
-            if (dup) continue;
-            snprintf(t->artists[t->artist_count], MEDIA_ARTIST_LEN, "%s",
-                     (const char *)name);
-            t->artist_ids[t->artist_count] = aid;
-            t->artist_count++;
-        }
-        sqlite3_finalize(st);
-    }
-    free(map);
-}
-
 int load_snapshot(sqlite3 *db) {
     sqlite3_stmt *st = NULL;
     int rc = sqlite3_prepare_v2(db,
@@ -377,14 +317,19 @@ int load_snapshot(sqlite3 *db) {
         return 0;
     }
     sqlite3_bind_int(st, 1, LIBRARY_MAX_TRACKS);
+    snapshot_lock();
+    clear_tracks();
+    LibraryRow row;
     int n = 0;
     while (sqlite3_step(st) == SQLITE_ROW && n < LIBRARY_MAX_TRACKS) {
-        track_from_row(st, &g_lib.tracks[n]);
+        track_from_row(st, &row);
+        track_store(&g_lib.tracks[n], &row);
         n++;
     }
     sqlite3_finalize(st);
     load_track_artists(db, n);
     __atomic_store_n(&g_lib.count, n, __ATOMIC_RELEASE);
+    snapshot_unlock();
     g_lib.sorted = 1;
     g_lib.generation++;
     g_lib.index_generation = 0;

@@ -245,50 +245,20 @@ static void settings_get_status_cb(void *ctx, SettingsStatus *st) {
     ui_storage_usage(1, &st->sd_used, &st->sd_total);
 }
 
-static void settings_get_bt_cb(void *ctx, SettingsBtStatus *st) {
-    periph_bt_status((PlayerUI *)ctx, st);
-}
-
-static int settings_bt_start_cb(void *ctx) {
-    return periph_bt_cmd((PlayerUI *)ctx, 0, NULL, 0);
-}
-
-static int settings_bt_scan_cb(void *ctx) {
-    return periph_bt_cmd((PlayerUI *)ctx, 2, NULL, 12);
-}
-
-static int settings_bt_scan_stop_cb(void *ctx) {
-    return periph_bt_cmd((PlayerUI *)ctx, 2, NULL, 0);
-}
-
-static int settings_bt_pair_cb(void *ctx, const char *address) {
-    return periph_bt_cmd((PlayerUI *)ctx, 3, address, 0);
-}
-
-static int settings_bt_connect_cb(void *ctx, const char *address) {
-    return periph_bt_cmd((PlayerUI *)ctx, 4, address, 0);
-}
-
-static int settings_bt_disconnect_cb(void *ctx) {
-    return periph_bt_cmd((PlayerUI *)ctx, 5, NULL, 0);
-}
-
-static int settings_bt_set_powered_cb(void *ctx, int on) {
-    return periph_bt_cmd((PlayerUI *)ctx, on ? 0 : 1, NULL, 0);
-}
-
-static int settings_bt_forget_cb(void *ctx, const char *address) {
-    return periph_bt_cmd((PlayerUI *)ctx, 6, address, 0);
-}
-
-static int settings_bt_set_auto_off_cb(void *ctx, int seconds) {
-    return periph_bt_cmd((PlayerUI *)ctx, 7, NULL, seconds);
-}
-
-static int settings_bt_set_codec_cb(void *ctx, const char *codec,
-                                    const char *ldac_quality) {
-    return periph_bt_set_codec((PlayerUI *)ctx, codec, ldac_quality);
-}
+static void settings_get_bt_cb(void *ctx, SettingsBtStatus *st) { periph_bt_status((PlayerUI *)ctx, st); }
+static int settings_bt_start_cb(void *ctx) { return periph_bt_cmd((PlayerUI *)ctx, 0, NULL, 0); }
+static int settings_bt_scan_cb(void *ctx) { return periph_bt_cmd((PlayerUI *)ctx, 2, NULL, 12); }
+static int settings_bt_scan_stop_cb(void *ctx) { return periph_bt_cmd((PlayerUI *)ctx, 2, NULL, 0); }
+static int settings_bt_pair_cb(void *ctx, const char *address) { return periph_bt_cmd((PlayerUI *)ctx, 3, address, 0); }
+static int settings_bt_connect_cb(void *ctx, const char *address) { return periph_bt_cmd((PlayerUI *)ctx, 4, address, 0); }
+static int settings_bt_disconnect_cb(void *ctx) { return periph_bt_cmd((PlayerUI *)ctx, 5, NULL, 0); }
+static int settings_bt_set_powered_cb(void *ctx, int on) { return periph_bt_cmd((PlayerUI *)ctx, on ? 0 : 1, NULL, 0); }
+static int settings_bt_forget_cb(void *ctx, const char *address) { return periph_bt_cmd((PlayerUI *)ctx, 6, address, 0); }
+static int settings_bt_set_auto_off_cb(void *ctx, int seconds) { return periph_bt_cmd((PlayerUI *)ctx, 7, NULL, seconds); }
+static int settings_bt_set_codec_cb(void *ctx, const char *codec, const char *ldac_quality) { return periph_bt_set_codec((PlayerUI *)ctx, codec, ldac_quality); }
+static void settings_get_opt_usage_cb(void *ctx, SettingsOptUsage *out) { periph_opt_usage((PlayerUI *)ctx, out); }
+static int settings_refresh_opt_usage_cb(void *ctx) { return periph_opt_usage_refresh((PlayerUI *)ctx); }
+static int settings_opt_reset_cb(void *ctx, unsigned mask) { return periph_opt_reset((PlayerUI *)ctx, mask); }
 
 static int settings_set_adbd_cb(void *ctx, int on) {
     (void)ctx;
@@ -499,7 +469,11 @@ void player_ui_open_settings(PlayerUI *ui, const char *page) {
             .get_home_tiles = periph_home_tiles_get,
             .set_home_tiles = periph_home_tiles_set,
             .request_reboot = settings_request_reboot_cb,
+            .get_opt_usage = settings_get_opt_usage_cb,
+            .refresh_opt_usage = settings_refresh_opt_usage_cb,
+            .opt_reset = settings_opt_reset_cb,
             .pause_gpu = settings_pause_gpu_cb,
+            .mf = ui->mf,
             .ctx = ui,
         };
         ui->settings = settings_ui_create(ui->content, &ui->fonts, &hooks);

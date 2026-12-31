@@ -2193,6 +2193,64 @@ mod tests {
                             "id": id,
                             "result": { "ok": true, "key": v["params"]["key"] }
                         }),
+                        "dsp.get" => {
+                            let param = serde_json::json!({
+                                "key": "wet_mix",
+                                "title": "Wet Mix",
+                                "unit": "%",
+                                "group": "spatial",
+                                "type": "float",
+                                "min": 0.0,
+                                "max": 100.0,
+                                "step": 1.0,
+                                "default": 25.0,
+                                "value": 25.0
+                            });
+                            let effect = serde_json::json!({
+                                "id": "room_reverb",
+                                "title": "Room Reverb",
+                                "description": "Freeverb-style reverb",
+                                "group": "spatial",
+                                "enabled": true,
+                                "default_enabled": true,
+                                "changes_output_rate": false,
+                                "effective_state": "active",
+                                "bypass_reason": "",
+                                "headroom_db": 0.0,
+                                "params": [param]
+                            });
+                            let provider = serde_json::json!({
+                                "id": "reverb",
+                                "name": "Room Reverb",
+                                "version": "1.0.0",
+                                "vendor": "musicOS",
+                                "is_addon": false,
+                                "probed": true,
+                                "effects": [effect]
+                            });
+                            serde_json::json!({
+                                "id": id,
+                                "result": {
+                                    "available": true,
+                                    "enabled": true,
+                                    "selected_provider": "reverb",
+                                    "active_provider": "reverb",
+                                    "state": "idle",
+                                    "bypass_reason": "",
+                                    "latency_frames": 0,
+                                    "latency_ms": 0.0,
+                                    "in_rate": 0,
+                                    "out_rate": 0,
+                                    "stream_channels": 2,
+                                    "headroom_db": 0.0,
+                                    "error": "",
+                                    "providers": [provider]
+                                }
+                            })
+                        }
+                        "dsp.set_enabled" | "dsp.select" | "dsp.set_effect" | "dsp.reset" => {
+                            serde_json::json!({ "id": id, "result": { "ok": true } })
+                        }
                         _ => serde_json::json!({ "id": id, "result": { "ok": true } }),
                     };
                     wr.write_all(format!("{reply}\n").as_bytes()).await.unwrap();
@@ -2392,6 +2450,91 @@ mod tests {
                 .unwrap();
             assert_eq!(prof_load.status(), StatusCode::OK);
             assert_eq!(body_json(prof_load).await["load"]["seq"], 8);
+
+            // GET /api/v1/dsp succeeds with read scope; PATCH requires write/control.
+            let dsp_get = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri("/api/v1/dsp")
+                        .header(header::HOST, "127.0.0.1:8080")
+                        .header(header::AUTHORIZATION, &ro_authz)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(dsp_get.status(), StatusCode::OK);
+            let dsp_j = body_json(dsp_get).await;
+            assert_eq!(dsp_j["available"], true);
+            assert_eq!(dsp_j["selected_provider"], "reverb");
+
+            let dsp_deny = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PATCH)
+                        .uri("/api/v1/dsp")
+                        .header(header::HOST, "127.0.0.1:8080")
+                        .header(header::AUTHORIZATION, &ro_authz)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(r#"{"enabled":false}"#))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(dsp_deny.status(), StatusCode::FORBIDDEN);
+
+            let dsp_bad = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PATCH)
+                        .uri("/api/v1/dsp")
+                        .header(header::HOST, "127.0.0.1:8080")
+                        .header(header::AUTHORIZATION, &ctl_authz)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(r#"{}"#))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(dsp_bad.status(), StatusCode::BAD_REQUEST);
+
+            let dsp_patch = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PATCH)
+                        .uri("/api/v1/dsp")
+                        .header(header::HOST, "127.0.0.1:8080")
+                        .header(header::AUTHORIZATION, &ctl_authz)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            r#"{"provider_id":"reverb","effect_id":"room_reverb","enabled":true,"params":{"wet_mix":40.0}}"#,
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(dsp_patch.status(), StatusCode::OK);
+            assert_eq!(body_json(dsp_patch).await["selected_provider"], "reverb");
+
+            let dsp_reset = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::PATCH)
+                        .uri("/api/v1/dsp")
+                        .header(header::HOST, "127.0.0.1:8080")
+                        .header(header::AUTHORIZATION, &ctl_authz)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(r#"{"reset":true,"provider_id":"reverb"}"#))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(dsp_reset.status(), StatusCode::OK);
 
             let _ = shutdown_tx.send(true);
             let _ = mock_task.await;

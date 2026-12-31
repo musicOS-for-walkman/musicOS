@@ -108,7 +108,7 @@ int m3u_load(BrowserUI *b, const char *path, int *out, int cap) {
 }
 
 void build_m3u_tracks(BrowserUI *b) {
-    int ids[UI_LIB_MAX_TRACKS];
+    int *ids = b->queue_buf;   /* scratch until a queue is built */
     int n = ui_lib_playlist_track_ids(b->page.arg, ids, UI_LIB_MAX_TRACKS);
     if (n >= 0) {
         int mapped = 0;

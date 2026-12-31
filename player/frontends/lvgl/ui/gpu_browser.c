@@ -256,10 +256,10 @@ static void render_row(int index, int slot, int pressed)
         /* No subtitle (artist/album rows) centres the title in the 92 px row,
          * exactly like browser_bind_row() does. */
         vis_text_draw(&tx, g_fonts->text_lg, C_STRONG_RGB, 108, r.sub[0] ? 16 : 29,
-                      216, r.title, LV_TEXT_ALIGN_LEFT);
-        vis_text_draw(&tx, g_fonts->text_base, C_DIM_RGB, 108, 52, 222, r.sub,
+                      208, r.title, LV_TEXT_ALIGN_LEFT);
+        vis_text_draw(&tx, g_fonts->text_base, C_DIM_RGB, 108, 52, 208, r.sub,
                       LV_TEXT_ALIGN_LEFT);
-        vis_text_draw(&tx, g_fonts->text_base, C_MUTED_RGB, 340, 32, 96, r.value,
+        vis_text_draw(&tx, g_fonts->text_base, C_MUTED_RGB, 320, 32, 116, r.value,
                       LV_TEXT_ALIGN_RIGHT);
         if (r.chevron)
             /* browser_bind_row() uses lv_font_montserrat_24 for the chevron. */

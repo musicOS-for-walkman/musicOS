@@ -21,12 +21,12 @@
 
 #define RPC_PROTOCOL_VERSION 2
 #define RPC_MAX_CLIENTS 8
-#define RPC_MAX_LINE (256 * 1024)
-/* Request arena.  `queue.set` carries one JSON number per row and the queue
- * accepts up to 20000 rows (core/rpc_queue.c), so 2048 nodes rejected a legal
+#define RPC_MAX_LINE (2 * 1024 * 1024)
+/* Request arena.  `queue.set` carries an index and a uid per row and the queue
+ * accepts LIBRARY_MAX_TRACKS rows (rpc_queue.c), so 2048 nodes rejected a legal
  * full-library queue before the handler ever ran.  Size for the row cap plus
  * the envelope instead of for "typical" messages (2026-12-03 review P1-11). */
-#define RPC_MAX_NODES (40 * 1024)
+#define RPC_MAX_NODES (108 * 1024)
 
 typedef struct RpcServer RpcServer;
 

@@ -297,6 +297,10 @@ void load_status(SettingsUI *s) {
         memset(&s->region, 0, sizeof(s->region));
         if (s->hooks.get_region) s->hooks.get_region(s->hooks.ctx, &s->region);
     }
+    if (s->page == PAGE_OPT_STORAGE && s->hooks.get_opt_usage) {
+        memset(&s->opt_usage, 0, sizeof(s->opt_usage));
+        s->hooks.get_opt_usage(s->hooks.ctx, &s->opt_usage);
+    }
     if (s->ums_preview) {
         s->status.usb_present = 1;
         s->status.sd_present = 1;

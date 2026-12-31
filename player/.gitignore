@@ -22,7 +22,9 @@ eq_test
 hold_test
 jack_test
 queue_order_test
+artist_list_test
 theme_test
+sortname_test
 home_tiles_test
 volume_cal_test
 tone_test
@@ -75,3 +77,11 @@ classic_wheel_test
 sfx_shm_test
 frontend_prefs_test
 library_root_test
+opt_reset_test
+dsp_proto_test
+musicos-dsp-reverb-host
+dsp_mock_provider
+dsp_bench
+dsp_reverb_test
+dsp_host_test
+dsp_sdk_test

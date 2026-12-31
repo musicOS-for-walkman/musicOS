@@ -23,6 +23,7 @@
 
 #include "daemon/audio/audio.h"
 #include "daemon/audio/sfx.h"
+#include "daemon/dsp/dsp.h"
 #include "daemon/bt/addon.h"
 #include "daemon/bt/backend.h"
 #include "daemon/bt/prefs.h"
@@ -48,6 +49,7 @@
 #include "shared/log.h"
 #include "shared/fsutil.h"
 #include "shared/pathcfg.h"
+#include "daemon/storage/opt_state.h"
 #include "daemon/storage/storage.h"
 #include "daemon/audio/volume_state.h"
 
@@ -143,6 +145,21 @@ void daemon_poll(MusicosDaemon *d, int timeout_ms) {
     if (now - d->last_tick_ms >= 100) {
         d->last_tick_ms = now;
         core_tick_audio(&d->core);
+        if (dsp_supervisor_take_dirty())
+            rpc_dsp_emit_changed(d->rpc);
+        if (dsp_supervisor_take_reopen_needed() &&
+            audio_active() && !audio_cal_active() && !audio_mix_active() &&
+            d->core.meta.audio_file[0]) {
+            double pos = audio_position_seconds();
+            int was_paused = !audio_playing();
+            int rc = was_paused
+                ? audio_start_at_paused(d->core.meta.audio_file, pos)
+                : audio_start_at(d->core.meta.audio_file, pos);
+            if (rc == 0) {
+                audio_set_volume(d->core.volume);
+                core_queue_arm_engine(&d->core);
+            }
+        }
         /* Heartbeat makes a lost tail event visible: the next beat's seq is
          * not contiguous, so the shell re-pulls the snapshot (P0-05). */
         if (now - d->next_heartbeat_ms >= 5000) {
@@ -384,7 +401,8 @@ void daemon_poll(MusicosDaemon *d, int timeout_ms) {
         d->seen_pokes = pokes;
         /* The fade/dim/off state machine needs a regular tick even when nobody
          * is talking to us; 100 ms is its idle cadence. */
-        if (d->power) power_tick(d->power, daemon_boot_ms());
+        if (d->power && !opt_state_is_resetting())
+            power_tick(d->power, daemon_boot_ms());
         int acked = 0;
         if (rpc_server_ack_tick(d->rpc, &acked)) {
             LOG_I("daemon", "screen handshake finished acked=%d\n", acked);
@@ -419,7 +437,8 @@ void daemon_poll(MusicosDaemon *d, int timeout_ms) {
         }
         daemon_hw_poll(d);
     }
-    if (d->power && power_fade_active(d->power)) power_tick(d->power, daemon_boot_ms());
+    if (d->power && !opt_state_is_resetting() && power_fade_active(d->power))
+        power_tick(d->power, daemon_boot_ms());
     if (now - d->last_second_ms >= 1000) {
         d->last_second_ms = now;
         /* A card inserted after boot is mounted by this poll; a deferred
@@ -432,10 +451,13 @@ void daemon_poll(MusicosDaemon *d, int timeout_ms) {
         if (storage_ums_active()) storage_ums_tick();
         usbdac_handover_reap();
         daemon_library_poll(d);
-        session_restore_poll(&d->core);
-        session_tick(&d->core);
-        volume_state_tick();
-        audio_settings_tick();
+        if (!opt_state_is_resetting()) {
+            session_restore_poll(&d->core);
+            session_tick(&d->core);
+            volume_state_tick();
+            audio_settings_tick();
+            dsp_supervisor_tick();
+        }
         daemon_refresh_tap_flags(d);
         if (d->power) {
             PowerBattery b;

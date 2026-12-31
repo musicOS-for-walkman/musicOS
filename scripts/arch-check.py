@@ -74,6 +74,7 @@ CORE_DIRS = (
     "daemon/btsink",
     "daemon/usbdac",
     "daemon/eq",
+    "daemon/dsp",
 )
 CORE_ROOT_FILES = (
     "shared/log.c",

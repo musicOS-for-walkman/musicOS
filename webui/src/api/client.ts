@@ -350,6 +350,72 @@ export interface DeviceSettingsResponse {
   frontends?: FrontendPrefsGroupDto[];
 }
 
+export type DspParamType = "bool" | "int" | "float" | "enum";
+
+export interface DspParamDto {
+  key: string;
+  title: string;
+  unit: string;
+  group: string;
+  type: DspParamType;
+  min: number;
+  max: number;
+  step: number;
+  default: boolean | number | string;
+  values?: string[];
+  labels?: string[];
+  value: boolean | number | string;
+}
+
+export interface DspEffectDto {
+  id: string;
+  title: string;
+  description: string;
+  group: string;
+  enabled: boolean;
+  default_enabled: boolean;
+  changes_output_rate: boolean;
+  effective_state: "active" | "off" | "bypassed" | string;
+  bypass_reason: string;
+  headroom_db: number;
+  params: DspParamDto[];
+}
+
+export interface DspProviderDto {
+  id: string;
+  name: string;
+  version: string;
+  vendor: string;
+  is_addon: boolean;
+  probed: boolean;
+  effects: DspEffectDto[];
+}
+
+export interface DspStateDto {
+  available: boolean;
+  enabled: boolean;
+  selected_provider: string;
+  active_provider: string;
+  state: "off" | "starting" | "idle" | "active" | "bypassed" | "error" | string;
+  bypass_reason: string;
+  latency_frames: number;
+  latency_ms: number;
+  in_rate: number;
+  out_rate: number;
+  stream_channels: number;
+  headroom_db: number;
+  error: string;
+  providers: DspProviderDto[];
+}
+
+export interface DspPatchPayload {
+  enabled?: boolean;
+  provider_id?: string;
+  effect_id?: string;
+  params?: Record<string, boolean | number | string>;
+  reset?: boolean;
+}
+
 let currentCsrfToken: string | null = null;
 
 export function setCsrfToken(token: string | null) {
@@ -811,5 +877,13 @@ export const api = {
     }>(`/api/v1/settings/frontend/${encodeURIComponent(namespace)}`, {
       method: "PATCH",
       body: values,
+    }),
+
+  getDsp: () => apiRequest<DspStateDto>("/api/v1/dsp"),
+
+  patchDsp: (patch: DspPatchPayload) =>
+    apiRequest<DspStateDto>("/api/v1/dsp", {
+      method: "PATCH",
+      body: patch,
     }),
 };

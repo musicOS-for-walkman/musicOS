@@ -48,6 +48,11 @@ typedef struct {
     lv_font_t *text_lg;    /* 24 px; screen titles                    */
     lv_font_t *text_xl;    /* 42 px; big numerals                     */
 
+    /* 84 px; the letter shown while a library list scrolls.  Slot 0 only: it
+     * draws A-Z and #. */
+    const lv_font_t *letter;
+    lv_font_t *letter_face;     /* the FreeType object behind it, or NULL */
+
     const lv_font_t *icon_xs;   /* 14 px */
     const lv_font_t *icon_sm;   /* 16 px */
     const lv_font_t *icon_md;   /* 20 px */

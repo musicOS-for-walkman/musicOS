@@ -21,26 +21,26 @@ int main(void) {
     unsigned char g[QUICK_TILE_SLOTS];
     char buf[HOME_TILES_TEXT];
 
-    /* Default: every tile in id order, nothing extra. */
+    /* Default: every tile, Back first, nothing extra. */
     home_tiles_default(&t);
     CHECK(is_full(&t));
-    CHECK(home_tiles_main(&t, g) == 12 && g[0] == 0 && g[11] == 11);
+    CHECK(home_tiles_main(&t, g) == 13 && g[0] == QUICK_TILE_BACK && g[1] == 0 && g[12] == 11);
     CHECK(home_tiles_more(&t, g) == 0);
 
     /* One hidden: it takes the last place itself. */
     t.hidden[5] = 1;
-    CHECK(home_tiles_main(&t, g) == 12 && g[11] == 5 && g[10] == 11);
+    CHECK(home_tiles_main(&t, g) == 13 && g[12] == 5 && g[11] == 11);
     CHECK(home_tiles_more(&t, g) == 0);
 
     /* Two hidden: More is last and holds both, in the user's order. */
     t.hidden[2] = 1;
-    CHECK(home_tiles_main(&t, g) == 11 && g[10] == QUICK_TILE_MORE);
+    CHECK(home_tiles_main(&t, g) == 12 && g[11] == QUICK_TILE_MORE);
     CHECK(home_tiles_more(&t, g) == 3 && g[0] == QUICK_TILE_MAIN && g[1] == 2 && g[2] == 5);
 
     /* Moving shifts the ones between, both ways and to the same place. */
     home_tiles_default(&t);
     home_tiles_move(&t, 0, 3);
-    CHECK(is_full(&t) && t.order[0] == 1 && t.order[2] == 3 && t.order[3] == 0);
+    CHECK(is_full(&t) && t.order[0] == 0 && t.order[2] == 2 && t.order[3] == QUICK_TILE_BACK);
     home_tiles_move(&t, 3, 0);
     home_tiles_default(&u);
     CHECK(home_tiles_equal(&t, &u));
@@ -53,7 +53,7 @@ int main(void) {
     memset(t.hidden, 1, sizeof(t.hidden));
     home_tiles_move(&t, 11, 1);
     CHECK(home_tiles_main(&t, g) == 1 && g[0] == QUICK_TILE_MORE);
-    CHECK(home_tiles_more(&t, g) == 13);
+    CHECK(home_tiles_more(&t, g) == 14);
     home_tiles_format(&t, buf, sizeof(buf));
     CHECK(strlen(buf) < sizeof(buf) - 1);
     home_tiles_parse(&u, buf);
@@ -68,6 +68,12 @@ int main(void) {
     home_tiles_parse(&u, ",,-,nope,eq,-files,eq,-eq,");
     CHECK(is_full(&u) && u.order[0] == 9 && u.order[1] == 2);
     CHECK(u.hidden[2] && home_tiles_hidden_count(&u) == 1);
+
+    /* A menu saved before a tile existed keeps its order; the new one is last. */
+    home_tiles_parse(&u, "back,library,playlists,-files,bluetooth,visualizer,"
+                         "settings,usbdac,btsink,power,eq,airplay");
+    CHECK(is_full(&u) && u.order[1] == 1 && u.hidden[2]);
+    CHECK(u.order[HOME_TILE_COUNT - 1] == 11 && !u.hidden[11]);
 
     printf("home_tiles_test: %s\n", g_fail ? "FAILED" : "ok");
     return g_fail ? 1 : 0;

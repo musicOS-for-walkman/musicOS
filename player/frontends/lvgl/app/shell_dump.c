@@ -67,12 +67,28 @@ static int write_frame(const char *path, const uint8_t *px, size_t n) {
     return 0;
 }
 
+static void dump_wait_opt_usage(MfClient *mf, const DebugState *st) {
+    if (!mf || !st || !st->settings_page) return;
+    if (strcmp(st->settings_page, "opt") != 0 &&
+        strcmp(st->settings_page, "opt3") != 0 &&
+        strcmp(st->settings_page, "settings-opt") != 0)
+        return;
+    for (int i = 0; i < 50 && !mf_view(mf)->opt_usage.present; i++) {
+#ifdef MUSICOS_INPROC
+        shell_inproc_pump();
+#endif
+        (void)mf_tick(mf);
+        usleep(10000);
+    }
+}
+
 /* Software frame: same pixels as the in-process `--dump` (LVGL renders into
  * display_fb(); the EGL presenter only uploads them). */
 static int dump_software(PlayerUI *ui, MfClient *mf, const char *path,
                          const DebugState *st) {
     debug_state_apply(ui, st, 0);
     dump_wait_covers(ui, mf, st);
+    dump_wait_opt_usage(mf, st);
     /* One status-bar tick: the software dump renders synchronously, so the
      * 1 s battery/clock timer never runs and the gauge would stay hidden. */
     statusbar_tick(ui->statusbar);

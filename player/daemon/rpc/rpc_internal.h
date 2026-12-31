@@ -170,6 +170,7 @@ int rpc_m_library_list(RpcServer *srv, RpcClient *c, const JsonVal *params,
 int rpc_m_artwork_resolve(RpcServer *srv, RpcClient *c, const JsonVal *params,
                           JsonWriter *out, const char **err_code,
                           const char **err_msg);
+void artwork_shutdown(void);
 int rpc_m_audio_set_mix(RpcServer *srv, RpcClient *c,
                              const JsonVal *params, JsonWriter *out,
                              const char **code, const char **msg);
@@ -217,6 +218,8 @@ extern const RpcMethod rpc_queue_methods[];
 extern const RpcMethod rpc_display_methods[];
 extern const RpcMethod rpc_region_methods[];
 extern const RpcMethod rpc_frontend_prefs_methods[];
+extern const RpcMethod rpc_dsp_methods[];
+void rpc_dsp_emit_changed(RpcServer *srv);
 void rpc_region_init(void);
 void rpc_region_trigger_ntp_auto(void);
 int rpc_m_display_get(RpcServer *srv, RpcClient *c, const JsonVal *params,
@@ -313,5 +316,10 @@ void rpc_client_send_result(RpcServer *srv, RpcClient *c, const char *id,
  * new value as user activity. */
 unsigned rpc_server_request_seq(RpcServer *srv);
 unsigned rpc_server_touch_pokes(RpcServer *srv);
+
+/* Daemon-side decoded RGBA artwork cache (rpc_art_cache.c). */
+void rpc_art_cache_path(const char *path, int side, char *out, size_t cap);
+int  rpc_art_cache_ready(const char *file, size_t want);
+int  rpc_art_cache_build(const char *path, int side);
 
 #endif /* PLAYER_CORE_RPC_INTERNAL_H */

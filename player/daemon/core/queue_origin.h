@@ -27,6 +27,7 @@ typedef struct {
     char arg2[128];  /* album artist for QUEUE_ORIGIN_LIB_ALBUM */
     int scroll_y;        /* scroll container offset when the track was tapped */
     int parent_scroll_y; /* offset of the parent page, for Back after a jump */
+    char trail[256];     /* route to the page; opaque to the daemon */
     int focus;           /* row that was tapped, for diagnostics/focus helpers */
 } QueueOrigin;
 

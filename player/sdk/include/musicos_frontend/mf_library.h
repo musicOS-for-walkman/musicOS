@@ -35,27 +35,33 @@ bool mf_lib_scanning(const MfClient *mf);
 /* Library generation the replica was built for. */
 uint32_t mf_lib_generation(const MfClient *mf);
 
-/* One projected row.  `duration_ms` is milliseconds, not seconds. */
+/* One projected row.  `duration_ms` is milliseconds, not seconds.
+ *
+ * The strings are never NULL and belong to the replica: like a borrowed row
+ * they are valid until the next view commit (mf_tick/mf_close), also in a copy
+ * made by mf_lib_track_at().  Equal artist/album/cover strings of one replica
+ * share a pointer.  (They were fixed arrays, ~2 KiB a row, which does not fit
+ * a 50000-track library in the player's memory.) */
 typedef struct MfTrackInfo {
     int32_t id;                    /* daemon row id (stable per database) */
-    char uid[MF_MAX_TRACK_UID];
-    char path[MF_MAX_PATH];
-    char cover[MF_MAX_PATH];
-    char title[MF_MAX_TITLE];
-    char artist[MF_MAX_ARTIST];
-    char album[MF_MAX_ALBUM];
-    char album_artist[MF_MAX_ARTIST];
-    char codec[MF_MAX_CODEC];
-    char format[MF_MAX_CODEC];
-    int32_t track_no;
-    int32_t disc_no;
+    const char *uid;
+    const char *path;
+    const char *cover;
+    const char *title;
+    const char *artist;
+    const char *album;
+    const char *album_artist;
+    const char *codec;
+    const char *format;
     int64_t duration_ms;
     int64_t file_size;
+    int32_t track_no;
+    int32_t disc_no;
     int32_t sample_rate;
     int32_t channels;
     int32_t bit_depth;
     int32_t artist_count;
-    char artists[MF_MAX_TRACK_ARTISTS][MF_MAX_ARTIST];
+    const char *const *artists;    /* artist_count entries */
     bool ignored;
 } MfTrackInfo;
 
@@ -66,7 +72,7 @@ bool mf_lib_track_at(const MfClient *mf, int index, MfTrackInfo *out);
 
 /* Borrowed row pointer (ADR-0100 Phase 3c): NULL when out of range.  The
  * pointer stays valid until the next view commit (mf_tick/mf_close); pages
- * render, sort and compare rows through it without copying ~1.5 KiB each.
+ * render, sort and compare rows through it without copying.
  * Never store it across an mf_tick() boundary. */
 const MfTrackInfo *mf_lib_row_at(const MfClient *mf, int index);
 /* Build an identity for a library row.  `queue_row` is -1: a library row is

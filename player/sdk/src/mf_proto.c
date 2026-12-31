@@ -79,6 +79,7 @@ void mf__fill_hello(MfClient *mf, const JsonVal *root) {
             else if (!strcmp(name, "mix")) mf->hello.capabilities |= MF_CAP_MIX;
             else if (!strcmp(name, "ums")) mf->hello.capabilities |= MF_CAP_UMS;
             else if (!strcmp(name, "hw_peq")) mf->hello.capabilities |= MF_CAP_HW_PEQ;
+            else if (!strcmp(name, "dsp")) mf->hello.capabilities |= MF_CAP_DSP;
         }
     }
     const JsonVal *sg = json_get(root, "session_generation");
@@ -543,6 +544,13 @@ void mf__handle_response(MfClient *mf, MfRequest *req, const JsonVal *root) {
         break;
     case MF_REQ_FRONTEND_PREFS:
         mf__handle_prefs_response(mf, op, root, errv);
+        break;
+    case MF_REQ_DSP:
+        mf__handle_dsp_response(mf, op, root, errv);
+        break;
+    case MF_REQ_OPT_USAGE:
+        if (mf->sync == MF_SYNC_ONLINE)
+            mf__apply_domain(mf, kind, res ? res : root, errv);
         break;
     case MF_REQ_CALL:
     default:

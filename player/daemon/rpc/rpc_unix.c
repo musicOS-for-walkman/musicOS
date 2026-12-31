@@ -39,11 +39,23 @@ static int unix_write(RpcClient *c, const char *buf, size_t len, int nonblock) {
         return -1;
     }
     size_t off = 0;
+    int waits = 0;
     while (off < len) {
         int flags = MSG_NOSIGNAL | (nonblock ? MSG_DONTWAIT : 0);
         ssize_t n = send(c->fd, buf + off, len - off, flags);
         if (n < 0) {
             if (errno == EINTR) continue;
+            if (nonblock && off > 0 && waits < 5 &&
+                (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                /* The frame is larger than the socket buffer (a queue event
+                 * with tens of thousands of rows).  A live frontend drains it
+                 * within a frame or two, so give it a bounded chance. */
+                struct pollfd pf = { .fd = c->fd, .events = POLLOUT };
+                waits++;
+                if (poll(&pf, 1, 200) > 0) continue;
+                waits = 5;
+                errno = EAGAIN;
+            }
             if (nonblock && off > 0 &&
                 (errno == EAGAIN || errno == EWOULDBLOCK)) {
                 /* A partial frame already entered the socket buffer; leaving
@@ -83,7 +95,7 @@ static void client_readable(RpcServer *srv, RpcClient *c) {
         if (room == 0) {
             /* A full buffer without a newline is not a frame we can parse. */
             rpc_client_send_error(srv, c, NULL, "TOO_LARGE",
-                                  "message exceeds 256 KiB");
+                                  "message exceeds 2 MiB");
             rpc_client_close(srv, c);
             return;
         }

@@ -7,6 +7,7 @@
 #include "daemon/audio/engine.h"
 #include "daemon/audio/mix.h"
 #include "daemon/audio/sfx.h"
+#include "daemon/dsp/dsp.h"
 
 #include <errno.h>
 #include <math.h>
@@ -84,6 +85,16 @@ void *writer_thread(void *arg) {
     OutputSpec spec = g_eng.spec;
     int channels = g_eng.channels;
     int mix_output = g_eng.mix_output;
+    int cal_active = g_eng.cal_active;
+    int src_rate = (g_eng.bt_output || g_eng.airplay_output) ? g_eng.rate : g_eng.src_rate;
+    int dsp_ratio = g_eng.dsp_ratio > 0 ? g_eng.dsp_ratio : 1;
+    const char *dsp_route = g_eng.airplay_output ? "airplay"
+                          : g_eng.bt_output      ? "bt"
+#ifdef MUSICOS_HOST
+                                                 : "sim";
+#else
+                                                 : "wired";
+#endif
     const AudioOutputOps *ops = audio_active_out_ops(g_eng.airplay_output);
     pthread_mutex_unlock(&g_eng.mu);
     /* ADR-0091: when the mix session owns the device the writer is just a
@@ -119,14 +130,29 @@ void *writer_thread(void *arg) {
         /* The local PCM now runs at this rate: let the hardware EQ follow the
          * 44.1/48 kHz clock family. */
         audio_notify_output_rate((int)spec.rate);
+        if (!cal_active) {
+            dsp_host_stream_open(src_rate, (int)spec.rate, dsp_ratio,
+                                 spec.channels, dsp_route);
+        }
     }
 
-    size_t out_frames = (size_t)(g_eng.rate / 100); /* 10 ms */
+    size_t in_frames_max = (size_t)(src_rate / 100); /* 10 ms @ src_rate */
+    if (in_frames_max < 256) in_frames_max = 256;
+    if (in_frames_max > MUSICOS_DSP_MAX_FRAMES / (size_t)dsp_ratio)
+        in_frames_max = MUSICOS_DSP_MAX_FRAMES / (size_t)dsp_ratio;
+    size_t out_frames = (size_t)(g_eng.rate / 100); /* 10 ms @ out_rate */
     if (out_frames < 256) out_frames = 256;
     if (out_frames > OUT_MAX_FRAMES) out_frames = OUT_MAX_FRAMES;
-    int32_t *out = (int32_t *)malloc(out_frames * (size_t)channels * sizeof(int32_t));
-    if (!out) {
-        if (!mix_output) ops->close(0);
+    size_t out_cap = out_frames > MUSICOS_DSP_MAX_FRAMES ? out_frames : MUSICOS_DSP_MAX_FRAMES;
+    int32_t *in_buf = (int32_t *)malloc(in_frames_max * (size_t)channels * sizeof(int32_t));
+    int32_t *out = (int32_t *)malloc(out_cap * (size_t)channels * sizeof(int32_t));
+    if (!in_buf || !out) {
+        free(in_buf);
+        free(out);
+        if (!mix_output) {
+            if (!cal_active) dsp_host_stream_close();
+            ops->close(0);
+        }
         pthread_mutex_lock(&g_eng.mu);
         g_eng.finished = 1;
         g_eng.output_error = 1;
@@ -180,7 +206,10 @@ void *writer_thread(void *arg) {
             /* Seek drops queued output; on a shared device that is this
              * source's ring only (ADR-0091 source-level flush). */
             if (seek_mix) mix_source_flush(MIX_SRC_LOCAL);
-            else (void)ops->drop();
+            else {
+                dsp_host_on_discontinuity();
+                (void)ops->drop();
+            }
             pthread_mutex_lock(&g_eng.mu);
             g_eng.writer_ops = 0;
             pthread_cond_broadcast(&g_eng.cv);
@@ -276,6 +305,7 @@ void *writer_thread(void *arg) {
             g_eng.pause_applied = 0;
             g_eng.pause_dropped = 0;
             if (dropped) {
+                dsp_host_on_discontinuity();
                 g_eng.seek_sec = g_eng.pause_pos;
                 g_eng.seek_seq++;
                 g_eng.seek_req = 1;
@@ -310,12 +340,7 @@ void *writer_thread(void *arg) {
         }
 
         size_t take = g_eng.fifo_count;
-        if (take > out_frames) take = out_frames;
-        /* The calibration trim is applied here, next to the output, not in
-         * the decoder: the FIFO is up to one second deep, so a trim change in
-         * fifo_push() would reach the DAC a second after the matching DAC-step
-         * change and make A/B matching confusing.  Writer-side scaling keeps
-         * the transition within the output buffer latency. */
+        if (take > in_frames_max) take = in_frames_max;
         int cal = g_eng.cal_gain_q20;
         int trk = g_eng.track_gain_q20;
         for (size_t i = 0; i < take; i++) {
@@ -327,12 +352,12 @@ void *writer_thread(void *arg) {
                     v = ((v * (int64_t)trk) + (1LL << 19)) >> 20;
                 if (v > INT32_MAX) v = INT32_MAX;
                 if (v < INT32_MIN) v = INT32_MIN;
-                out[i * (size_t)channels + c] = (int32_t)v;
+                in_buf[i * (size_t)channels + c] = (int32_t)v;
             }
             g_eng.fifo_rd = (g_eng.fifo_rd + 1) % g_eng.fifo_cap;
         }
         g_eng.fifo_count -= take;
-        g_eng.writer_inflight = take;
+        g_eng.writer_inflight = take * (size_t)dsp_ratio;
         pthread_cond_broadcast(&g_eng.cv);
         int need_start = g_eng.need_start;
         if (need_start) g_eng.need_start = 0;
@@ -342,40 +367,37 @@ void *writer_thread(void *arg) {
 
         if (need_start && !mix) (void)ops->start();
 
-        /* Publish the chunk to the visualizer tap before the backend call.
-         * out_write() can block on a full output queue (SDL uses ~250 ms), and
-         * pushing after it made the scope update in bursts instead of once per
-         * 10 ms chunk.  The tap is therefore ahead of the audible stream by
-         * the output buffer latency, which is the same trade-off the old
-         * decoder-side ring made - just 10x closer. */
-        if (take > 0 && !mix) {
-            push_ring(out, take, channels);
+        size_t produced = 0;
+        if (take > 0) {
+            if (!mix && !cal_active) {
+                (void)dsp_host_process(in_buf, take, out, out_cap, &produced);
+            } else {
+                memcpy(out, in_buf, take * (size_t)channels * sizeof(int32_t));
+                produced = take;
+            }
+        }
+
+        if (produced > 0 && !mix) {
+            push_ring(out, produced, channels);
             AudioSfxRoute sfx_route = g_eng.airplay_output ? AUDIO_SFX_ROUTE_AIRPLAY
                                     : g_eng.bt_output      ? AUDIO_SFX_ROUTE_BT
                                                            : AUDIO_SFX_ROUTE_WIRED;
-            audio_sfx_mix_route(out, take, (int)spec.rate, channels, sfx_route);
+            audio_sfx_mix_route(out, produced, (int)spec.rate, channels, sfx_route);
         }
 
-        /* A backend may accept only part of the chunk: the ALSA PCM is opened
-         * non-blocking, so snd_pcm_writei() returns a short count when its ring
-         * is nearly full.  The frames are already out of the FIFO, so the
-         * remainder has to be retried here - dropping it silently lost the tail
-         * of whole chunks whenever the buffer was full (44.1 kHz ran ~20% fast:
-         * its 4412 frame buffer is not a multiple of the 441 frame chunk, while
-         * 48 kHz's 4800 frame buffer is - hence only 44.1 kHz was affected). */
         size_t done = 0;
         int write_error = 0;
-        while (done < take) {
+        while (done < produced) {
             ssize_t written;
             if (mix) {
                 int rc = mix_feed(MIX_SRC_LOCAL,
-                                  out + done * (size_t)channels, take - done);
+                                  out + done * (size_t)channels, produced - done);
                 if (rc == -2) break;   /* source flushed (seek/switch) */
                 if (rc < 0) { write_error = 1; break; }
                 written = rc;
             } else {
                 written = ops->write(out + done * (size_t)channels,
-                                     take - done);
+                                     produced - done);
                 if (written < 0) { write_error = 1; break; }
                 if (written == 0) break; /* stopping; the rest is dropped on purpose */
             }
@@ -401,6 +423,29 @@ void *writer_thread(void *arg) {
         pthread_mutex_unlock(&g_eng.mu);
     }
 
+    if (drain && !mix_output && !cal_active) {
+        size_t flushed = 0;
+        (void)dsp_host_eof_flush(out, out_cap, &flushed);
+        if (flushed > 0) {
+            push_ring(out, flushed, channels);
+            AudioSfxRoute sfx_route = g_eng.airplay_output ? AUDIO_SFX_ROUTE_AIRPLAY
+                                    : g_eng.bt_output      ? AUDIO_SFX_ROUTE_BT
+                                                           : AUDIO_SFX_ROUTE_WIRED;
+            audio_sfx_mix_route(out, flushed, (int)spec.rate, channels, sfx_route);
+            size_t done = 0;
+            while (done < flushed) {
+                ssize_t w = ops->write(out + done * (size_t)channels, flushed - done);
+                if (w <= 0) break;
+                done += (size_t)w;
+            }
+            pthread_mutex_lock(&g_eng.mu);
+            if (done > 0) g_eng.stream_written += done;
+            commit_boundary_locked();
+            pthread_mutex_unlock(&g_eng.mu);
+        }
+    }
+    if (!mix_output && !cal_active) dsp_host_stream_close();
+    free(in_buf);
     free(out);
     /* Do not let position queries touch a PCM that is being drained/closed;
      * keep the stream "active" until the drain completes so UI waits for EOS. */

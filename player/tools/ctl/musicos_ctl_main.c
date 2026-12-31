@@ -66,7 +66,7 @@ static int run_raw_method(const char *sock, const char *method,
         return 1;
     }
     ctl_raw_set_event_cb(raw, on_raw_event, NULL);
-    const size_t cap = 262144;
+    const size_t cap = 512 * 1024;   /* a whole frame, see CTL_LINE_MAX */
     char *result = malloc(cap);
     if (!result) {
         ctl_raw_close(raw);

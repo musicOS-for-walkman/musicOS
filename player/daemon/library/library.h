@@ -1,14 +1,19 @@
 #ifndef PLAYER_LIBRARY_H
 #define PLAYER_LIBRARY_H
 
+#include "daemon/library/dirconfig.h"
 #include <stddef.h>
 #include <stdint.h>
 
 #include "daemon/media/media.h"
 
 /* Upper bound for the in-memory snapshot (internal + SD). The SQLite
- * database itself is not limited by this. */
-#define LIBRARY_MAX_TRACKS 4096
+ * database itself is not limited by this.  The array is static, so rows past
+ * library_count() are never touched and cost no RAM.  Keep MF_MAX_TRACKS
+ * (SDK), UI_LIB_MAX_TRACKS (touch UI), and the frame/node limits in rpc.h,
+ * mf_internal.h and ctl_raw.c in step: one queue.set carries an index and a
+ * uid (~25 bytes, two JSON nodes) per track. */
+#define LIBRARY_MAX_TRACKS 50000
 #define LIBRARY_DB_PATH "/opt3/musicOS/data/library.db"
 
 /* Language-neutral fallback keys for missing tags.  Sorting places missing
@@ -17,19 +22,21 @@
 #define LIBRARY_UNKNOWN_ALBUM "@i18n:UNKNOWN_ALBUM"
 #define LIBRARY_UNKNOWN_ARTIST "@i18n:UNKNOWN_ARTIST"
 
+/* One snapshot row.  The strings are never NULL and live in the snapshot's
+ * pool: they are valid until the next reload, so copy what must outlive it. */
 typedef struct {
     int id;
-    char uid[24];                 /* stable media identity, see library_uid() */
-    char path[512];
-    char cover[512];
-    char title[128];
-    char album[128];
-    char artist[128];                 /* display credit, never split */
-    char album_artist[128];
-    char codec[16];
-    char format[64];
-    int duration;
+    const char *uid;                  /* stable media identity, see library_uid() */
+    const char *path;
+    const char *cover;
+    const char *title;
+    const char *album;
+    const char *artist;               /* display credit, never split */
+    const char *album_artist;
+    const char *codec;
+    const char *format;
     long long file_size;              /* bytes, from the last scan */
+    int duration;
     int sample_rate;                  /* Hz */
     int channels;
     int bit_depth;                    /* 0 when the container does not expose it */
@@ -37,8 +44,8 @@ typedef struct {
     int disc_no;
     int ignored;                      /* derived from .musicos_rc */
     int artist_count;                 /* role 0 names from ARTISTS */
-    char artists[MEDIA_MAX_ARTISTS][MEDIA_ARTIST_LEN];
-    int artist_ids[MEDIA_MAX_ARTISTS]; /* DB artist id; 0 when only a fallback name */
+    const char **artists;             /* artist_count entries */
+    int *artist_ids;                  /* DB artist id; 0 when only a fallback name */
 } LibraryTrack;
 
 /* One m3u playlist indexed by the scanner.  `track_count` counts entries that
@@ -87,8 +94,14 @@ int library_count(void);
 int library_visible_count(void);
 const LibraryTrack *library_get(int idx);
 int library_find_path(const char *path);
+/* Copy the cover path of the track at `path`; 0 when there is none.  The only
+ * snapshot read that is safe outside the daemon's main thread. */
+int library_cover_of(const char *path, char *out, size_t cap);
 /* Effective .musicos_rc ignore for a directory. */
 int library_dir_ignored(const char *dir);
+/* Topmost ignored directories, sorted; children of one are not listed.  Never
+ * walks the card.  Returns the total count; at most max paths are copied. */
+int library_list_ignored(char (*paths)[DIRCONFIG_PATH_MAX], int max);
 /* Write dir/.musicos_rc and refresh the derived tracks.ignored cache.
  * Returns 0 on success, -1 when the library is scanning or the write failed. */
 int library_set_dir_ignored(const char *dir, int on);
@@ -161,6 +174,9 @@ int library_rebuild(void);
 /* Called from the UI thread once library_scanning() goes 0. Sorts the
  * append-only snapshot into its final order. */
 void library_finalize_scan(void);
+
+/* Stop any active background scan and close the SQLite handle cleanly. */
+void library_shutdown(void);
 
 void library_shutdown(void);
 

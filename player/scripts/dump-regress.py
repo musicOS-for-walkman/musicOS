@@ -76,6 +76,7 @@ STATES = [
     "settings-bluetooth-connected", "settings-bluetooth-details",
     "settings-bluetooth-error",
     "m3u", "library", "library-tracks", "library-albums", "library-artists",
+    "library-album-artists",
     "files", "files-internal", "files-sd",
     "usbdac", "usbdac-off", "usbdac-connecting", "usbdac-ready",
     "usbdac-disconnected", "usbdac-error", "usbdac-details", "usbdac-exit",

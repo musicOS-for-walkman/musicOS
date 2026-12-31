@@ -55,6 +55,7 @@ typedef enum {
     PAGE_POWER,
     PAGE_PLAYBACK,
     PAGE_SOUND,
+    PAGE_DSP,
     PAGE_SOUND_BALANCE,
     PAGE_LOUDNESS_TARGET,
     PAGE_CAL,
@@ -72,6 +73,7 @@ typedef enum {
     PAGE_REBUILD,
     PAGE_ADVANCED,
     PAGE_LOGS,
+    PAGE_OPT_STORAGE,
     PAGE_TOUCH_TEST,
     PAGE_LOG_VIEW,
     PAGE_OPTION
@@ -306,6 +308,7 @@ typedef struct {              /* PAGE_POWER / PAGE_PLAYBACK */
 
 typedef struct {              /* PAGE_SOUND / PAGE_SOUND_BALANCE / PAGE_LOUDNESS_TARGET / PAGE_CAL */
     SettingsRow volume_step;
+    SettingsRow dsp_row;
     SettingsRow advanced_cal;
     SettingsRow balance_row;
     lv_obj_t *high_gain;
@@ -383,6 +386,52 @@ typedef struct {              /* PAGE_REGION / LANG / TZ / TIME */
     lv_obj_t *time_vals[5];
 } SettingsRegionRefs;
 
+typedef struct {              /* PAGE_OPT_STORAGE */
+    lv_obj_t *summary_title;
+    lv_obj_t *summary_pct;
+    lv_obj_t *summary_sub;
+    lv_obj_t *usage_bar;
+    SettingsRow row_firmware;
+    SettingsRow row_system;
+    SettingsRow row_cache;
+    SettingsRow row_library;
+    SettingsRow row_addons;
+    SettingsRow row_settings;
+    lv_obj_t *sw_cache;
+    lv_obj_t *sw_library;
+    lv_obj_t *sw_addons;
+    lv_obj_t *sw_settings;
+    lv_obj_t *reset_btn;
+} SettingsOptRefs;
+
+#define SETTINGS_DSP_MAX_CTRLS 64
+
+typedef struct {
+    int effect_idx;
+    int param_idx;
+    MfDspParamType type;
+    lv_obj_t *widget;
+    lv_obj_t *val_label;
+    double min_val;
+    double step_val;
+    int max_ticks;
+} SettingsDspCtrl;
+
+typedef struct {              /* PAGE_DSP */
+    lv_obj_t *master_sw;
+    lv_obj_t *master_sub;
+    lv_obj_t *err_label;
+    lv_obj_t *eff_sw[MF_DSP_MAX_EFFECTS];
+    lv_obj_t *eff_sub[MF_DSP_MAX_EFFECTS];
+    SettingsDspCtrl ctrls[SETTINGS_DSP_MAX_CTRLS];
+    int ctrl_count;
+    int updating;
+    int dragging;
+    int pending_refresh;
+    uint32_t struct_sig;
+    char provider_id[33];
+} SettingsDspRefs;
+
 typedef struct {              /* PAGE_ADVANCED / PAGE_TOUCH_TEST */
     lv_obj_t *touch60_switch;
     lv_obj_t *touch60_modal;
@@ -440,12 +489,14 @@ struct SettingsUI {
         SettingsAccentRefs accent;
         SettingsPowerRefs power;
         SettingsSoundRefs sound;
+        SettingsDspRefs dsp;
         SettingsBtRefs bt;
         SettingsWifiRefs wifi;
         SettingsAirplayRefs airplay;
         SettingsWebRefs web;
         SettingsRegionRefs region;
         SettingsAdvancedRefs advanced;
+        SettingsOptRefs opt;
         SettingsHomeTilesRefs home_tiles;
     } pg;
 
@@ -460,6 +511,7 @@ struct SettingsUI {
     lv_obj_t *airplay_modal;
     lv_obj_t *web_modal;
     lv_obj_t *touch60_modal;
+    lv_obj_t *opt_reset_modal;
     UiNumPad *volume_step_numpad;
     UiTextPad *wifi_pwd_pad;
     UiTextPad *airplay_pin_pad;
@@ -484,6 +536,7 @@ struct SettingsUI {
     SettingsWebStatus web;
     SettingsWebStatus web_rendered;
     SettingsRegionStatus region;
+    SettingsOptUsage opt_usage;
     int region_edit_tm[5];  /* year, month (1..12), day (1..31), hour, min */
     char wifi_target_ssid[SETTINGS_WIFI_SSID];
     char airplay_last_id[SETTINGS_AIRPLAY_ID];
@@ -578,6 +631,9 @@ void load_display(SettingsUI *s);
 void build_power(SettingsUI *s);
 void build_playback(SettingsUI *s);
 void build_sound(SettingsUI *s);
+void build_dsp(SettingsUI *s);
+void refresh_dsp(SettingsUI *s);
+void settings_dsp_summary(const SettingsUI *s, char *buf, size_t cap);
 void build_sound_balance(SettingsUI *s);
 void build_loudness_target(SettingsUI *s);
 void build_region(SettingsUI *s);
@@ -640,6 +696,11 @@ void build_advanced(SettingsUI *s);
 void build_touch_test(SettingsUI *s);
 void build_logs(SettingsUI *s);
 void build_log_view(SettingsUI *s);
+void build_opt_storage(SettingsUI *s);
+void refresh_opt_storage(SettingsUI *s);
+void opt_reset_close_modal(SettingsUI *s);
+int  opt_reset_modal_active(const SettingsUI *s);
+int  opt_reset_handle_back(SettingsUI *s);
 
 void build_storage(SettingsUI *s);
 void build_ignored(SettingsUI *s);

@@ -13,24 +13,29 @@
 
 #include "musicos_frontend/mf.h"
 #include "wire/json.h"
+#include "wire/strpool.h"
 
-/* A protocol frame is at most RPC_MAX_LINE (256 KiB); the SDK refuses to grow
- * its reassembly buffer past that, exactly like the daemon. */
-#define MF_LINE_MAX (256 * 1024)
+/* The SDK refuses to grow its reassembly buffer past this.  The largest frame
+ * the daemon sends is a snapshot or queue event with MF_MAX_TRACKS rows
+ * (~350 KiB). */
+#define MF_LINE_MAX (512 * 1024)
+/* Requests may be as large as the daemon accepts (RPC_MAX_LINE): replacing the
+ * queue sends an index and a uid per track. */
+#define MF_REQUEST_MAX (2 * 1024 * 1024)
 #define MF_INBUF_INITIAL 8192
 /* Per-drain read budget (>= MF_LINE_MAX so one max-sized frame always finishes
  * within a single tick, while a flooding peer still yields to the UI loop). */
 #define MF_DRAIN_BUDGET_BYTES (512 * 1024)
 /* Node arena for one parsed line.  A library page is 128 rows with ~18
  * fields plus the artists array, which stays well under this; a snapshot also
- * carries queue.order[4096]. */
-#define MF_JSON_NODES 8192
+ * carries queue.order[MF_MAX_TRACKS]. */
+#define MF_JSON_NODES (MF_MAX_TRACKS + 8192)
 #define MF_MAX_REQUESTS 128
 #define MF_MAX_OPS 128
 #define MF_OP_ID_LEN 40
 /* The daemon library is capped at LIBRARY_MAX_TRACKS; mirror it so the
  * replica and queue order have a fixed upper bound. */
-#define MF_MAX_TRACKS 4096
+#define MF_MAX_TRACKS 50000
 #define MF_LIB_PAGE 128
 #define MF_REFRESH_INTERVAL_MS 200
 #define MF_REFRESH_DOMAIN_INTERVAL_MS 1000
@@ -72,7 +77,9 @@ typedef enum MfReqKind {
     MF_REQ_PLAYLIST_TRACKS,
     MF_REQ_POWER_CONFIG,
     MF_REQ_LOUDNESS,
-    MF_REQ_FRONTEND_PREFS
+    MF_REQ_FRONTEND_PREFS,
+    MF_REQ_OPT_USAGE,
+    MF_REQ_DSP
 } MfReqKind;
 
 /* One outstanding request.  Kept until its response arrives (or the
@@ -128,11 +135,13 @@ typedef struct MfLibReplica {
     int capacity;
     int count;
     MfTrackInfo *tracks;     /* indexed by library index */
+    StrPool *pool;           /* the strings of those rows */
     int ignored_count;
     char ignored[MF_MAX_IGNORED_DIRS][MF_MAX_PATH];
     int artist_count;
     int artist_cap;
     MfArtistInfo *artists;
+    const char **artist_keys;  /* pool pointer of each artists[] name */
     int playlist_count;
     MfPlaylistInfo playlists[MF_MAX_PLAYLISTS];
 } MfLibReplica;
@@ -271,6 +280,7 @@ struct MfClient {
     void *sfx_writer;            /* RFC-0001: SfxWriter*, opened lazily */
     uint32_t sfx_writer_epoch;   /* epoch bound to sfx_writer */
     MfPrefSnapshot *prefs;       /* RFC-0002: cached frontend prefs snapshot */
+    MfDspView *dsp;              /* RFC-0004: cached external DSP snapshot */
     MfLoudnessEntry loudness[MF_LOUDNESS_CACHE_MAX];
     uint32_t loudness_clock;
 
@@ -290,6 +300,8 @@ bool mf__json_str(const JsonVal *v, char *out, size_t cap);
 bool mf__parse_commit_json(const JsonVal *sg, MfCommitPoint *out);
 bool mf__commit_equal(const MfCommitPoint *a, const MfCommitPoint *b);
 void mf__view_defaults(MfView *v);
+void mf__parse_queue(const JsonVal *obj, MfQueueView *out, int *order,
+                     int *order_count, int order_cap);
 void mf__parse_route(const JsonVal *obj, MfRouteView *out);
 void mf__parse_eq(const JsonVal *obj, MfEqView *out);
 /* Parse a hello / state.snapshot result into `out`; false when the document
@@ -370,6 +382,10 @@ void mf__prefs_free(MfClient *mf);
 void mf__handle_prefs_response(MfClient *mf, MfOpId op, const JsonVal *root,
                                const JsonVal *errv);
 void mf__apply_prefs_event(MfClient *mf, uint32_t seq, const JsonVal *data);
+void mf__dsp_free(MfClient *mf);
+void mf__handle_dsp_response(MfClient *mf, MfOpId op, const JsonVal *root,
+                             const JsonVal *errv);
+void mf__apply_dsp_event(MfClient *mf, const JsonVal *data);
 void mf__handle_loudness_response(MfClient *mf, const char *path,
                                   const JsonVal *root, const JsonVal *errv);
 void mf__emit_ext(MfClient *mf, MfExtDomain domain, MfDirtyFlags dirty);

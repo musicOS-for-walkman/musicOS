@@ -4,6 +4,8 @@
 
 /* Home / Quick menu & peripheral tiles */
 I18N_ENTRY(STR_HOME_MAIN_MENU, "主菜单", "Main Menu")
+I18N_ENTRY(STR_HOME_TILE_BACK, "返回", "Back to")
+I18N_ENTRY(STR_HOME_NOTHING_PLAYING, "没有播放内容", "Nothing playing")
 I18N_ENTRY(STR_HOME_TILE_MORE, "更多", "More")
 I18N_ENTRY(STR_HOME_TILE_PLAYLIST, "播放列表", "Playlists")
 I18N_ENTRY(STR_HOME_TILE_FILES, "文件", "Files")

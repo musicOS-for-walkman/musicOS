@@ -296,7 +296,11 @@ static int run_dual_suite(const char *name, MfClient *mf,
         CHECK(mf_lib_make_queue_item(mf, 0, &items[0]));
         CHECK(mf_lib_make_queue_item(mf, 1, &items[1]));
         MfCommitPoint qcp = mf_commit_point(mf);
-        rc = mf_cmd_queue_set(mf, &qcp, items, 2, 1, "phase1b", &op);
+        MfQueueOrigin org = { .kind = 2, .arg = "An \"Album\" | 1",
+                              .arg2 = "Artist", .scroll_y = 120,
+                              .parent_scroll_y = 340, .trail = "0,340" };
+        rc = mf_cmd_queue_set_origin(mf, &qcp, items, 2, 1, "phase1b", &org,
+                                     &op);
         CHECK(rc == MF_OK && op != 0);
         st = wait_op(mf, op, 4000, pump, pump_ctx);
         CHECK(st == MF_OP_APPLIED);
@@ -306,6 +310,12 @@ static int run_dual_suite(const char *name, MfClient *mf,
             sleep_ms(5);
         }
         CHECK(mf_view(mf)->queue.count == 2);
+        /* The page the queue came from is readable by any client. */
+        const MfQueueOrigin *got = &mf_view(mf)->queue.origin;
+        CHECK(got->kind == org.kind);
+        CHECK(!strcmp(got->arg, org.arg) && !strcmp(got->arg2, org.arg2));
+        CHECK(got->scroll_y == 120 && got->parent_scroll_y == 340);
+        CHECK(!strcmp(got->trail, org.trail));
         MfTrackRef qref;
         CHECK(mf_queue_make_ref(mf, 0, &qref));
         CHECK(qref.queue_row == 0);
@@ -700,7 +710,7 @@ static int inproc_force_change(void *ctx) {
     /* Mirror what core_queue_set() does on the daemon side: a real
      * queue.changed event carrying the new epoch, so both channels exercise
      * the same "event changes the commit point" path. */
-    char buf[64 + 4096 * 8];
+    static char buf[2048 + 50000 * 8];
     JsonWriter w;
     json_init(&w, buf, sizeof(buf));
     json_obj_open(&w, NULL);
@@ -1617,15 +1627,15 @@ static void fault_suite(void) {
     mf_close(mf);
 }
 
-/* ADR-0100 Phase 1b leak/scale gate: 4096 tracks, 30 shadow resyncs.  Run
+/* ADR-0100 Phase 1b leak/scale gate: 50000 tracks, 30 shadow resyncs.  Run
  * alone under ASan/LSan (`make mf-leak-test`) so the SDK's allocator is the
  * only thing the leak checker sees. */
 static void replica_stress_test(void) {
-    printf("mf_test: replica stress 4096 tracks x 30 resyncs\n");
+    printf("mf_test: replica stress 50000 tracks x 30 resyncs\n");
     int sv[2];
     static Peer peer;
     CHECK(open_peer_pair(sv, &peer, "0123456789abcdef", 1, 1, 1) == 0);
-    peer.lib_total = 4096;
+    peer.lib_total = 50000;
     peer.lib_gen = 1;
     peer.snapshot_seq = 1;
     peer.event_seq = 1;
@@ -1645,12 +1655,12 @@ static void replica_stress_test(void) {
         peer_stop(&peer);
         return;
     }
-    CHECK(mf_lib_page_count(mf) == 4096);
-    CHECK(mf_lib_track_count(mf) == 4096);
+    CHECK(mf_lib_page_count(mf) == 50000);
+    CHECK(mf_lib_track_count(mf) == 50000);
     MfTrackInfo ti;
     CHECK(mf_lib_track_at(mf, 0, &ti));
-    CHECK(mf_lib_track_at(mf, 4095, &ti));
-    CHECK(!strcmp(ti.uid, "0000000000001000"));
+    CHECK(mf_lib_track_at(mf, 49999, &ti));
+    CHECK(!strcmp(ti.uid, "000000000000c350"));
     CHECK(mf_lib_ignored_dir_count(mf) == 1);
     CHECK(mf_lib_artist_count(mf) == 1);
 
@@ -1671,9 +1681,9 @@ static void replica_stress_test(void) {
             sleep_ms(1);
         }
         CHECK(online);
-        CHECK(mf_lib_page_count(mf) == 4096);
+        CHECK(mf_lib_page_count(mf) == 50000);
         CHECK(mf_lib_generation(mf) == (uint32_t)peer.lib_gen);
-        CHECK(mf_lib_track_at(mf, 4095, &ti));
+        CHECK(mf_lib_track_at(mf, 49999, &ti));
         CHECK(mf_lib_artist_count(mf) == 1);
         peer.event_seq = peer.snapshot_seq;
     }
@@ -2338,7 +2348,7 @@ int main(int argc, char **argv) {
     fault_suite();
     explicit_reconnect_test();
     review_regression_suite();
-    /* Phase 1b requires the 4096-track/30-resync stress in the default gate,
+    /* Phase 1b requires the 50000-track/30-resync stress in the default gate,
      * not only behind an opt-in flag. */
     replica_stress_test();
 

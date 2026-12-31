@@ -61,6 +61,8 @@ static void delete_faces(UiFonts *fonts) {
         }
     }
     fonts->chain_len = 0;
+    if (fonts->letter_face) lv_freetype_font_delete(fonts->letter_face);
+    fonts->letter = fonts->letter_face = NULL;
     fonts->text_xs = fonts->text_sm = fonts->text_md = fonts->text_base =
         fonts->text_lg = fonts->text_xl = NULL;
 }
@@ -111,6 +113,10 @@ int ui_fonts_init(UiFonts *fonts, const char *font_chain) {
             LOG_I("ui", "font create failed for %s, slot skipped\n", paths[s]);
             continue;
         }
+        if (fonts->chain_len == 0) {
+            fonts->letter = fonts->letter_face = make_face(paths[s], 84 * k);
+            tune_metrics(fonts->letter_face, 84 * k, 13 * k);
+        }
         for (int i = 0; i < UI_FONT_SIZE_COUNT; i++) {
             fonts->chain[fonts->chain_len][i] = faces[i];
             tune_metrics(faces[i], FONT_LINE[i] * k, FONT_BASE[i] * k);
@@ -146,6 +152,7 @@ int ui_fonts_init(UiFonts *fonts, const char *font_chain) {
         LOG_I("ui", "FreeType font create failed for %s\n", font_chain);
     }
 
+    if (!fonts->letter) fonts->letter = &lv_font_montserrat_48;
     if (!fonts->text_xs) fonts->text_xs = (lv_font_t *)&lv_font_montserrat_14;
     if (!fonts->text_sm) fonts->text_sm = (lv_font_t *)&lv_font_montserrat_16;
     if (!fonts->text_md) fonts->text_md = (lv_font_t *)&lv_font_montserrat_20;

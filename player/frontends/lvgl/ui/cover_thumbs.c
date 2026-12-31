@@ -687,6 +687,26 @@ void cover_thumb_set_track(CoverThumb *t, const char *cover_path,
     cover_thumb_set_key(t, key, cover_path, track_path);
 }
 
+void cover_thumb_album_key(char *dst, size_t cap, const char *a, const char *b) {
+    if (!dst || cap == 0) return;
+    size_t o = 0;
+    const char *parts[2] = { a, b };
+    for (int p = 0; p < 2 && o + 2 < cap; p++) {
+        int space = 0;
+        if (p) dst[o++] = '\x01';
+        for (const char *q = parts[p]; q && *q && o + 1 < cap; q++) {
+            unsigned char c = (unsigned char)*q;
+            if (c == ' ' || c == '\t') {
+                space |= o && dst[o - 1] != ' ' && dst[o - 1] != '\x01';
+                continue;
+            }
+            if (space && o + 1 < cap) { dst[o++] = ' '; space = 0; }
+            dst[o++] = (char)(c >= 'A' && c <= 'Z' ? c + 32 : c);
+        }
+    }
+    dst[o] = 0;
+}
+
 void cover_thumb_set_track_group(CoverThumb *t, const char *group,
                                  const char *cover_path,
                                  const char *track_path) {

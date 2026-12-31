@@ -78,6 +78,7 @@ typedef struct MfQueueView {
     uint64_t epoch;
     bool shuffled;
     char label[MF_MAX_LABEL];
+    MfQueueOrigin origin;          /* page it was started from; kind 0 = none */
 } MfQueueView;
 
 typedef struct MfVolumeView {
@@ -163,6 +164,22 @@ typedef struct MfStorageView {
     int64_t internal_used_bytes;
     int64_t internal_total_bytes;
 } MfStorageView;
+
+/* On-demand /opt3 (or host state dir) breakdown (system.opt_usage). */
+typedef struct MfOptUsageView {
+    bool present;
+    bool available;
+    char root[128];
+    int64_t total_bytes;
+    int64_t used_bytes;
+    int64_t free_bytes;
+    int64_t firmware_bytes;
+    int64_t cache_bytes;
+    int64_t library_bytes;
+    int64_t addons_bytes;
+    int64_t settings_bytes;
+    int64_t system_bytes;
+} MfOptUsageView;
 
 typedef struct MfBtDevice {
     char address[MF_MAX_BT_ADDR];
@@ -495,6 +512,7 @@ typedef struct MfView {
     MfLibrarySummaryView library;
     MfRouteView route;
     MfStorageView storage;
+    MfOptUsageView opt_usage;
     MfBtView bt;
     MfWifiView wifi;
     MfAirplayView airplay;

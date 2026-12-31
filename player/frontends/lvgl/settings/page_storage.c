@@ -102,16 +102,17 @@ static void ums_row_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s) return;
     SettingsStatus *st = &s->status;
+    /* Only starting needs a cable; a running session can always be stopped. */
+    if (st->ums_active) {
+        settings_ums_show_modal(s);
+        return;
+    }
     if (!st->usb_present) {
         show_toast(s, TR(STR_SET_STOR_UMS_NO_USB));
         return;
     }
     if (!st->ums_supported) {
         show_toast(s, TR(STR_SET_STOR_UMS_UNSUP));
-        return;
-    }
-    if (st->ums_active) {
-        settings_ums_show_modal(s);
         return;
     }
     if (!s->hooks.ums_start) {

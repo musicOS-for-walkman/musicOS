@@ -55,3 +55,25 @@ int browser_queue_all_from_items(const BrowserItem *items, int count,
                                  int from_paths, int *out, int cap) {
     return queue_collect(items, count, -1, from_paths, out, cap, NULL);
 }
+
+void browser_trail_save(const BrowserUI *b, char *out, size_t n) {
+    size_t used = 0;
+    out[0] = 0;
+    for (int i = 0; i < b->depth; i++) {
+        int k = snprintf(out + used, n - used, "%s%d", i ? "," : "",
+                         b->stack[i].scroll_y);
+        if (k < 0 || (size_t)k >= n - used) {
+            out[used] = 0;
+            return;
+        }
+        used += (size_t)k;
+    }
+}
+
+void browser_trail_apply(BrowserUI *b, const char *trail) {
+    for (int i = 0; i < b->depth && *trail; i++) {
+        b->stack[i].scroll_y = atoi(trail);
+        trail += strcspn(trail, ",");
+        if (*trail) trail++;
+    }
+}

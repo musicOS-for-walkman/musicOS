@@ -95,27 +95,6 @@ static void parse_playback(const JsonVal *obj, MfPlaybackView *out) {
     out->duration_ms = json_i64(obj, "duration_ms", out->duration_ms);
 }
 
-static void parse_queue(const JsonVal *obj, MfQueueView *out, int *order,
-                        int *order_count, int order_cap) {
-    if (!obj || obj->type != JSON_OBJ) return;
-    out->count = json_i32(obj, "count", out->count);
-    out->pos = json_i32(obj, "pos", out->pos);
-    out->custom = json_i32(obj, "custom", out->custom);
-    out->generation = (uint32_t)json_i64(obj, "generation", out->generation);
-    out->epoch = (uint64_t)json_i64(obj, "epoch", (int64_t)out->epoch);
-    out->shuffled = json_boolv(obj, "shuffled", out->shuffled);
-    mf__json_str(json_get(obj, "label"), out->label, sizeof(out->label));
-    const JsonVal *rows = json_get(obj, "order");
-    if (rows && rows->type == JSON_ARR && order) {
-        int n = 0;
-        for (const JsonVal *v = rows->child; v && n < order_cap; v = v->next) {
-            if (v->type != JSON_NUM) continue;
-            order[n++] = (int)v->num;
-        }
-        *order_count = n;
-    }
-}
-
 static void parse_volume(const JsonVal *obj, MfVolumeView *out) {
     if (!obj || obj->type != JSON_OBJ) return;
     out->value = json_i32(obj, "value", out->value);
@@ -163,7 +142,7 @@ bool mf__parse_view(MfClient *mf, const JsonVal *root, MfView *out) {
     const JsonVal *queue = json_get(root, "queue");
     if (queue && queue->type == JSON_OBJ) {
         bool staging = mf && out == &mf->staging;
-        parse_queue(queue, &out->queue,
+        mf__parse_queue(queue, &out->queue,
                     staging ? mf->staging_order : NULL,
                     staging ? &mf->staging_order_count : NULL,
                     staging ? MF_MAX_TRACKS : 0);
@@ -181,124 +160,6 @@ bool mf__parse_view(MfClient *mf, const JsonVal *root, MfView *out) {
     mf__parse_route(json_get(root, "route"), &out->route);
     return true;
 }
-
-/* ---- library replica (allocation/finalisation live in mf_library.c) --- */
-
-static void parse_track(const JsonVal *row, MfTrackInfo *t) {
-    memset(t, 0, sizeof(*t));
-    t->id = json_i32(row, "id", 0);
-    mf__json_str(json_get(row, "uid"), t->uid, sizeof(t->uid));
-    mf__json_str(json_get(row, "path"), t->path, sizeof(t->path));
-    mf__json_str(json_get(row, "cover"), t->cover, sizeof(t->cover));
-    mf__json_str(json_get(row, "title"), t->title, sizeof(t->title));
-    mf__json_str(json_get(row, "artist"), t->artist, sizeof(t->artist));
-    mf__json_str(json_get(row, "album"), t->album, sizeof(t->album));
-    mf__json_str(json_get(row, "album_artist"), t->album_artist,
-                 sizeof(t->album_artist));
-    mf__json_str(json_get(row, "codec"), t->codec, sizeof(t->codec));
-    mf__json_str(json_get(row, "format"), t->format, sizeof(t->format));
-    t->track_no = json_i32(row, "track_no", 0);
-    t->disc_no = json_i32(row, "disc_no", 0);
-    t->duration_ms = (int64_t)json_i32(row, "duration", 0) * 1000;
-    t->file_size = json_i64(row, "file_size", 0);
-    t->sample_rate = json_i32(row, "sample_rate", 0);
-    t->channels = json_i32(row, "channels", 0);
-    t->bit_depth = json_i32(row, "bit_depth", 0);
-    t->ignored = json_boolv(row, "ignored", false);
-    const JsonVal *artists = json_get(row, "artists");
-    int n = 0;
-    if (artists && artists->type == JSON_ARR) {
-        for (const JsonVal *a = artists->child;
-             a && n < MF_MAX_TRACK_ARTISTS; a = a->next) {
-            if (!mf__json_str(a, t->artists[n], sizeof(t->artists[n])))
-                continue;
-            n++;
-        }
-    }
-    t->artist_count = json_i32(row, "artist_count", n);
-    if (t->artist_count > n) t->artist_count = n;
-    if (t->artist_count < 0) t->artist_count = 0;
-}
-
-int mf__apply_library_page(MfClient *mf, int offset, const JsonVal *root,
-                           const JsonVal *errv) {
-    (void)errv;
-    if (!root || root->type != JSON_OBJ || !mf->staging_lib) return -1;
-    MfLibReplica *r = mf->staging_lib;
-    char inst[MF_MAX_DAEMON_INSTANCE] = "";
-    mf__json_str(json_get(root, "daemon_instance"), inst, sizeof(inst));
-    long long gen = json_int_or(json_get(root, "generation"), -1);
-    long long total = json_int_or(json_get(root, "total"), -1);
-    long long page_off = json_int_or(json_get(root, "offset"), -1);
-    if (strcmp(inst, r->commit.daemon_instance) != 0 ||
-        gen < 0 || (uint32_t)gen != r->commit.library_generation ||
-        total < 0 || total > r->capacity || page_off != offset) {
-        r->valid = false;
-        return -1;
-    }
-    r->total = total;
-    r->visible = json_i64(root, "visible", r->visible);
-    r->scanning = json_boolv(root, "scanning", r->scanning);
-    const JsonVal *rows = json_get(root, "rows");
-    int got = 0;
-    if (rows && rows->type == JSON_ARR) {
-        for (const JsonVal *row = rows->child; row; row = row->next) {
-            int index = json_i32(row, "index", -1);
-            /* library.list is ordered: a gap or a duplicate would leave a
-             * hole in the replica, so reject the whole page. */
-            if (index != offset + got || index >= r->capacity) {
-                r->valid = false;
-                return -1;
-            }
-            parse_track(row, &r->tracks[index]);
-            if (index >= r->count) r->count = index + 1;
-            got++;
-        }
-    }
-    if (offset + got > r->total) {
-        r->valid = false;
-        return -1;
-    }
-    r->valid = true;
-    return got;
-}
-
-void mf__apply_dirs(MfClient *mf, const JsonVal *root) {
-    if (!root || root->type != JSON_OBJ || !mf->staging_lib) return;
-    MfLibReplica *r = mf->staging_lib;
-    const JsonVal *arr = json_get(root, "ignored");
-    int n = 0;
-    if (arr && arr->type == JSON_ARR) {
-        for (const JsonVal *v = arr->child;
-             v && n < MF_MAX_IGNORED_DIRS; v = v->next) {
-            if (!mf__json_str(v, r->ignored[n], sizeof(r->ignored[n])))
-                continue;
-            n++;
-        }
-    }
-    r->ignored_count = n;
-}
-
-void mf__apply_playlists(MfClient *mf, const JsonVal *root) {
-    if (!root || root->type != JSON_OBJ || !mf->staging_lib) return;
-    MfLibReplica *r = mf->staging_lib;
-    const JsonVal *arr = json_get(root, "items");
-    int n = 0;
-    if (arr && arr->type == JSON_ARR) {
-        for (const JsonVal *it = arr->child;
-             it && n < MF_MAX_PLAYLISTS; it = it->next) {
-            MfPlaylistInfo *p = &r->playlists[n];
-            memset(p, 0, sizeof(*p));
-            p->id = json_i32(it, "id", 0);
-            mf__json_str(json_get(it, "path"), p->path, sizeof(p->path));
-            mf__json_str(json_get(it, "name"), p->name, sizeof(p->name));
-            p->track_count = json_i32(it, "track_count", 0);
-            n++;
-        }
-    }
-    r->playlist_count = n;
-}
-
 
 static MfVolumeSource volume_source(const char *name) {
     if (!name) return MF_VOLUME_SOURCE_UNKNOWN;
@@ -358,7 +219,7 @@ void mf__apply_event(MfClient *mf, const JsonVal *root, const char *name,
         mf__emit(mf, &ev);
     } else if (!strcmp(name, "queue.changed")) {
         const JsonVal *q = json_get(data, "queue");
-        parse_queue(q ? q : data, &mf->view.queue, mf->queue_order,
+        mf__parse_queue(q ? q : data, &mf->view.queue, mf->queue_order,
                     &mf->queue_order_count, MF_MAX_TRACKS);
         mf->view.dirty |= MF_DIRTY_QUEUE;
         memset(&ev, 0, sizeof(ev));
@@ -568,6 +429,8 @@ void mf__apply_event(MfClient *mf, const JsonVal *root, const char *name,
         mf__emit_ext(mf, MF_EXT_EQ, MF_DIRTY_EQ);
     } else if (!strcmp(name, "frontend.prefs_changed")) {
         mf__apply_prefs_event(mf, seq, data);
+    } else if (!strcmp(name, "dsp.changed")) {
+        mf__apply_dsp_event(mf, data);
     }
     /* Unknown events (state.heartbeat, power.wake, ...) still refreshed the
      * watermark at the top; their payload is simply not projected yet. */

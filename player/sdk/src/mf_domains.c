@@ -36,6 +36,40 @@ static MfView *active_view(MfClient *mf) {
     return &mf->view;
 }
 
+void mf__parse_queue(const JsonVal *obj, MfQueueView *out, int *order,
+                     int *order_count, int order_cap) {
+    if (!obj || obj->type != JSON_OBJ) return;
+    out->count = json_i32(obj, "count", out->count);
+    out->pos = json_i32(obj, "pos", out->pos);
+    out->custom = json_i32(obj, "custom", out->custom);
+    out->generation = (uint32_t)json_i64(obj, "generation", out->generation);
+    out->epoch = (uint64_t)json_i64(obj, "epoch", (int64_t)out->epoch);
+    out->shuffled = json_boolv(obj, "shuffled", out->shuffled);
+    mf__json_str(json_get(obj, "label"), out->label, sizeof(out->label));
+    const JsonVal *org = json_get(obj, "origin");
+    if (org && org->type == JSON_OBJ) {
+        memset(&out->origin, 0, sizeof(out->origin));
+        out->origin.kind = json_i32(org, "kind", 0);
+        mf__json_str(json_get(org, "arg"), out->origin.arg,
+                     sizeof(out->origin.arg));
+        mf__json_str(json_get(org, "arg2"), out->origin.arg2,
+                     sizeof(out->origin.arg2));
+        out->origin.scroll_y = json_i32(org, "scroll_y", 0);
+        out->origin.parent_scroll_y = json_i32(org, "parent_scroll_y", 0);
+        mf__json_str(json_get(org, "trail"), out->origin.trail,
+                     sizeof(out->origin.trail));
+    }
+    const JsonVal *rows = json_get(obj, "order");
+    if (rows && rows->type == JSON_ARR && order) {
+        int n = 0;
+        for (const JsonVal *v = rows->child; v && n < order_cap; v = v->next) {
+            if (v->type != JSON_NUM) continue;
+            order[n++] = (int)v->num;
+        }
+        *order_count = n;
+    }
+}
+
 void mf__parse_route(const JsonVal *obj, MfRouteView *out) {
     if (!obj || obj->type != JSON_OBJ) return;
     out->present = true;
@@ -74,6 +108,22 @@ static void parse_storage(const JsonVal *obj, MfStorageView *out) {
         json_i64(in, "used", out->internal_used_bytes);
     out->internal_total_bytes =
         json_i64(in, "total", out->internal_total_bytes);
+}
+
+static void parse_opt_usage(const JsonVal *obj, MfOptUsageView *out) {
+    if (!obj || obj->type != JSON_OBJ) return;
+    out->present = true;
+    out->available = json_boolv(obj, "available", false);
+    mf__json_str(json_get(obj, "root"), out->root, sizeof(out->root));
+    out->total_bytes = json_i64(obj, "total_bytes", 0);
+    out->used_bytes = json_i64(obj, "used_bytes", 0);
+    out->free_bytes = json_i64(obj, "free_bytes", 0);
+    out->firmware_bytes = json_i64(obj, "firmware_bytes", 0);
+    out->cache_bytes = json_i64(obj, "cache_bytes", 0);
+    out->library_bytes = json_i64(obj, "library_bytes", 0);
+    out->addons_bytes = json_i64(obj, "addons_bytes", 0);
+    out->settings_bytes = json_i64(obj, "settings_bytes", 0);
+    out->system_bytes = json_i64(obj, "system_bytes", 0);
 }
 
 static void parse_bt(const JsonVal *obj, MfBtView *out) {
@@ -422,6 +472,11 @@ void mf__apply_domain(MfClient *mf, MfReqKind kind, const JsonVal *root,
         parse_storage(root, &v->storage);
         v->dirty |= MF_DIRTY_STORAGE;
         mf__emit_ext(mf, MF_EXT_STORAGE, MF_DIRTY_STORAGE);
+        break;
+    case MF_REQ_OPT_USAGE:
+        parse_opt_usage(root, &v->opt_usage);
+        v->dirty |= MF_DIRTY_OPT_USAGE;
+        mf__emit_ext(mf, MF_EXT_OPT_USAGE, MF_DIRTY_OPT_USAGE);
         break;
     case MF_REQ_BT:
         parse_bt(root, &v->bt);

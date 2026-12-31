@@ -13,12 +13,38 @@
 
 #include "daemon/library/library.h"
 #include "daemon/media/media.h"
+#include "shared/wire/strpool.h"
 
 #include <pthread.h>
 #include <sqlite3.h>
 #include <stdint.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+
+/* A row being built from tags or a database record, before it is stored. */
+typedef struct {
+    int id;
+    char uid[24];                 /* stable media identity, see library_uid() */
+    char path[512];
+    char cover[512];
+    char title[128];
+    char album[128];
+    char artist[128];                 /* display credit, never split */
+    char album_artist[128];
+    char codec[16];
+    char format[64];
+    int duration;
+    long long file_size;              /* bytes, from the last scan */
+    int sample_rate;                  /* Hz */
+    int channels;
+    int bit_depth;                    /* 0 when the container does not expose it */
+    int track_no;
+    int disc_no;
+    int ignored;                      /* derived from .musicos_rc */
+    int artist_count;                 /* role 0 names from ARTISTS */
+    char artists[MEDIA_MAX_ARTISTS][MEDIA_ARTIST_LEN];
+    int artist_ids[MEDIA_MAX_ARTISTS]; /* DB artist id; 0 when only a fallback name */
+} LibraryRow;
 
 #define ROOT_COUNT 2
 #define SCAN_BATCH 16
@@ -57,7 +83,8 @@ typedef struct {
     sqlite3 *db;
     int inited;
     LibraryRoot roots[ROOT_COUNT];
-    LibraryTrack tracks[LIBRARY_MAX_TRACKS];
+    LibraryTrack *tracks;          /* LIBRARY_MAX_TRACKS rows, in .bss */
+    StrPool *pool;                 /* the strings of those rows */
     int count;
     volatile int sorted;
     pthread_t thread;
@@ -100,8 +127,12 @@ int playlist_db_replace(sqlite3 *db, const char *path, int root_id);
 int playlist_db_forget(sqlite3 *db, const char *path);
 int playlist_root_id(const char *path);
 int db_open(const char *path, sqlite3 **out);
-void track_from_row(sqlite3_stmt *st, LibraryTrack *t);
-void publish_track(const LibraryTrack *t);
+void track_from_row(sqlite3_stmt *st, LibraryRow *t);
+void track_store(LibraryTrack *t, const LibraryRow *row);
+void clear_tracks(void);
+void snapshot_lock(void);
+void snapshot_unlock(void);
+void publish_track(const LibraryRow *t);
 int track_cmp_path(const void *a, const void *b);
 void library_finalize_scan(void);
 
@@ -115,7 +146,25 @@ typedef struct {
 } FolderCover;
 void folder_cover_bind(sqlite3_stmt *st, int col, const char *path, FolderCover *fc);
 
+typedef struct {
+    char *path;          /* malloc'd: 50000 fixed buffers would be 26 MB */
+    int root;
+    int ignored;
+} ScanItem;
+
+typedef struct {
+    ScanItem *items;
+    int n;
+    int cap;
+    int errors;          /* opendir/stat/realloc failures: snapshot incomplete */
+} ScanList;
+
 /* ---- scanner (library_scan.c) --------------------------------------- */
+void scan_list_free(ScanList *l);
+void scan_dir(const char *dir, int root, int inherited_ignored,
+              ScanList *list, ScanList *m3u);
+/* Remember a directory whose own dotfile ignores it (ignored.c). */
+void library_note_ignored(const char *dir);
 void *scanner_thread(void *arg);
 void library_scan_start(void);
 int library_scan_join(void);

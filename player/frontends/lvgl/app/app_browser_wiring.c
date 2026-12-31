@@ -2,6 +2,8 @@
 #include "frontends/lvgl/page/playlist.h"
 #include "string.h"
 #include "stdio.h"
+#include <unistd.h>
+#include "shared/i18n.h"
 #include "frontends/lvgl/btsink/btsink.h"
 #include "frontends/lvgl/usbdac/usbdac.h"
 #include "frontends/lvgl/settings/settings.h"
@@ -13,6 +15,7 @@
 #include "frontends/lvgl/ui/ui.h"
 #include "frontends/lvgl/page/quick.h"
 #include "frontends/lvgl/ui/ui_internal.h"
+#include "frontends/lvgl/ui/ui_view.h"
 
 static int browser_set_queue_cb(void *ctx, const int *indices, int count,
                                 int start, const char *label,
@@ -162,4 +165,62 @@ int player_ui_open_library_page(PlayerUI *ui, UiQueueOriginKind kind,
     if (arg2) snprintf(origin.arg2, sizeof(origin.arg2), "%s", arg2);
     if (!browser_ui_open_origin(ui->browser, &origin)) return 0;
     return 1;
+}
+
+int player_ui_queue_origin(PlayerUI *ui, UiQueueOrigin *out) {
+    const MfView *v = ui ? ui_view(ui) : NULL;
+    if (!v || v->queue.count <= 0) return 0;
+    UiQueueOrigin origin = v->queue.origin;
+    if (origin.kind == UI_QUEUE_ORIGIN_NONE && !v->queue.custom)
+        origin.kind = UI_QUEUE_ORIGIN_LIB_TRACKS;
+    if (origin.kind == UI_QUEUE_ORIGIN_NONE && v->playback.song >= 0) {
+        const MfTrackInfo *t = ui_lib_borrow(v->playback.song);
+        if (t && t->album[0]) {
+            origin.kind = UI_QUEUE_ORIGIN_LIB_ALBUM;
+            snprintf(origin.arg, sizeof(origin.arg), "%s", t->album);
+            snprintf(origin.arg2, sizeof(origin.arg2), "%s",
+                     album_artist_name(t));
+        }
+    }
+    if (out) *out = origin;
+    return origin.kind != UI_QUEUE_ORIGIN_NONE;
+}
+
+void player_ui_queue_origin_name(PlayerUI *ui, char *out, size_t n) {
+    UiQueueOrigin origin;
+    const char *name = TR(STR_HOME_NOTHING_PLAYING);
+    if (player_ui_queue_origin(ui, &origin)) {
+        const MfQueueView *q = &ui_view(ui)->queue;
+        const char *slash = strrchr(origin.arg, '/');
+        int is_path = origin.kind == UI_QUEUE_ORIGIN_FILES_DIR ||
+                      origin.kind == UI_QUEUE_ORIGIN_M3U;
+        if (origin.kind == UI_QUEUE_ORIGIN_LIB_TRACKS)
+            name = TR(STR_BR_ALL_TRACKS);
+        else if (origin.kind == UI_QUEUE_ORIGIN_LIB_HIRES_TRACKS)
+            name = TR(STR_BR_HIRES_ALL_TRACKS);
+        else if (q->origin.kind != UI_QUEUE_ORIGIN_NONE && q->label[0])
+            name = q->label;   /* the page's title; arg is only its key */
+        else
+            name = is_path && slash ? slash + 1 : origin.arg;
+    }
+    i18n_localize(name, out, n);
+}
+
+void player_ui_open_queue_origin(PlayerUI *ui) {
+    UiQueueOrigin origin;
+    if (!player_ui_queue_origin(ui, &origin)) {
+        if (ui) ui_show_toast(ui, TR(STR_HOME_NOTHING_PLAYING));
+        return;
+    }
+    /* A deleted playlist or folder (or a removed card) would open empty. */
+    int is_path = origin.kind == UI_QUEUE_ORIGIN_FILES_DIR ||
+                  origin.kind == UI_QUEUE_ORIGIN_M3U;
+    if ((is_path && access(origin.arg, R_OK) != 0) || !ensure_browser(ui)) {
+        ui_show_toast(ui, TR(STR_UI_ORIGIN_UNAVAILABLE));
+        return;
+    }
+    browser_prepare(ui);
+    player_ui_apply_display_config(ui);
+    if (!browser_ui_open_origin(ui->browser, &origin))
+        ui_show_toast(ui, TR(STR_UI_ORIGIN_UNAVAILABLE));
 }

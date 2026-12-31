@@ -27,6 +27,7 @@
 #include <unistd.h>
 
 #include "daemon/audio/audio.h"
+#include "daemon/dsp/dsp.h"
 #include "daemon/bt/backend.h"
 #include "daemon/wifi/backend.h"
 #include "daemon/airplay/backend.h"
@@ -43,7 +44,6 @@
 #include "daemon/core/usbdac_handover.h"
 #include "daemon/audio/audio_settings.h"
 #include "daemon/usbdac/backend.h"
-#include "daemon/audio/audio.h"
 
 int artwork_take_ready(char *out, size_t cap, int *side);
 void artwork_shutdown(void);
@@ -54,6 +54,7 @@ void artwork_shutdown(void);
 #include "shared/log.h"
 #include "shared/fsutil.h"
 #include "shared/pathcfg.h"
+#include "daemon/storage/opt_state.h"
 #include "daemon/storage/storage.h"
 #include "daemon/audio/volume_state.h"
 
@@ -378,6 +379,7 @@ MusicosDaemon *daemon_start(const DaemonOptions *opt) {
     LOG_I("daemon", "key devices=%d\n", keys);
     audio_set_rate_cb(core_eq_service_set_rate);   /* follow the output clock family */
     core_eq_service_init();
+    dsp_supervisor_start();
     /* The analyzer DB lives here; without init every lookup says 未分析. */
     loudness_init();
     loudness_set_ready_cb(audio_loudness_ready);
@@ -474,10 +476,13 @@ void daemon_stop(MusicosDaemon *d) {
      * core_stop() resets elapsed and saves again, so the old order wrote the
      * progress to zero on every clean shutdown (2026-12-03 review P1-12). */
     audio_stop();
-    session_save(&d->core);
-    volume_state_flush();
-    audio_settings_flush();
+    if (!opt_state_is_resetting()) {
+        session_save(&d->core);
+        volume_state_flush();
+        audio_settings_flush();
+    }
     core_eq_service_shutdown();
+    dsp_supervisor_shutdown();
     loudness_shutdown();
     artwork_shutdown();
     keys_close();

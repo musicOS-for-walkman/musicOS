@@ -30,6 +30,30 @@ MfError mf_cmd_storage_ums(MfClient *mf, bool on, MfOpId *op_out) {
     return mf__command(mf, "storage.ums", extra, op_out);
 }
 
+MfError mf_opt_usage_refresh(MfClient *mf) {
+    if (!mf) return MF_ERR_INVALID_ARG;
+    return mf__enqueue_read_kind(mf, MF_REQ_OPT_USAGE, 0,
+                                 "system.opt_usage", "{}");
+}
+
+MfError mf_cmd_opt_reset(MfClient *mf, uint32_t mask, bool reboot,
+                         MfOpId *op_out) {
+    if (!mf) return MF_ERR_INVALID_ARG;
+    mask &= (MF_OPT_RESET_CACHE | MF_OPT_RESET_LIBRARY |
+             MF_OPT_RESET_ADDONS | MF_OPT_RESET_SETTINGS);
+    if (mask == 0) return MF_ERR_INVALID_ARG;
+    char extra[128];
+    snprintf(extra, sizeof(extra),
+             "{\"cache\":%d,\"library\":%d,\"addons\":%d,"
+             "\"settings\":%d,\"reboot\":%d}",
+             (mask & MF_OPT_RESET_CACHE) ? 1 : 0,
+             (mask & MF_OPT_RESET_LIBRARY) ? 1 : 0,
+             (mask & MF_OPT_RESET_ADDONS) ? 1 : 0,
+             (mask & MF_OPT_RESET_SETTINGS) ? 1 : 0,
+             reboot ? 1 : 0);
+    return mf__command(mf, "system.opt_reset", extra, op_out);
+}
+
 MfError mf_cmd_bt_power(MfClient *mf, bool on, MfOpId *op_out) {
     char extra[32];
     snprintf(extra, sizeof(extra), "{\"on\":%d}", on ? 1 : 0);

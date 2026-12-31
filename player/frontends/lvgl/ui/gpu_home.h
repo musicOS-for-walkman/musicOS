@@ -17,7 +17,7 @@
 
 #include "lvgl/lvgl.h"
 
-#define GPU_HOME_MAX_TILES 14
+#define GPU_HOME_MAX_TILES 15
 
 typedef struct {
     lv_obj_t *view;

@@ -395,6 +395,11 @@ void build_advanced(SettingsUI *s) {
                                NULL, NULL, 1,
                                nav_row_cb, s);
     lv_obj_set_user_data(logs.row, (void *)(intptr_t)PAGE_LOGS);
+    y += 84;
+    SettingsRow opt = add_row(s, y, 92, LV_SYMBOL_DRIVE, TR(STR_SET_PAGE_OPT_STORAGE),
+                              TR(STR_SET_ADV_OPT_SUB), NULL, 1,
+                              nav_row_cb, s);
+    lv_obj_set_user_data(opt.row, (void *)(intptr_t)PAGE_OPT_STORAGE);
 
 #ifdef MUSICOS_HOST
     /* Host-only: render the reboot modal for visual review. */

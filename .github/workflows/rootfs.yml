@@ -3,7 +3,8 @@ name: Rootfs Build (ZX300A & WM1A)
 on:
   push:
     branches: [main]
-    tags: ['v*']
+  release:
+    types: [published]
   pull_request:
   workflow_run:
     workflows: ['Rootfs Base Image']
@@ -11,11 +12,11 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: rootfs-${{ github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: rootfs-${{ github.event_name == 'release' && github.event.release.tag_name || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'release' }}
 
 permissions:
-  contents: read
+  contents: write
   packages: read
 
 env:
@@ -192,3 +193,27 @@ jobs:
           path: release/wm1a/
           retention-days: ${{ github.event_name == 'pull_request' && 7 || 30 }}
           if-no-files-found: error
+
+      - name: Publish rootfs images to GitHub Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          mkdir -p release/dist
+          cp release/zx300a/rootfs-a.ext4.gz "release/dist/musicos-rootfs-zx300a-${RELEASE_TAG}.ext4.gz"
+          cp release/zx300a/musicos-rootfs.manifest "release/dist/musicos-rootfs-zx300a-${RELEASE_TAG}.manifest"
+          cp release/wm1a/rootfs-a.ext4.gz "release/dist/musicos-rootfs-wm1a-${RELEASE_TAG}.ext4.gz"
+          cp release/wm1a/musicos-rootfs.manifest "release/dist/musicos-rootfs-wm1a-${RELEASE_TAG}.manifest"
+          (cd release/dist && sha256sum \
+            "musicos-rootfs-zx300a-${RELEASE_TAG}.ext4.gz" \
+            "musicos-rootfs-wm1a-${RELEASE_TAG}.ext4.gz" \
+            "musicos-rootfs-zx300a-${RELEASE_TAG}.manifest" \
+            "musicos-rootfs-wm1a-${RELEASE_TAG}.manifest" > SHA256SUMS.txt)
+          gh release upload "$RELEASE_TAG" \
+            "release/dist/musicos-rootfs-zx300a-${RELEASE_TAG}.ext4.gz" \
+            "release/dist/musicos-rootfs-wm1a-${RELEASE_TAG}.ext4.gz" \
+            "release/dist/musicos-rootfs-zx300a-${RELEASE_TAG}.manifest" \
+            "release/dist/musicos-rootfs-wm1a-${RELEASE_TAG}.manifest" \
+            "release/dist/SHA256SUMS.txt" \
+            --clobber

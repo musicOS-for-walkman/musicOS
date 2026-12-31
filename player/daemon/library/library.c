@@ -13,8 +13,11 @@
 #include "daemon/library/dirconfig.h"
 #include "shared/log.h"
 
+/* Apart from g_lib, whose initialiser would put every empty row in the file. */
+static LibraryTrack g_tracks[LIBRARY_MAX_TRACKS];
 /* The module's single state object. */
 Library g_lib = {
+    .tracks = g_tracks,
     .roots = {
         { NULL, "internal", 0, 0 },
         { NULL, "sd",       0, 0 },
@@ -192,95 +195,6 @@ int library_find_id(int id) {
     return -1;
 }
 
-int library_find_path(const char *path) {
-    if (!path) return -1;
-    int n = library_count();
-    for (int i = 0; i < n; i++)
-        if (!strcmp(g_lib.tracks[i].path, path)) return i;
-    return -1;
-}
-
-int library_dir_ignored(const char *dir) {
-    return dirconfig_effective(dir);
-}
-
-typedef struct {
-    int id;
-    int ignored;
-} IgnoredRow;
-
-static void path_dirname_local(const char *path, char *out, size_t cap) {
-    snprintf(out, cap, "%s", path ? path : "");
-    char *slash = strrchr(out, '/');
-    if (slash && slash != out) *slash = 0;
-}
-
-int library_set_dir_ignored(const char *dir, int on) {
-    if (!dir || !dir[0] || !g_lib.db || library_scanning()) return -1;
-    if (dirconfig_set_ignore(dir, on) != 0) return -1;
-
-    char clean[512];
-    snprintf(clean, sizeof(clean), "%s", dir);
-    size_t n = strlen(clean);
-    while (n > 1 && clean[n - 1] == '/') clean[--n] = 0;
-
-    sqlite3_stmt *sel = NULL;
-    if (sqlite3_prepare_v2(g_lib.db,
-        "SELECT id, path FROM tracks WHERE path=? OR "
-        "(substr(path,1,?)=? AND substr(path,?+1,1)='/')",
-        -1, &sel, NULL) != SQLITE_OK)
-        return -1;
-    int len = (int)strlen(clean);
-    sqlite3_bind_text(sel, 1, clean, -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(sel, 2, len);
-    sqlite3_bind_text(sel, 3, clean, -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(sel, 4, len);
-
-    IgnoredRow *rows = NULL;
-    int count = 0, cap = 0, ok = 1;
-    while (sqlite3_step(sel) == SQLITE_ROW) {
-        if (count >= cap) {
-            int ncap = cap ? cap * 2 : 64;
-            IgnoredRow *p = realloc(rows, (size_t)ncap * sizeof(*p));
-            if (!p) { ok = 0; break; }
-            rows = p;
-            cap = ncap;
-        }
-        rows[count].id = sqlite3_column_int(sel, 0);
-        const unsigned char *p = sqlite3_column_text(sel, 1);
-        char parent[512];
-        path_dirname_local((const char *)p, parent, sizeof(parent));
-        rows[count].ignored = dirconfig_effective(parent) ? 1 : 0;
-        count++;
-    }
-    sqlite3_finalize(sel);
-    if (!ok) { free(rows); return -1; }
-
-    if (count > 0) {
-        sqlite3_stmt *upd = NULL;
-        if (sqlite3_prepare_v2(g_lib.db,
-            "UPDATE tracks SET ignored=? WHERE id=?", -1, &upd, NULL) != SQLITE_OK) {
-            free(rows);
-            return -1;
-        }
-        db_exec(g_lib.db, "BEGIN IMMEDIATE");
-        for (int i = 0; i < count; i++) {
-            sqlite3_bind_int(upd, 1, rows[i].ignored);
-            sqlite3_bind_int(upd, 2, rows[i].id);
-            if (sqlite3_step(upd) != SQLITE_DONE) ok = 0;
-            sqlite3_reset(upd);
-            sqlite3_clear_bindings(upd);
-        }
-        sqlite3_finalize(upd);
-        if (ok) db_exec(g_lib.db, "COMMIT");
-        else db_exec(g_lib.db, "ROLLBACK");
-    }
-    free(rows);
-    if (!ok) return -1;
-    LOG_I("library", "dir ignore %s -> %d (%d tracks)\n", clean, on ? 1 : 0, count);
-    return library_reload() < 0 ? -1 : 0;
-}
-
 int library_track_artists(const LibraryTrack *t, const char **out, int max) {
     if (!t || !out || max <= 0) return 0;
     if (t->artist_count > 0) {
@@ -382,13 +296,15 @@ int library_has_track_artist(const char *name) {
         if (!strcmp(g_lib.artist_index[i].name, name)) return 1;
     return 0;
 }
-void publish_track(const LibraryTrack *t) {
+void publish_track(const LibraryRow *t) {
     if (library_scanning()) return;   /* DB-only; daemon reloads at end (V01) */
     if (library_find_path(t->path) >= 0) return;
     int n = __atomic_load_n(&g_lib.count, __ATOMIC_ACQUIRE);
     if (n >= LIBRARY_MAX_TRACKS) return;
-    memcpy(&g_lib.tracks[n], t, sizeof(*t));
+    snapshot_lock();
+    track_store(&g_lib.tracks[n], t);
     __atomic_store_n(&g_lib.count, n + 1, __ATOMIC_RELEASE);
+    snapshot_unlock();
     g_lib.sorted = 0;
     g_lib.generation++;
     g_lib.index_generation = 0;
@@ -404,7 +320,9 @@ void library_finalize_scan(void) {
     if (__atomic_load_n(&g_lib.scanning, __ATOMIC_ACQUIRE)) return;
     int n = library_count();
     if (g_lib.sorted || n < 2) return;
+    snapshot_lock();
     qsort(g_lib.tracks, (size_t)n, sizeof(g_lib.tracks[0]), track_cmp_path);
+    snapshot_unlock();
     g_lib.sorted = 1;
     g_lib.generation++;
     g_lib.index_generation = 0;
@@ -414,9 +332,18 @@ void library_finalize_scan(void) {
 /* public lifecycle                                                    */
 /* ------------------------------------------------------------------ */
 
+/* Readers run on the daemon's main thread, which also replaces the snapshot.
+ * The artwork worker does not, so replacing holds this lock and the worker
+ * goes through library_cover_of(). */
+static pthread_mutex_t g_snapshot_mu = PTHREAD_MUTEX_INITIALIZER;
+
+void snapshot_lock(void) { pthread_mutex_lock(&g_snapshot_mu); }
+void snapshot_unlock(void) { pthread_mutex_unlock(&g_snapshot_mu); }
+
 int library_init(const char *db_path) {
-    memset(g_lib.tracks, 0, sizeof(g_lib.tracks));
-    __atomic_store_n(&g_lib.count, 0, __ATOMIC_RELEASE);
+    snapshot_lock();
+    clear_tracks();
+    snapshot_unlock();
     g_lib.db = NULL;
     g_lib.inited = 1;
     g_lib.thread_started = 0;
@@ -501,8 +428,9 @@ int library_rebuild(void) {
     }
     sqlite3_close(g_lib.db);
     g_lib.db = NULL;
-    memset(g_lib.tracks, 0, sizeof(g_lib.tracks));
-    __atomic_store_n(&g_lib.count, 0, __ATOMIC_RELEASE);
+    snapshot_lock();
+    clear_tracks();
+    snapshot_unlock();
     g_lib.sorted = 1;
     g_lib.artist_count = 0;
     g_lib.generation++;
@@ -589,5 +517,10 @@ void library_shutdown(void) {
         sqlite3_close(g_lib.db);
         g_lib.db = NULL;
     }
+    snapshot_lock();
+    clear_tracks();
+    strpool_free(g_lib.pool);
+    g_lib.pool = NULL;
+    snapshot_unlock();
     g_lib.inited = 0;
 }

@@ -84,11 +84,11 @@ int rpc_method_is_mutating(const char *method) {
         "power.get", "power.battery", "volume.get", "settings.get",
         "settings.schema", "eq.get", "display.get", "region.get", "bt.get", "wifi.get",
         "airplay.get", "web.get",
-        "state.snapshot", "system.info", "queue.get", "storage.get",
+        "state.snapshot", "system.info", "system.opt_usage", "queue.get", "storage.get",
         "usbdac.get", "usbdac.scope", "btsink.get", "btsink.scope",
         "route.get", "artwork.resolve",
         "loudness.get", "library.stats", "library.scan_status",
-        "eq.apply_result", "eq.profile_list", "frontend.prefs_get",
+        "eq.apply_result", "eq.profile_list", "frontend.prefs_get", "dsp.get",
         NULL
     };
     for (int i = 0; reads[i]; i++)
@@ -108,6 +108,7 @@ int rpc_method_is_mutating(const char *method) {
            !strncmp(method, "storage.", 8) ||
            !strncmp(method, "usb.", 4) ||
            !strncmp(method, "eq.", 3) ||
+           !strncmp(method, "dsp.", 4) ||
            !strncmp(method, "route.", 6) ||
            !strncmp(method, "btsink.", 7) ||
            !strncmp(method, "usbdac.", 7) ||
@@ -129,6 +130,7 @@ int rpc_method_is_mutating(const char *method) {
            !strcmp(method, "library.set_dir_ignored") ||
            !strcmp(method, "loudness.request") ||
            !strcmp(method, "system.switch_frontend") ||
+           !strcmp(method, "system.opt_reset") ||
            !strncmp(method, "system.shutdown", 15) ||
            !strncmp(method, "system.enter_ums", 16);
 }

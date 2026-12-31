@@ -154,6 +154,8 @@ static int rpc_method_counts_as_activity(const char *method) {
         "eq.profile_load",   "eq.profile_save",   "eq.profile_rename",
         "eq.profile_delete",
         "route.set_mix",     "settings.set",      "display.set",
+        "dsp.set_enabled",   "dsp.select",        "dsp.set_effect",
+        "dsp.reset",
         "frontend.prefs_set",
         /* device / session */
         "session.set",       "bt.connect",        "bt.pair",
@@ -168,6 +170,7 @@ static int rpc_method_counts_as_activity(const char *method) {
         "usbdac.set",        "storage.mount",     "storage.unmount",
         "storage.ums",       "storage.set_auto_mount",
         "system.enter_ums",  "system.shutdown",   "system.switch_frontend",
+        "system.opt_reset",
         /* library */
         "library.scan",      "library.set_dir_ignored",
         NULL,
@@ -200,6 +203,8 @@ static int rpc_method_allowed_for_webd(const char *method) {
         "power.get",          "power.set_config",
         "display.get",        "display.set",
         "region.get",         "region.set",
+        "dsp.get",            "dsp.set_enabled",     "dsp.select",
+        "dsp.set_effect",     "dsp.reset",
         "frontend.prefs_get", "frontend.prefs_set",
         NULL,
     };
@@ -365,7 +370,7 @@ void rpc_client_feed(RpcServer *srv, RpcClient *c, const char *bytes,
                      size_t len) {
     if (!c || !c->used) return;
     if (!bytes || len == 0) {
-        /* The AF_UNIX reader appends straight into c->line (no 256 KiB stack
+        /* The AF_UNIX reader appends straight into c->line (no frame-sized stack
          * bounce); a NULL feed means "consume what is already buffered". */
         if (c->line) consume_lines(srv, c);
         return;
@@ -390,7 +395,7 @@ void rpc_client_feed(RpcServer *srv, RpcClient *c, const char *bytes,
         if (!c->used) return;
         /* A full buffer without a newline is not a frame we can ever parse. */
         if (c->line_len == RPC_MAX_LINE) {
-            send_error_to(srv, c, NULL, "TOO_LARGE", "message exceeds 256 KiB");
+            send_error_to(srv, c, NULL, "TOO_LARGE", "message exceeds 2 MiB");
             rpc_client_close(srv, c);
             return;
         }
