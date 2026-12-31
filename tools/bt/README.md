@@ -4,13 +4,21 @@
 launcher and `hci_stp.ko` run.  It only talks to `/dev/stpwmtA`; it does not
 touch NVRAM or Sony `/data`.
 
-Cross-build (the output runs on the device):
+Cross-build the rootfs helpers (`wmt_setup` and clean-room `6620_launcherA` shims):
 
 ```sh
-make -C tools/bt CROSS_COMPILE=../../musicOS/out/musicos/host/bin/arm-buildroot-linux-gnueabihf-
+make -C tools/bt CROSS_COMPILE=../../out/musicos/host/bin/arm-buildroot-linux-gnueabihf- wmt_setup wmt-shim
 ```
 
-`wmt_setup [patch-dir]` defaults to `/system/etc/firmware/`.
+`wmt_setup [patch-dir]` defaults to `/system/etc/firmware/` and is installed to
+`/usr/bin/wmt_setup` by `post-build.sh`.
+
+`wmt-shim` builds minimal MIT-licensed shared library stubs (`shim/libcutils.so`,
+`shim/libglibc_bridge.so`, `shim/libcxxrt.so.1`, `shim/libc++.so.1`) installed
+into `/usr/lib/musicos/wmt-shim/`. `S34wmt` runs Sony's stock
+`/system/bin/6620_launcherA` directly from read-only `/system` (p19) under
+Buildroot's glibc with `LD_LIBRARY_PATH=/usr/lib/musicos/wmt-shim`, eliminating
+the need to copy Sony's ramdisk glibc 2.23 libraries onto `/opt3`.
 
 `btctl` is the GDBus control prototype for the player BT backend (ADR-0023):
 `status`, `scan [sec]`, `pair ADDR`, `connect ADDR`, `disconnect ADDR`.  It

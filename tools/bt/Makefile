@@ -10,15 +10,39 @@ PKG_CONFIG ?= pkg-config
 GIO_CFLAGS ?= $(shell $(PKG_CONFIG) --cflags gio-2.0)
 GIO_LIBS ?= $(shell $(PKG_CONFIG) --libs gio-2.0)
 
-all: wmt_setup btctl
+SHIM_DIR := shim
+SHIM_LIBS := $(SHIM_DIR)/libcutils.so \
+             $(SHIM_DIR)/libglibc_bridge.so \
+             $(SHIM_DIR)/libcxxrt.so.1 \
+             $(SHIM_DIR)/libc++.so.1
+
+all: wmt_setup wmt-shim btctl
 
 wmt_setup: wmt_setup.c
 	$(CC) $(CFLAGS) -o $@ $<
+
+wmt-shim: $(SHIM_LIBS)
+
+$(SHIM_DIR)/libcutils.so: wmt_launcher_shim.c
+	mkdir -p $(SHIM_DIR)
+	$(CC) $(CFLAGS) -fPIC -shared -pthread -Wl,-soname,libcutils.so -o $@ $<
+
+$(SHIM_DIR)/libglibc_bridge.so: empty_shim.c
+	mkdir -p $(SHIM_DIR)
+	$(CC) $(CFLAGS) -fPIC -shared -Wl,-soname,libglibc_bridge.so -o $@ $<
+
+$(SHIM_DIR)/libcxxrt.so.1: empty_shim.c
+	mkdir -p $(SHIM_DIR)
+	$(CC) $(CFLAGS) -fPIC -shared -Wl,-soname,libcxxrt.so.1 -o $@ $<
+
+$(SHIM_DIR)/libc++.so.1: empty_shim.c
+	mkdir -p $(SHIM_DIR)
+	$(CC) $(CFLAGS) -fPIC -shared -Wl,-soname,libc++.so.1 -o $@ $<
 
 btctl: btctl.c
 	$(CC) $(CFLAGS) $(GIO_CFLAGS) -o $@ $< $(GIO_LIBS)
 
 clean:
-	rm -f wmt_setup btctl
+	rm -rf wmt_setup btctl $(SHIM_DIR)
 
-.PHONY: all clean
+.PHONY: all wmt-shim clean

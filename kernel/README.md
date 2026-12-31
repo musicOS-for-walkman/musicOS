@@ -24,6 +24,7 @@ Outputs are written to `out/kernel-modules/<device>/` and installed into the roo
 
 - `/usr/lib/musicos/cxd3778gf_tone_apply.ko` (`S89eq`)
 - `/usr/lib/musicos/bt/{bluetooth.ko,hci_stp.ko}` (`S35bt`)
+- `/usr/bin/wmt_setup` + `/usr/lib/musicos/wmt-shim/*.so` (`S34wmt` runs `/system/bin/6620_launcherA` directly from read-only `/system`)
 - `/usr/lib/musicos/wifi/{cfg80211.ko,mtk_wmt_wifi_soc.ko,wlan_mt.ko}` (`S36wifi`)
 - `/usr/lib/musicos/touch60/{touch60.ko,touchinfo,apply.sh}` (opt-in via `S91musicos-ui` / Settings)
 

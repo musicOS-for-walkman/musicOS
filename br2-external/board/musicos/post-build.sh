@@ -123,7 +123,7 @@ else
 	echo "post-build: musicos-eq-stock missing; build tools/eq first" >&2
 fi
 
-# 2. Bluetooth HCI over MTK STP modules (bluetooth.ko + hci_stp.ko)
+# 2. Bluetooth HCI over MTK STP modules + WMT runtime helpers
 BT_KO_DIR="$KMOD_DIR/bt"
 if [ -f "$BT_KO_DIR/bluetooth.ko" ] && [ -f "$BT_KO_DIR/hci_stp.ko" ]; then
 	install -D -m 0644 "$BT_KO_DIR/bluetooth.ko" \
@@ -133,6 +133,34 @@ if [ -f "$BT_KO_DIR/bluetooth.ko" ] && [ -f "$BT_KO_DIR/hci_stp.ko" ]; then
 	echo "post-build: installed $DEVICE Bluetooth kernel modules"
 else
 	echo "post-build: Bluetooth modules missing; run scripts/build-kernel-modules.sh $DEVICE first" >&2
+	KMOD_MISSING=1
+fi
+
+WMT_SETUP="$MUSICOS_DIR/tools/bt/wmt_setup"
+if [ -x "$WMT_SETUP" ]; then
+	install -D -m 0755 "$WMT_SETUP" "$TARGET_DIR/usr/bin/wmt_setup"
+	echo "post-build: installed wmt_setup"
+else
+	echo "post-build: wmt_setup missing; build tools/bt first" >&2
+	KMOD_MISSING=1
+fi
+
+WMT_SHIM_DIR="$MUSICOS_DIR/tools/bt/shim"
+wmt_shim_ok=1
+for so in libcutils.so libglibc_bridge.so libcxxrt.so.1 libc++.so.1; do
+	if [ ! -f "$WMT_SHIM_DIR/$so" ]; then
+		wmt_shim_ok=0
+		break
+	fi
+done
+if [ "$wmt_shim_ok" -eq 1 ]; then
+	for so in libcutils.so libglibc_bridge.so libcxxrt.so.1 libc++.so.1; do
+		install -D -m 0755 "$WMT_SHIM_DIR/$so" \
+			"$TARGET_DIR/usr/lib/musicos/wmt-shim/$so"
+	done
+	echo "post-build: installed WMT launcher shims (/usr/lib/musicos/wmt-shim)"
+else
+	echo "post-build: WMT launcher shims missing; run 'make -C tools/bt wmt-shim' first" >&2
 	KMOD_MISSING=1
 fi
 
@@ -182,6 +210,8 @@ if [ "$REQUIRE_KMODS" = "1" ] && [ "$KMOD_MISSING" -ne 0 ]; then
 fi
 
 for pair in \
+	"wmt_setup:usr/bin/wmt_setup" \
+	"wmt_shim_libcutils:usr/lib/musicos/wmt-shim/libcutils.so" \
 	"kmod_cxd3778gf_tone_apply:usr/lib/musicos/cxd3778gf_tone_apply.ko" \
 	"kmod_bluetooth:usr/lib/musicos/bt/bluetooth.ko" \
 	"kmod_hci_stp:usr/lib/musicos/bt/hci_stp.ko" \
@@ -219,6 +249,8 @@ if [ -n "$BUILD_INFO" ]; then
 				"$(md5sum "$TARGET_DIR/etc/init.d/S96musicosd-watchdog" | cut -d' ' -f1)"
 		fi
 		for pair in \
+			"wmt_setup:usr/bin/wmt_setup" \
+			"wmt_shim_libcutils:usr/lib/musicos/wmt-shim/libcutils.so" \
 			"kmod_cxd3778gf_tone_apply:usr/lib/musicos/cxd3778gf_tone_apply.ko" \
 			"kmod_bluetooth:usr/lib/musicos/bt/bluetooth.ko" \
 			"kmod_hci_stp:usr/lib/musicos/bt/hci_stp.ko" \

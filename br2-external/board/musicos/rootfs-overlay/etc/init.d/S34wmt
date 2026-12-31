@@ -71,10 +71,6 @@ mount_p28() {
 }
 
 start_launcher() {
-	LOADER="$BT_DIR/lib/ld-linux-armhf.so.3"
-	LAUNCHER="$BT_DIR/bin/6620_launcherA"
-	[ -x "$LOADER" ] || { log "no Sony loader at $LOADER"; return 1; }
-	[ -x "$LAUNCHER" ] || { log "no launcher at $LAUNCHER"; return 1; }
 	if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
 		log "launcher already running (pidfile)"
 		return 0
@@ -83,13 +79,36 @@ start_launcher() {
 		log "launcher already running (pidof)"
 		return 0
 	fi
+
+	# Preferred path: run stock /system/bin/6620_launcherA directly from
+	# read-only /system (p19) under Buildroot's glibc using clean-room
+	# property/log shims in /usr/lib/musicos/wmt-shim (overrides $ORIGIN/../lib
+	# DT_RUNPATH via LD_LIBRARY_PATH so no Sony ramdisk libs need to be copied).
+	if [ -x /system/bin/6620_launcherA ] && [ -f /usr/lib/musicos/wmt-shim/libcutils.so ]; then
+		LD_LIBRARY_PATH=/usr/lib/musicos/wmt-shim \
+			nohup /system/bin/6620_launcherA -m 3 -p /system/etc/firmware/ \
+			>>/var/log/bt-launcher.log 2>&1 &
+		echo $! >"$PIDFILE"
+		sleep 1
+		if kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+			log "launcher started from /system pid=$(cat "$PIDFILE")"
+			return 0
+		fi
+		log "/system/bin/6620_launcherA exited early; trying legacy payload"
+		rm -f "$PIDFILE"
+	fi
+
+	LOADER="$BT_DIR/lib/ld-linux-armhf.so.3"
+	LAUNCHER="$BT_DIR/bin/6620_launcherA"
+	[ -x "$LOADER" ] || { log "no Sony loader at $LOADER"; return 1; }
+	[ -x "$LAUNCHER" ] || { log "no launcher at $LAUNCHER"; return 1; }
 	nohup "$LOADER" --library-path \
 		"$BT_DIR/lib:/system/lib:/system/vendor/sony/lib" \
 		"$LAUNCHER" -m 3 -p /system/etc/firmware/ \
 		>>/var/log/bt-launcher.log 2>&1 &
 	echo $! >"$PIDFILE"
 	sleep 1
-	log "launcher started pid=$(cat "$PIDFILE")"
+	log "launcher started (legacy payload) pid=$(cat "$PIDFILE")"
 }
 
 do_start() {
@@ -101,10 +120,16 @@ do_start() {
 	insmod_once mtk_wmt_detect "$SYS_MOD/mtk_wmt_detect.ko" || return 0
 	insmod_once mtk_stp_wmt_soc "$SYS_MOD/mtk_stp_wmt_soc.ko" || return 0
 
-	if [ -x "$BT_DIR/bin/wmt_setup" ]; then
-		"$BT_DIR/bin/wmt_setup" >>"$LOG" 2>&1 || log "wmt_setup failed"
+	WMT_SETUP=""
+	if [ -x /usr/bin/wmt_setup ]; then
+		WMT_SETUP=/usr/bin/wmt_setup
+	elif [ -x "$BT_DIR/bin/wmt_setup" ]; then
+		WMT_SETUP="$BT_DIR/bin/wmt_setup"
+	fi
+	if [ -n "$WMT_SETUP" ]; then
+		"$WMT_SETUP" >>"$LOG" 2>&1 || log "wmt_setup failed ($WMT_SETUP)"
 	else
-		log "no wmt_setup at $BT_DIR/bin/wmt_setup"
+		log "no wmt_setup found"
 	fi
 
 	start_launcher || log "launcher unavailable; CONSYS BT/Wi-Fi will not power on"

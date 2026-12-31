@@ -94,7 +94,7 @@ jobs:
             "$BASE_IMAGE" \
             bash -euo pipefail -c '
               cleanup() {
-                chown -R "$HOST_UID:$HOST_GID" /ci-cache /workspace/release /workspace/webui/node_modules /workspace/webui/dist /workspace/tools/eq/musicos-eq-stock 2>/dev/null || true
+                chown -R "$HOST_UID:$HOST_GID" /ci-cache /workspace/release /workspace/webui/node_modules /workspace/webui/dist /workspace/tools/eq/musicos-eq-stock /workspace/tools/bt/wmt_setup /workspace/tools/bt/shim 2>/dev/null || true
               }
               trap cleanup EXIT
 
@@ -147,6 +147,7 @@ jobs:
               pnpm --dir webui install --frozen-lockfile
 
               make -C tools/eq CROSS_CC="$OUT/host/bin/arm-buildroot-linux-gnueabihf-gcc"
+              make -C tools/bt CROSS_COMPILE="$OUT/host/bin/arm-buildroot-linux-gnueabihf-" wmt_setup wmt-shim
 
               # --- NW-ZX300A (480x800) ---
               CROSS_COMPILE="$OUT/host/bin/arm-buildroot-linux-gnueabihf-" \
@@ -160,7 +161,7 @@ jobs:
               MUSICOS_REQUIRE_KERNEL_MODULES=1 \
                 ./scripts/buildroot.sh zx300a
               grep -q "^device=zx300a$" "$OUT/images/musicos-rootfs.manifest"
-              for k in kmod_cxd3778gf_tone_apply kmod_bluetooth kmod_hci_stp \
+              for k in wmt_setup wmt_shim_libcutils kmod_cxd3778gf_tone_apply kmod_bluetooth kmod_hci_stp \
                        kmod_cfg80211 kmod_mtk_wmt_wifi_soc kmod_wlan_mt kmod_touch60; do
                 grep -q "^${k}=" "$OUT/images/musicos-rootfs.manifest"
               done
@@ -195,7 +196,7 @@ jobs:
               MUSICOS_REQUIRE_KERNEL_MODULES=1 \
                 ./scripts/buildroot.sh wm1a
               grep -q "^device=wm1a$" "$OUT/images/musicos-rootfs.manifest"
-              for k in kmod_cxd3778gf_tone_apply kmod_bluetooth kmod_hci_stp \
+              for k in wmt_setup wmt_shim_libcutils kmod_cxd3778gf_tone_apply kmod_bluetooth kmod_hci_stp \
                        kmod_cfg80211 kmod_mtk_wmt_wifi_soc kmod_wlan_mt kmod_touch60; do
                 grep -q "^${k}=" "$OUT/images/musicos-rootfs.manifest"
               done
