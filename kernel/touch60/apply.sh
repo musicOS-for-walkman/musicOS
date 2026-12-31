@@ -7,8 +7,25 @@
 # Installed as /data/touch60-apply.sh by kernel/touch60/deploy.sh.
 set -e
 
-KO=/data/touch60.ko
-INFO=/data/touchinfo
+SELF_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -z "${KO:-}" ]; then
+	if [ -f "$SELF_DIR/touch60.ko" ]; then
+		KO="$SELF_DIR/touch60.ko"
+	elif [ -f /usr/lib/musicos/touch60/touch60.ko ]; then
+		KO=/usr/lib/musicos/touch60/touch60.ko
+	else
+		KO=/data/touch60.ko
+	fi
+fi
+if [ -z "${INFO:-}" ]; then
+	if [ -x "$SELF_DIR/touchinfo" ]; then
+		INFO="$SELF_DIR/touchinfo"
+	elif [ -x /usr/lib/musicos/touch60/touchinfo ]; then
+		INFO=/usr/lib/musicos/touch60/touchinfo
+	else
+		INFO=/data/touchinfo
+	fi
+fi
 if [ -r /opt3/musicOS/data/touch60.conf ]; then
 	CONF=/opt3/musicOS/data/touch60.conf
 else

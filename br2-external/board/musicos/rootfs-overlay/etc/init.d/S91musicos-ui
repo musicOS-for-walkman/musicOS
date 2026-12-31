@@ -105,14 +105,20 @@ start)
 	elif [ -r /data/musicos/touch60.conf ]; then
 		TOUCH60_CONF=/data/musicos/touch60.conf
 	fi
+	TOUCH60_APPLY=""
+	if [ -x /usr/lib/musicos/touch60/apply.sh ]; then
+		TOUCH60_APPLY=/usr/lib/musicos/touch60/apply.sh
+	elif [ -x /data/touch60-apply.sh ]; then
+		TOUCH60_APPLY=/data/touch60-apply.sh
+	fi
 	if [ -n "$TOUCH60_CONF" ] && grep -q '^enabled=1' "$TOUCH60_CONF" 2>/dev/null && \
-	   [ -x /data/touch60-apply.sh ] && [ ! -d /sys/bus/i2c/drivers/touch60 ]; then
+	   [ -n "$TOUCH60_APPLY" ] && [ ! -d /sys/bus/i2c/drivers/touch60 ]; then
 		# Keep /data/musicos/touch60.conf in sync for older deployed apply.sh copies.
 		if [ "$TOUCH60_CONF" != /data/musicos/touch60.conf ] && \
 		   [ -d /data/musicos ] && [ -w /data/musicos ]; then
 			cp "$TOUCH60_CONF" /data/musicos/touch60.conf 2>/dev/null || true
 		fi
-		/data/touch60-apply.sh >>"$LOG" 2>&1 || true
+		"$TOUCH60_APPLY" >>"$LOG" 2>&1 || true
 	fi
 	start-stop-daemon -S -b -m -p "$PIDFILE" -x /bin/sh -- -c \
 		"exec /usr/bin/musicos-launcher --socket /run/musicos/core.sock \

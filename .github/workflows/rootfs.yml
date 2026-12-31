@@ -59,6 +59,24 @@ jobs:
           restore-keys: |
             rootfs-deps-
 
+      - name: Cache Sony 3.10.26 GPL kernel source
+        uses: actions/cache@v4
+        with:
+          path: .ci-cache/kernel
+          key: sony-kernel-3.10.26-9ca98ce64765
+
+      - name: Fetch Sony 3.10.26 GPL kernel source
+        run: |
+          mkdir -p .ci-cache/kernel
+          TARBALL=".ci-cache/kernel/linux-kernel-3.10.26.tar.gz"
+          SHA256="9ca98ce647656fdc3d8da3d5fdfb9353ac6d230f47e5ff962d244fe060a03442"
+          if [ ! -f "$TARBALL" ]; then
+            curl -fSL --retry 3 -o "$TARBALL.part" \
+              "https://prodgpl.blob.core.windows.net/download/Audio/NW-ZX300/linux-kernel-3.10.26.tar.gz"
+            mv "$TARBALL.part" "$TARBALL"
+          fi
+          printf '%s  %s\n' "$SHA256" "$TARBALL" | sha256sum -c -
+
       - name: Fetch pinned LVGL
         run: ./player/scripts/fetch-lvgl.sh
 
@@ -131,9 +149,21 @@ jobs:
               make -C tools/eq CROSS_CC="$OUT/host/bin/arm-buildroot-linux-gnueabihf-gcc"
 
               # --- NW-ZX300A (480x800) ---
+              CROSS_COMPILE="$OUT/host/bin/arm-buildroot-linux-gnueabihf-" \
+              KERNEL_TARBALL=/ci-cache/kernel/linux-kernel-3.10.26.tar.gz \
+              WORK_DIR=/tmp/kbuild-work \
+              OUT_DIR=/tmp/kbuild-out/zx300a \
+                ./scripts/build-kernel-modules.sh zx300a
+
               BR_SRC="$BR_SRC" OUT="$OUT" BUILD_DIR=/tmp/br2-work \
+              MUSICOS_KERNEL_MOD_DIR=/tmp/kbuild-out/zx300a \
+              MUSICOS_REQUIRE_KERNEL_MODULES=1 \
                 ./scripts/buildroot.sh zx300a
               grep -q "^device=zx300a$" "$OUT/images/musicos-rootfs.manifest"
+              for k in kmod_cxd3778gf_tone_apply kmod_bluetooth kmod_hci_stp \
+                       kmod_cfg80211 kmod_mtk_wmt_wifi_soc kmod_wlan_mt kmod_touch60; do
+                grep -q "^${k}=" "$OUT/images/musicos-rootfs.manifest"
+              done
               mkdir -p release/zx300a
               cp \
                 "$OUT/images/rootfs-a.ext4.gz" \
@@ -154,9 +184,21 @@ jobs:
 
               # --- NW-WM1A (480x854, reusing Buildroot staging tree) ---
               rm -rf "$OUT/images/"*
+              CROSS_COMPILE="$OUT/host/bin/arm-buildroot-linux-gnueabihf-" \
+              KERNEL_TARBALL=/ci-cache/kernel/linux-kernel-3.10.26.tar.gz \
+              WORK_DIR=/tmp/kbuild-work \
+              OUT_DIR=/tmp/kbuild-out/wm1a \
+                ./scripts/build-kernel-modules.sh wm1a
+
               BR_SRC="$BR_SRC" OUT="$OUT" BUILD_DIR=/tmp/br2-work \
+              MUSICOS_KERNEL_MOD_DIR=/tmp/kbuild-out/wm1a \
+              MUSICOS_REQUIRE_KERNEL_MODULES=1 \
                 ./scripts/buildroot.sh wm1a
               grep -q "^device=wm1a$" "$OUT/images/musicos-rootfs.manifest"
+              for k in kmod_cxd3778gf_tone_apply kmod_bluetooth kmod_hci_stp \
+                       kmod_cfg80211 kmod_mtk_wmt_wifi_soc kmod_wlan_mt kmod_touch60; do
+                grep -q "^${k}=" "$OUT/images/musicos-rootfs.manifest"
+              done
               mkdir -p release/wm1a
               cp \
                 "$OUT/images/rootfs-a.ext4.gz" \

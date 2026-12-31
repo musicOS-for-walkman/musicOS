@@ -13,7 +13,6 @@ BT_DIR="${BT_DIR:-/opt3/musicOS/data/bt}"
 [ -d "$BT_DIR" ] || BT_DIR=/contents/musicOS/bt
 LOG=/var/log/bt.log
 SYS_MOD=/system/lib/modules
-MOD_DIR="$BT_DIR/modules"
 
 log() {
 	echo "bt: $*" >>"$LOG" 2>/dev/null
@@ -22,6 +21,23 @@ log() {
 
 loaded() {
 	[ -d "/sys/module/$1" ]
+}
+
+find_mod_dir() {
+	if [ -n "${BT_MOD_DIR:-}" ]; then
+		if [ -f "$BT_MOD_DIR/bluetooth.ko" ] && [ -f "$BT_MOD_DIR/hci_stp.ko" ]; then
+			echo "$BT_MOD_DIR"
+			return 0
+		fi
+		return 1
+	fi
+	for d in /usr/lib/musicos/bt "$BT_DIR/modules" /contents/musicOS/bt/modules; do
+		if [ -f "$d/bluetooth.ko" ] && [ -f "$d/hci_stp.ko" ]; then
+			echo "$d"
+			return 0
+		fi
+	done
+	return 1
 }
 
 insmod_once() {
@@ -50,10 +66,11 @@ do_start() {
 		/etc/init.d/S34wmt start
 	fi
 
-	if [ ! -d "$MOD_DIR" ]; then
-		log "no module payload at $MOD_DIR; BT skipped"
+	MOD_DIR="$(find_mod_dir)" || {
+		log "no BT module payload found; BT skipped"
 		return 0
-	fi
+	}
+	log "using BT modules from $MOD_DIR"
 
 	insmod_once mtk_stp_bt_soc "$SYS_MOD/mtk_stp_bt_soc.ko" || return 0
 	insmod_once bluetooth "$MOD_DIR/bluetooth.ko" || return 0

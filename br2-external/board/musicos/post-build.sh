@@ -84,6 +84,118 @@ if [ -d "$TARGET_DIR/etc/avahi" ]; then
 	ln -s /run/avahi/services "$TARGET_DIR/etc/avahi/services"
 fi
 
+# --- out-of-tree kernel modules + helpers ---------------------------------
+# All modules target Sony's stock 3.10.26 kernel (not a Buildroot kernel) and
+# are built per device by scripts/build-kernel-modules.sh into
+# out/kernel-modules/$DEVICE/ (override via MUSICOS_KERNEL_MOD_DIR).
+# Remove stale copies from reused target trees first so a zx300a build can
+# never leak CONFIG_DYNAMIC_DEBUG modules into a wm1a image.
+KMOD_DIR="${MUSICOS_KERNEL_MOD_DIR:-$MUSICOS_DIR/out/kernel-modules/$DEVICE}"
+REQUIRE_KMODS="${MUSICOS_REQUIRE_KERNEL_MODULES:-0}"
+KMOD_MISSING=0
+
+rm -f "$TARGET_DIR/usr/lib/musicos/cxd3778gf_tone_apply.ko" \
+      "$TARGET_DIR/usr/lib/musicos/bt/bluetooth.ko" \
+      "$TARGET_DIR/usr/lib/musicos/bt/hci_stp.ko" \
+      "$TARGET_DIR/usr/lib/musicos/wifi/cfg80211.ko" \
+      "$TARGET_DIR/usr/lib/musicos/wifi/mtk_wmt_wifi_soc.ko" \
+      "$TARGET_DIR/usr/lib/musicos/wifi/wlan_mt.ko" \
+      "$TARGET_DIR/usr/lib/musicos/touch60/touch60.ko" \
+      "$TARGET_DIR/usr/lib/musicos/touch60/touchinfo" \
+      "$TARGET_DIR/usr/lib/musicos/touch60/apply.sh"
+
+# 1. EQ tone apply helper + stock table loader
+EQ_KO="$KMOD_DIR/cxd3778gf_tone_apply.ko"
+[ -f "$EQ_KO" ] || EQ_KO="$MUSICOS_DIR/kernel/cxd3778gf_tone_apply/cxd3778gf_tone_apply.ko"
+EQ_TOOL="$MUSICOS_DIR/tools/eq/musicos-eq-stock"
+if [ -f "$EQ_KO" ]; then
+	install -D -m 0644 "$EQ_KO" \
+		"$TARGET_DIR/usr/lib/musicos/cxd3778gf_tone_apply.ko"
+	echo "post-build: installed CXD3778GF tone apply module"
+else
+	echo "post-build: EQ module missing; run scripts/build-kernel-modules.sh $DEVICE first" >&2
+	KMOD_MISSING=1
+fi
+if [ -x "$EQ_TOOL" ]; then
+	install -D -m 0755 "$EQ_TOOL" "$TARGET_DIR/usr/bin/musicos-eq-stock"
+	echo "post-build: installed musicos-eq-stock"
+else
+	echo "post-build: musicos-eq-stock missing; build tools/eq first" >&2
+fi
+
+# 2. Bluetooth HCI over MTK STP modules (bluetooth.ko + hci_stp.ko)
+BT_KO_DIR="$KMOD_DIR/bt"
+if [ -f "$BT_KO_DIR/bluetooth.ko" ] && [ -f "$BT_KO_DIR/hci_stp.ko" ]; then
+	install -D -m 0644 "$BT_KO_DIR/bluetooth.ko" \
+		"$TARGET_DIR/usr/lib/musicos/bt/bluetooth.ko"
+	install -D -m 0644 "$BT_KO_DIR/hci_stp.ko" \
+		"$TARGET_DIR/usr/lib/musicos/bt/hci_stp.ko"
+	echo "post-build: installed $DEVICE Bluetooth kernel modules"
+else
+	echo "post-build: Bluetooth modules missing; run scripts/build-kernel-modules.sh $DEVICE first" >&2
+	KMOD_MISSING=1
+fi
+
+# 3. CONSYS Wi-Fi out-of-tree kernel modules (ADR-0101, ZX300A & WM1A)
+WIFI_KO_DIR="$KMOD_DIR/wifi"
+[ -f "$WIFI_KO_DIR/wlan_mt.ko" ] || WIFI_KO_DIR="$MUSICOS_DIR/kernel/wifi/out"
+if [ "$DEVICE" = "zx300a" ] || [ "$DEVICE" = "wm1a" ]; then
+	wifi_ok=1
+	for ko in cfg80211.ko mtk_wmt_wifi_soc.ko wlan_mt.ko; do
+		if [ ! -f "$WIFI_KO_DIR/$ko" ]; then
+			wifi_ok=0
+			break
+		fi
+	done
+	if [ "$wifi_ok" -eq 1 ]; then
+		for ko in cfg80211.ko mtk_wmt_wifi_soc.ko wlan_mt.ko; do
+			install -D -m 0644 "$WIFI_KO_DIR/$ko" \
+				"$TARGET_DIR/usr/lib/musicos/wifi/$ko"
+		done
+		echo "post-build: installed $DEVICE CONSYS Wi-Fi modules"
+	else
+		echo "post-build: Wi-Fi modules missing; run scripts/build-kernel-modules.sh $DEVICE first" >&2
+		KMOD_MISSING=1
+	fi
+fi
+
+# 4. Opt-in 60 Hz touch delivery module + helper (off by default unless enabled)
+TOUCH60_DIR="$KMOD_DIR/touch60"
+TOUCH60_APPLY="$TOUCH60_DIR/apply.sh"
+[ -f "$TOUCH60_APPLY" ] || TOUCH60_APPLY="$MUSICOS_DIR/kernel/touch60/apply.sh"
+if [ -f "$TOUCH60_DIR/touch60.ko" ] && [ -x "$TOUCH60_DIR/touchinfo" ] && [ -f "$TOUCH60_APPLY" ]; then
+	install -D -m 0644 "$TOUCH60_DIR/touch60.ko" \
+		"$TARGET_DIR/usr/lib/musicos/touch60/touch60.ko"
+	install -D -m 0755 "$TOUCH60_DIR/touchinfo" \
+		"$TARGET_DIR/usr/lib/musicos/touch60/touchinfo"
+	install -D -m 0755 "$TOUCH60_APPLY" \
+		"$TARGET_DIR/usr/lib/musicos/touch60/apply.sh"
+	echo "post-build: installed $DEVICE touch60 module + helper"
+else
+	echo "post-build: touch60 module/helper missing; run scripts/build-kernel-modules.sh $DEVICE first" >&2
+	KMOD_MISSING=1
+fi
+
+if [ "$REQUIRE_KMODS" = "1" ] && [ "$KMOD_MISSING" -ne 0 ]; then
+	echo "post-build: MUSICOS_REQUIRE_KERNEL_MODULES=1 but one or more kernel modules are missing" >&2
+	exit 1
+fi
+
+for pair in \
+	"kmod_cxd3778gf_tone_apply:usr/lib/musicos/cxd3778gf_tone_apply.ko" \
+	"kmod_bluetooth:usr/lib/musicos/bt/bluetooth.ko" \
+	"kmod_hci_stp:usr/lib/musicos/bt/hci_stp.ko" \
+	"kmod_cfg80211:usr/lib/musicos/wifi/cfg80211.ko" \
+	"kmod_mtk_wmt_wifi_soc:usr/lib/musicos/wifi/mtk_wmt_wifi_soc.ko" \
+	"kmod_wlan_mt:usr/lib/musicos/wifi/wlan_mt.ko" \
+	"kmod_touch60:usr/lib/musicos/touch60/touch60.ko"; do
+	key="${pair%%:*}"
+	rel="${pair#*:}"
+	[ -f "$TARGET_DIR/$rel" ] || continue
+	printf '%s=%s\n' "$key" "$(md5sum "$TARGET_DIR/$rel" | cut -d' ' -f1)" \
+		>> "$TARGET_DIR/etc/musicos-release"
+done
+
 # --- build identity --------------------------------------------------------
 # Written from the binary that was actually installed, so the manifest cannot
 # describe a different build than the one in the rootfs.  flash-slot-termux.sh
@@ -106,48 +218,21 @@ if [ -n "$BUILD_INFO" ]; then
 			printf 'watchdog=%s\n' \
 				"$(md5sum "$TARGET_DIR/etc/init.d/S96musicosd-watchdog" | cut -d' ' -f1)"
 		fi
-	} > "$BUILD_INFO"
-fi
-
-# --- EQ tone apply helper + stock table loader ----------------------------
-# Both are built out of tree (the Sony kernel is not a Buildroot kernel).
-# If they are absent, S89eq logs the failure and EQ stays unavailable, but the
-# rest of the image still boots.
-EQ_KO="$MUSICOS_DIR/kernel/cxd3778gf_tone_apply/cxd3778gf_tone_apply.ko"
-EQ_TOOL="$MUSICOS_DIR/tools/eq/musicos-eq-stock"
-if [ -f "$EQ_KO" ]; then
-	install -D -m 0644 "$EQ_KO" \
-		"$TARGET_DIR/usr/lib/musicos/cxd3778gf_tone_apply.ko"
-	echo "post-build: installed CXD3778GF tone apply module"
-else
-	echo "post-build: EQ module missing; build kernel/cxd3778gf_tone_apply first" >&2
-fi
-if [ -x "$EQ_TOOL" ]; then
-	install -D -m 0755 "$EQ_TOOL" "$TARGET_DIR/usr/bin/musicos-eq-stock"
-	echo "post-build: installed musicos-eq-stock"
-else
-	echo "post-build: musicos-eq-stock missing; build tools/eq first" >&2
-fi
-
-# --- CONSYS Wi-Fi out-of-tree kernel modules (ADR-0101, ZX300A & WM1A) ----
-WIFI_KO_DIR="$MUSICOS_DIR/kernel/wifi/out"
-if [ "$DEVICE" = "zx300a" ] || [ "$DEVICE" = "wm1a" ]; then
-	wifi_ok=1
-	for ko in cfg80211.ko mtk_wmt_wifi_soc.ko wlan_mt.ko; do
-		if [ ! -f "$WIFI_KO_DIR/$ko" ]; then
-			wifi_ok=0
-			break
-		fi
-	done
-	if [ "$wifi_ok" -eq 1 ]; then
-		for ko in cfg80211.ko mtk_wmt_wifi_soc.ko wlan_mt.ko; do
-			install -D -m 0644 "$WIFI_KO_DIR/$ko" \
-				"$TARGET_DIR/usr/lib/musicos/wifi/$ko"
+		for pair in \
+			"kmod_cxd3778gf_tone_apply:usr/lib/musicos/cxd3778gf_tone_apply.ko" \
+			"kmod_bluetooth:usr/lib/musicos/bt/bluetooth.ko" \
+			"kmod_hci_stp:usr/lib/musicos/bt/hci_stp.ko" \
+			"kmod_cfg80211:usr/lib/musicos/wifi/cfg80211.ko" \
+			"kmod_mtk_wmt_wifi_soc:usr/lib/musicos/wifi/mtk_wmt_wifi_soc.ko" \
+			"kmod_wlan_mt:usr/lib/musicos/wifi/wlan_mt.ko" \
+			"kmod_touch60:usr/lib/musicos/touch60/touch60.ko"; do
+			key="${pair%%:*}"
+			rel="${pair#*:}"
+			[ -f "$TARGET_DIR/$rel" ] || continue
+			printf '%s=%s\n' "$key" \
+				"$(md5sum "$TARGET_DIR/$rel" | cut -d' ' -f1)"
 		done
-		echo "post-build: installed $DEVICE CONSYS Wi-Fi modules"
-	else
-		echo "post-build: Wi-Fi modules missing; run kernel/wifi/build.sh first" >&2
-	fi
+	} > "$BUILD_INFO"
 fi
 
 # --- Persistent SSH authorized_keys symlink on read-only rootfs -----------

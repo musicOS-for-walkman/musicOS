@@ -23,9 +23,12 @@ static int touch60_available(void) {
     /* Host dumps can force the row on to review the switch layout. */
     return getenv("MUSICOS_TOUCH60_AVAILABLE") != NULL;
 #else
-    return access("/data/touch60.ko", R_OK) == 0 &&
-           access("/data/touchinfo", X_OK) == 0 &&
-           access("/data/touch60-apply.sh", X_OK) == 0;
+    return (access("/usr/lib/musicos/touch60/touch60.ko", R_OK) == 0 &&
+            access("/usr/lib/musicos/touch60/touchinfo", X_OK) == 0 &&
+            access("/usr/lib/musicos/touch60/apply.sh", X_OK) == 0) ||
+           (access("/data/touch60.ko", R_OK) == 0 &&
+            access("/data/touchinfo", X_OK) == 0 &&
+            access("/data/touch60-apply.sh", X_OK) == 0);
 #endif
 }
 
