@@ -1878,7 +1878,7 @@ mod tests {
                 .await
                 .unwrap();
             let tools_j = body_json(tools).await;
-            assert_eq!(tools_j["result"]["tools"].as_array().unwrap().len(), 21);
+            assert_eq!(tools_j["result"]["tools"].as_array().unwrap().len(), 23);
 
             // Seed a file under /sd and call manage_playlist + plan_sync + scope-checked delete.
             std::fs::write(
@@ -2535,6 +2535,114 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(dsp_reset.status(), StatusCode::OK);
+
+            // MCP tools: get_dsp (read) + set_dsp (write/control only, bad params rejected).
+            let mcp_list = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri("/mcp")
+                        .header(header::HOST, "127.0.0.1:8080")
+                        .header(header::AUTHORIZATION, &ro_authz)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            r#"{"jsonrpc":"2.0","id":10,"method":"tools/list","params":{}}"#,
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let mcp_list_j = body_json(mcp_list).await;
+            let tool_names: Vec<&str> = mcp_list_j["result"]["tools"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|t| t["name"].as_str())
+                .collect();
+            assert!(tool_names.contains(&"get_dsp"));
+            assert!(tool_names.contains(&"set_dsp"));
+
+            let mcp_get_dsp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri("/mcp")
+                        .header(header::HOST, "127.0.0.1:8080")
+                        .header(header::AUTHORIZATION, &ro_authz)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            r#"{"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"get_dsp","arguments":{}}}"#,
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(mcp_get_dsp.status(), StatusCode::OK);
+            let mcp_get_dsp_j = body_json(mcp_get_dsp).await;
+            assert_eq!(mcp_get_dsp_j["result"]["isError"], false);
+            assert!(
+                mcp_get_dsp_j["result"]["content"][0]["text"]
+                    .as_str()
+                    .unwrap()
+                    .contains("\"selected_provider\": \"reverb\"")
+            );
+
+            let mcp_set_deny = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri("/mcp")
+                        .header(header::HOST, "127.0.0.1:8080")
+                        .header(header::AUTHORIZATION, &ro_authz)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            r#"{"jsonrpc":"2.0","id":12,"method":"tools/call","params":{"name":"set_dsp","arguments":{"enabled":true}}}"#,
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(body_json(mcp_set_deny).await["error"]["code"], -32003);
+
+            let mcp_set_bad = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri("/mcp")
+                        .header(header::HOST, "127.0.0.1:8080")
+                        .header(header::AUTHORIZATION, &ctl_authz)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            r#"{"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":"set_dsp","arguments":{}}}"#,
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(body_json(mcp_set_bad).await["error"]["code"], -32602);
+
+            let mcp_set_ok = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(Method::POST)
+                        .uri("/mcp")
+                        .header(header::HOST, "127.0.0.1:8080")
+                        .header(header::AUTHORIZATION, &ctl_authz)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(
+                            r#"{"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"set_dsp","arguments":{"provider_id":"reverb","effect_id":"room_reverb","enabled":true,"params":{"wet_mix":35.0}}}}"#,
+                        ))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let mcp_set_ok_j = body_json(mcp_set_ok).await;
+            assert_eq!(mcp_set_ok_j["result"]["isError"], false);
 
             let _ = shutdown_tx.send(true);
             let _ = mock_task.await;

@@ -854,6 +854,91 @@ async fn handle_tool_call(
                 Err(e) => rpc_ok(id, tool_err("rpc_error", &format!("{e:?}"))),
             }
         }
+        "get_dsp" => match state.rpc_handle().call("dsp.get", json!({}), false).await {
+            Ok(v) => rpc_ok(id, tool_ok(v)),
+            Err(_) => rpc_ok(
+                id,
+                tool_err("player_offline", "musicosd control plane is unavailable"),
+            ),
+        },
+        "set_dsp" => {
+            if !ctx.has_scope(Scope::Write) && !ctx.has_scope(Scope::Control) {
+                return rpc_err(
+                    id,
+                    -32003,
+                    "requires write or control scope",
+                    Some(json!({ "code": "insufficient_scope" })),
+                );
+            }
+            let Some(obj) = args.as_object() else {
+                return rpc_err(id, -32602, "set_dsp arguments must be a JSON object", None);
+            };
+            let rpc = state.rpc_handle();
+            let mut dispatched = false;
+            if obj.get("reset").and_then(Value::as_bool) == Some(true) {
+                let mut p = serde_json::Map::new();
+                if let Some(pid) = obj.get("provider_id").and_then(Value::as_str) {
+                    p.insert("provider_id".to_string(), json!(pid));
+                }
+                if let Some(eid) = obj.get("effect_id").and_then(Value::as_str) {
+                    p.insert("effect_id".to_string(), json!(eid));
+                }
+                if let Err(e) = rpc.call("dsp.reset", Value::Object(p), true).await {
+                    return rpc_ok(id, tool_err("rpc_error", &format!("{e:?}")));
+                }
+                dispatched = true;
+            } else if let Some(eid) = obj.get("effect_id").and_then(Value::as_str) {
+                let mut p = serde_json::Map::new();
+                if let Some(pid) = obj.get("provider_id").and_then(Value::as_str) {
+                    p.insert("provider_id".to_string(), json!(pid));
+                }
+                p.insert("effect_id".to_string(), json!(eid));
+                if let Some(en) = obj.get("enabled").and_then(Value::as_bool) {
+                    p.insert("enabled".to_string(), json!(en));
+                }
+                if let Some(params) = obj.get("params") {
+                    p.insert("params".to_string(), params.clone());
+                }
+                if let Err(e) = rpc.call("dsp.set_effect", Value::Object(p), true).await {
+                    return rpc_ok(id, tool_err("rpc_error", &format!("{e:?}")));
+                }
+                dispatched = true;
+            } else {
+                if let Some(pid) = obj.get("provider_id").and_then(Value::as_str) {
+                    if let Err(e) = rpc
+                        .call("dsp.select", json!({ "provider_id": pid }), true)
+                        .await
+                    {
+                        return rpc_ok(id, tool_err("rpc_error", &format!("{e:?}")));
+                    }
+                    dispatched = true;
+                }
+                if let Some(en) = obj.get("enabled").and_then(Value::as_bool) {
+                    if let Err(e) = rpc
+                        .call("dsp.set_enabled", json!({ "enabled": en }), true)
+                        .await
+                    {
+                        return rpc_ok(id, tool_err("rpc_error", &format!("{e:?}")));
+                    }
+                    dispatched = true;
+                }
+            }
+            if !dispatched {
+                return rpc_err(
+                    id,
+                    -32602,
+                    "expected enabled, provider_id, effect_id, or reset",
+                    None,
+                );
+            }
+            match rpc.call("dsp.get", json!({}), false).await {
+                Ok(v) => rpc_ok(id, tool_ok(v)),
+                Err(_) => rpc_ok(
+                    id,
+                    tool_err("player_offline", "musicosd control plane is unavailable"),
+                ),
+            }
+        }
         other => rpc_err(id, -32601, &format!("unknown tool '{other}'"), None),
     }
 }
@@ -1079,6 +1164,25 @@ fn tool_definitions() -> Value {
                 "properties": {
                     "key": { "type": "string" },
                     "value": { "type": "integer" }
+                }
+            }
+        },
+        {
+            "name": "get_dsp",
+            "description": "Get external audio DSP provider status, active provider, runtime state, latency, and self-describing effect/parameter schemas.",
+            "inputSchema": { "type": "object", "properties": {} }
+        },
+        {
+            "name": "set_dsp",
+            "description": "Update audio DSP master enable, select a provider, tune an effect's enabled state/params, or reset defaults (requires write or control scope).",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "enabled": { "type": "boolean", "description": "Master DSP enable (or per-effect enable when effect_id is provided)" },
+                    "provider_id": { "type": "string", "description": "Provider ID to select or target" },
+                    "effect_id": { "type": "string", "description": "Effect ID to configure or reset" },
+                    "params": { "type": "object", "description": "Flat map of typed effect parameters matching get_dsp schema" },
+                    "reset": { "type": "boolean", "description": "When true, reset the targeted effect or provider to defaults" }
                 }
             }
         }
