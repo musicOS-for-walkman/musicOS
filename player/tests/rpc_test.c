@@ -1339,6 +1339,41 @@ int main(void) {
                                   res, sizeof(res), err, sizeof(err)) == 1);
         CHECK(strstr(res, "\"decision\":\"approved\"") != NULL);
 
+        /* RFC-0008: only webd names the sync apps; only the UI asks for one. */
+        CHECK(musicos_client_call(c, "web.sync_hosts", "{\"hosts\":[]}", res,
+                                  sizeof(res), err, sizeof(err)) == 0);
+        CHECK(strstr(err, "ROLE_TAKEN") != NULL);
+        CHECK(musicos_client_call(c, "web.sync_request",
+                                  "{\"action\":\"again\"}", res, sizeof(res),
+                                  err, sizeof(err)) == 0);
+        CHECK(strstr(err, "BAD_PARAMS") != NULL);
+        const char *sync_probe =
+            "{\"id\":1,\"method\":\"session.hello\",\"params\":{"
+            "\"client\":\"musicos-webd\",\"role\":\"webd\","
+            "\"protocol_version\":2,\"subscribe\":[]}}\n"
+            "{\"id\":2,\"method\":\"web.sync_hosts\",\"params\":{\"hosts\":["
+            "{\"id\":\"h1\",\"name\":\"Mac \\\"A\\\"\",\"ready\":1},"
+            "{\"id\":\"h2\",\"name\":\"Old\",\"expired\":1,\"last_seen\":99}],"
+            "\"request\":{\"host_id\":\"h1\",\"state\":\"syncing\","
+            "\"done\":2,\"total\":5}}}\n"
+            "{\"id\":3,\"method\":\"web.sync_hosts\",\"params\":{\"hosts\":["
+            "{\"id\":\"\",\"name\":\"x\"}]}}\n"
+            "{\"id\":4,\"method\":\"web.sync_hosts\",\"params\":{\"hosts\":[],"
+            "\"request\":{\"state\":\"bogus\"}}}\n"
+            "{\"id\":5,\"method\":\"web.sync_request\",\"params\":{"
+            "\"action\":\"start\",\"host_id\":\"h1\"}}\n";
+        CHECK(raw_probe_lines(sync_probe, reply, sizeof(reply), 5) > 0);
+        CHECK(strstr(reply, "\"id\":2,\"result\":{\"ok\":true") != NULL);
+        CHECK(strstr(reply, "\"id\":3,\"error\":{\"code\":\"BAD_PARAMS\"") != NULL);
+        CHECK(strstr(reply, "\"id\":4,\"error\":{\"code\":\"BAD_PARAMS\"") != NULL);
+        CHECK(strstr(reply, "\"id\":5,\"error\":{\"code\":\"ROLE_TAKEN\"") != NULL);
+        /* The refused lists left the good one in place. */
+        CHECK(musicos_client_call(c, "web.get", NULL, res, sizeof(res), err,
+                                  sizeof(err)) == 1);
+        CHECK(strstr(res, "\"name\":\"Mac \\\"A\\\"\",\"ready\":1") != NULL);
+        CHECK(strstr(res, "\"id\":\"h2\"") != NULL);
+        CHECK(strstr(res, "\"state\":\"syncing\"") != NULL);
+
         /* Turn off cleanly so no child webd lingers. */
         CHECK(musicos_client_call(c, "web.set_mode", "{\"mode\":\"off\"}",
                                   res, sizeof(res), err, sizeof(err)) == 1);

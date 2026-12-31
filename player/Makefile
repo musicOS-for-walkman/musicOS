@@ -170,7 +170,7 @@ CORESRCS := \
 	daemon/bt/backend.c daemon/bt/ops.c daemon/bt/snapshot.c daemon/bt/prefs.c daemon/bt/addon.c \
 	daemon/wifi/backend.c daemon/wifi/ops.c daemon/wifi/wpa_ctrl.c daemon/wifi/prefs.c \
 	daemon/airplay/backend.c daemon/airplay/ipc.c \
-	daemon/web/backend.c daemon/web/revoke.c \
+	daemon/web/backend.c daemon/web/sync_hosts.c daemon/web/revoke.c \
 	daemon/btsink/backend.c daemon/btsink/buffer.c \
 	daemon/usbdac/backend.c daemon/usbdac/uac_gadget.c daemon/usbdac/uac_guard.c \
 	daemon/usbdac/uac_stream.c daemon/usbdac/uac_events.c \
@@ -338,7 +338,7 @@ SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/s
                  frontends/lvgl/app/debug_state.c frontends/lvgl/app/shell_dump.c \
                  frontends/lvgl/app/app_peripherals.c frontends/lvgl/app/app_runtime.c \
                  frontends/lvgl/app/shell_restore.c frontends/lvgl/app/app_ports.c \
-                 frontends/lvgl/app/app_settings_wiring.c frontends/lvgl/app/app_browser_wiring.c \
+                 frontends/lvgl/app/app_settings_wiring.c frontends/lvgl/app/app_web_wiring.c frontends/lvgl/app/app_browser_wiring.c \
                  frontends/lvgl/app/app_eq_wiring.c frontends/lvgl/app/app_usbdac_wiring.c \
                  frontends/lvgl/app/app_btsink_wiring.c frontends/lvgl/app/display_lvgl.c \
                  frontends/lvgl/ui/ui_library.c frontends/lvgl/ui/ui_sortname.c frontends/lvgl/ui/ui_art.c frontends/lvgl/ui/ui_audio.c \
@@ -372,7 +372,7 @@ SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/s
                  frontends/lvgl/browser/origin.c frontends/lvgl/browser/queue.c frontends/lvgl/browser/files.c frontends/lvgl/browser/items.c frontends/lvgl/browser/letters.c \
                  frontends/lvgl/settings/ui.c frontends/lvgl/settings/page_system.c frontends/lvgl/settings/page_accent.c frontends/lvgl/settings/page_accent_custom.c \
                  frontends/lvgl/settings/page_sound.c frontends/lvgl/settings/page_dsp.c frontends/lvgl/settings/page_cal.c \
-                 frontends/lvgl/settings/page_bt.c frontends/lvgl/settings/page_bt_menu.c frontends/lvgl/settings/page_bt_codec.c frontends/lvgl/settings/page_wifi.c frontends/lvgl/settings/page_airplay.c frontends/lvgl/settings/page_web.c frontends/lvgl/settings/page_region.c frontends/lvgl/settings/page_connectivity.c frontends/lvgl/settings/page_info.c frontends/lvgl/settings/page_licenses.c \
+                 frontends/lvgl/settings/page_bt.c frontends/lvgl/settings/page_bt_menu.c frontends/lvgl/settings/page_bt_codec.c frontends/lvgl/settings/page_wifi.c frontends/lvgl/settings/page_airplay.c frontends/lvgl/settings/page_web.c frontends/lvgl/settings/page_web_sync.c frontends/lvgl/settings/page_region.c frontends/lvgl/settings/page_connectivity.c frontends/lvgl/settings/page_info.c frontends/lvgl/settings/page_licenses.c \
                  frontends/lvgl/settings/page_logs.c frontends/lvgl/settings/page_opt.c frontends/lvgl/settings/page_storage.c \
                  frontends/lvgl/settings/registry.c frontends/lvgl/settings/status.c \
                  frontends/lvgl/settings/nvp.c frontends/lvgl/settings/touch_test.c \

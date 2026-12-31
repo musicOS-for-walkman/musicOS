@@ -20,6 +20,30 @@ static bool j_bool(const JsonVal *o, const char *k, bool def) {
     return def;
 }
 
+static void parse_sync(const JsonVal *root, MfWebView *out) {
+    const JsonVal *hosts = json_get(root, "sync_hosts");
+    const JsonVal *it = hosts && hosts->type == JSON_ARR ? hosts->child : NULL;
+    for (; it && out->sync_host_count < MF_MAX_SYNC_HOSTS; it = it->next) {
+        MfSyncHost *h = &out->sync_hosts[out->sync_host_count];
+        mf__json_str(json_get(it, "id"), h->id, sizeof(h->id));
+        if (!h->id[0]) continue;
+        mf__json_str(json_get(it, "name"), h->name, sizeof(h->name));
+        h->ready = j_bool(it, "ready", false);
+        h->expired = j_bool(it, "expired", false);
+        h->last_seen = (int64_t)json_int_or(json_get(it, "last_seen"), 0);
+        out->sync_host_count++;
+    }
+    const JsonVal *r = json_get(root, "sync_request");
+    MfSyncRequest *q = &out->sync_request;
+    mf__json_str(json_get(r, "host_id"), q->host_id, sizeof(q->host_id));
+    mf__json_str(json_get(r, "name"), q->name, sizeof(q->name));
+    mf__json_str(json_get(r, "state"), q->state, sizeof(q->state));
+    mf__json_str(json_get(r, "reason"), q->reason, sizeof(q->reason));
+    mf__json_str(json_get(r, "message"), q->message, sizeof(q->message));
+    q->done = j_i32(r, "done", 0);
+    q->total = j_i32(r, "total", 0);
+}
+
 void mf__parse_web(const JsonVal *root, MfWebView *out) {
     if (!root || root->type != JSON_OBJ || !out) return;
     memset(out, 0, sizeof(*out));
@@ -50,6 +74,7 @@ void mf__parse_web(const JsonVal *root, MfWebView *out) {
     out->lease_remaining_s = j_i32(root, "lease_remaining_s", 0);
     out->quiescing = j_bool(root, "quiescing", false);
     mf__json_str(json_get(root, "error"), out->error, sizeof(out->error));
+    parse_sync(root, out);
 }
 
 void mf__apply_web_event(MfClient *mf, const JsonVal *data) {
@@ -137,4 +162,18 @@ MfError mf_cmd_web_confirm_decide(MfClient *mf, const char *confirm_id,
 
 MfError mf_cmd_web_revoke_all(MfClient *mf, MfOpId *op_out) {
     return mf__command(mf, "web.revoke_all", "{}", op_out);
+}
+
+MfError mf_cmd_web_sync_request(MfClient *mf, const char *host_id,
+                                MfOpId *op_out) {
+    char extra[128];
+    JsonWriter w;
+    json_init(&w, extra, sizeof(extra));
+    json_obj_open(&w, NULL);
+    json_str(&w, "action", host_id ? "start" : "cancel");
+    if (host_id) json_str(&w, "host_id", host_id);
+    json_obj_close(&w);
+    const char *doc = json_done(&w);
+    if (!doc) return MF_ERR_PROTOCOL;
+    return mf__command(mf, "web.sync_request", doc, op_out);
 }

@@ -167,6 +167,9 @@ MfError mf_cmd_web_pair_stop(MfClient *mf, MfOpId *op_out);
 MfError mf_cmd_web_confirm_decide(MfClient *mf, const char *confirm_id,
                                   bool approved, MfOpId *op_out);
 MfError mf_cmd_web_revoke_all(MfClient *mf, MfOpId *op_out);
+/* Asks a waiting app (MfSyncHost.id) to sync; NULL cancels the request. */
+MfError mf_cmd_web_sync_request(MfClient *mf, const char *host_id,
+                                MfOpId *op_out);
 
 /* Bluetooth A2DP receiver (btsink.*). */
 MfError mf_cmd_btsink_set(MfClient *mf, bool on, MfOpId *op_out);

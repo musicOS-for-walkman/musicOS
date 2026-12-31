@@ -288,7 +288,7 @@ void load_status(SettingsUI *s) {
         memset(&s->airplay, 0, sizeof(s->airplay));
         if (s->hooks.get_airplay) s->hooks.get_airplay(s->hooks.ctx, &s->airplay);
     }
-    if (s->page == PAGE_WEB) {
+    if (s->page == PAGE_WEB || s->page == PAGE_WEB_SYNC) {
         memset(&s->web, 0, sizeof(s->web));
         if (s->hooks.get_web) s->hooks.get_web(s->hooks.ctx, &s->web);
     }

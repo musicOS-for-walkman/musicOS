@@ -14,12 +14,13 @@ mod rpc_bridge;
 mod rpc_client;
 mod smoke;
 mod sync;
+mod sync_request;
 mod uploads;
 mod webui;
 
 use std::net::SocketAddr;
 use std::process::ExitCode;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, AtomicU64};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -34,6 +35,7 @@ use crate::media::MediaService;
 use crate::ratelimit::RateLimiter;
 use crate::rpc_bridge::RpcHandle;
 use crate::sync::SyncCoordinator;
+use crate::sync_request::{LeaseStep, REQUEST_LEASE_TTL_S};
 use crate::uploads::UploadManager;
 
 fn main() -> ExitCode {
@@ -129,6 +131,8 @@ async fn async_main(cfg: Config) -> ExitCode {
         media,
         uploads: Mutex::new(UploadManager::default()),
         sync: Mutex::new(SyncCoordinator::default()),
+        sync_requests: sync_request::new_shared(cfg.data_dir.clone()),
+        rpc_link: AtomicU64::new(0),
         web_root: cfg.web_root.clone(),
     });
 
@@ -160,7 +164,23 @@ async fn async_main(cfg: Config) -> ExitCode {
                         if trigger_scan {
                             let _ = janitor_state.rpc_handle().trigger_library_scan().await;
                         }
-                        if release_lease {
+                        let (asking, step) = {
+                            let auth = janitor_state.auth.lock().unwrap();
+                            let mut r = janitor_state.sync_requests.lock().unwrap();
+                            let step = r.maintain(|id| auth.agent_standing(id));
+                            (r.active(), step)
+                        };
+                        match step {
+                            LeaseStep::Renew => {
+                                janitor_state.rpc_handle().set_lease(REQUEST_LEASE_TTL_S);
+                            }
+                            LeaseStep::HandBack => {
+                                janitor_state.sync.lock().unwrap().mark_lease_held(true);
+                            }
+                            LeaseStep::None => {}
+                        }
+                        // A sync session may end before its request does.
+                        if release_lease && !asking {
                             janitor_state.rpc_handle().set_lease(0);
                         }
                     }
@@ -172,7 +192,12 @@ async fn async_main(cfg: Config) -> ExitCode {
         });
     }
 
-    let router = build_router(state);
+    tokio::spawn(sync_request::publish_loop(
+        Arc::clone(&state),
+        shutdown_rx.clone(),
+    ));
+
+    let router = build_router(Arc::clone(&state));
 
     let mut handles = Vec::with_capacity(listeners.len());
     for (bound, listener) in listeners {
@@ -193,6 +218,7 @@ async fn async_main(cfg: Config) -> ExitCode {
     wait_for_shutdown_signal().await;
     eprintln!("musicos-webd: shutdown signal received");
     let _ = shutdown_tx.send(true);
+    state.sync_requests.lock().unwrap().close();
     for h in handles {
         let _ = h.await;
     }
@@ -265,6 +291,8 @@ mod tests {
             media: MediaService::new(internal_root, sd_root),
             uploads: Mutex::new(UploadManager::default()),
             sync: Mutex::new(SyncCoordinator::default()),
+            sync_requests: sync_request::new_shared(dir.clone()),
+            rpc_link: AtomicU64::new(0),
             web_root: dir.join("web"),
         })
     }
@@ -1437,6 +1465,87 @@ mod tests {
                 .await
                 .unwrap();
             assert_eq!(blocked.status(), StatusCode::SERVICE_UNAVAILABLE);
+        });
+    }
+
+    #[test]
+    fn sync_requests_answer_the_waiting_app_over_http() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .unwrap();
+        rt.block_on(async {
+            use crate::auth::Scope;
+            let state = make_state(false);
+            let tok = mint_test_token(&state, "Desktop Sync", vec![Scope::Read, Scope::Write]);
+            let reader = mint_test_token(&state, "Reader", vec![Scope::Read]);
+            let app = build_router(Arc::clone(&state));
+            let post = |token: String, path: String, body: &'static str| {
+                let app = app.clone();
+                async move {
+                    app.oneshot(
+                        Request::builder()
+                            .method(Method::POST)
+                            .uri(path)
+                            .header(header::HOST, "127.0.0.1:8080")
+                            .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                            .header(header::CONTENT_TYPE, "application/json")
+                            .body(Body::from(body))
+                            .unwrap(),
+                    )
+                    .await
+                    .unwrap()
+                }
+            };
+            let wait = "/api/v1/sync/requests/wait".to_string();
+            let named = r#"{"name":"Desktop Sync (Studio)","timeout_s":20}"#;
+
+            let r = post(reader, wait.clone(), named).await;
+            assert_eq!(r.status(), StatusCode::FORBIDDEN);
+            let r = post("wmk_x_y".into(), wait.clone(), named).await;
+            assert_eq!(r.status(), StatusCode::UNAUTHORIZED);
+            assert!(state.sync_requests.lock().unwrap().report_doc()["hosts"] == serde_json::json!([]));
+
+            // Nothing pressed: the wait runs out.
+            let r = post(tok.clone(), wait.clone(), r#"{"timeout_s":1}"#).await;
+            assert!(body_json(r).await["request"].is_null());
+
+            // Pressed while the app waits: answered at once.
+            let started = std::time::Instant::now();
+            let waiting = tokio::spawn(post(tok.clone(), wait.clone(), named));
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let doc = state.sync_requests.lock().unwrap().report_doc();
+            assert_eq!(doc["hosts"][0]["ready"], 1);
+            assert_eq!(doc["hosts"][0]["name"], "Desktop Sync (Studio)");
+            let host = doc["hosts"][0]["id"].as_str().unwrap().to_string();
+            sync_request::on_device_event(
+                &state,
+                &serde_json::json!({"action": "start", "host_id": host}),
+            );
+            let j = body_json(waiting.await.unwrap()).await;
+            let id = j["request"]["id"].as_str().unwrap().to_string();
+            assert!(started.elapsed() < Duration::from_secs(5));
+
+            let report = format!("/api/v1/sync/requests/{id}");
+            let r = post(tok.clone(), report.clone(), r#"{"state":"waiting"}"#).await;
+            assert!(r.status().is_client_error(), "not a state an app can set");
+            let r = post(tok.clone(), report.clone(), r#"{"state":"syncing","done":1,"total":3}"#).await;
+            assert_eq!(r.status(), StatusCode::OK);
+            sync_request::on_device_event(&state, &serde_json::json!({"action": "cancel"}));
+            let r = post(tok.clone(), report, r#"{"state":"syncing"}"#).await;
+            assert_eq!(r.status(), StatusCode::GONE);
+
+            // An app that hangs up is no longer counted as waiting.
+            let waiting = tokio::spawn(post(tok.clone(), wait.clone(), named));
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            waiting.abort();
+            let _ = waiting.await;
+            // Stopping the service does not have to outlast a wait.
+            let waiting = tokio::spawn(post(tok, wait, named));
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            state.sync_requests.lock().unwrap().close();
+            let r = tokio::time::timeout(Duration::from_secs(2), waiting).await;
+            assert_eq!(r.unwrap().unwrap().status(), StatusCode::OK);
         });
     }
 

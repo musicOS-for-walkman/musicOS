@@ -130,6 +130,26 @@ typedef struct {
     char error[128];
 } SettingsAirplayStatus;
 
+/* Copies of MfSyncHost / MfSyncRequest: mf_view.h explains the values. */
+#define SETTINGS_SYNC_HOSTS_MAX 8
+typedef struct {
+    char id[32];
+    char name[64];
+    int ready;
+    int expired;
+    long long last_seen;
+} SettingsSyncHost;
+
+typedef struct {
+    char host_id[32];
+    char name[64];
+    char state[16];
+    char reason[16];
+    char message[96];
+    int done;
+    int total;
+} SettingsSyncRequest;
+
 typedef struct {
     int available;
     char mode[16];          /* "off" | "lan" | "tunnel" */
@@ -148,6 +168,9 @@ typedef struct {
     int lease_remaining_s;
     int quiescing;
     char error[128];
+    int sync_host_count;
+    SettingsSyncHost sync_hosts[SETTINGS_SYNC_HOSTS_MAX];
+    SettingsSyncRequest sync_request;
 } SettingsWebStatus;
 
 typedef struct {
@@ -290,6 +313,7 @@ typedef struct {
     int (*web_pair_start)(void *ctx);
     int (*web_pair_stop)(void *ctx);
     int (*web_revoke_all)(void *ctx);
+    int (*web_sync)(void *ctx, const char *host_id);    /* NULL cancels */
 
     /* Region, timezone, locale, clock format and NTP sync (region.*). */
     int (*region_set)(void *ctx, const char *timezone, int clock_24h,

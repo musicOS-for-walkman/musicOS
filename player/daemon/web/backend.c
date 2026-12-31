@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 #include "daemon/web/backend.h"
 #include "daemon/web/revoke.h"
+#include "daemon/web/sync_hosts.h"
 #include "daemon/rpc/rpc_internal.h"
 #include "shared/fsutil.h"
 #include "shared/log.h"
@@ -213,6 +214,7 @@ static int child_is_alive(void) {
     g_web.child_pid = -1;
     g_web.bound_ip[0] = 0;
     g_web.lease_active = 0;
+    web_sync_hosts_reset();
     avahi_unpublish();
     return 0;
 }
@@ -237,6 +239,7 @@ static void stop_child(int force_fast) {
             (void)waitpid(pid, &st, 0);
             g_web.child_pid = -1;
         }
+        web_sync_hosts_reset();
     }
     g_web.bound_ip[0] = 0;
     g_web.lease_active = 0;

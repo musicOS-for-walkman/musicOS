@@ -1,6 +1,6 @@
 //! Axum HTTP router, Host/Origin/CSRF security guards, and P1 auth endpoints (ADR-0103).
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -27,6 +27,7 @@ use crate::media::{MediaService, RootKind};
 use crate::ratelimit::RateLimiter;
 use crate::rpc_bridge::{RpcBridgeError, RpcHandle};
 use crate::sync::{SyncCoordinator, UploadTokenError};
+use crate::sync_request::{self, SyncRequests};
 use crate::uploads::UploadManager;
 use crate::webui;
 
@@ -44,6 +45,9 @@ pub struct AppState {
     pub media: MediaService,
     pub uploads: Mutex<UploadManager>,
     pub sync: Mutex<SyncCoordinator>,
+    pub sync_requests: Mutex<SyncRequests>,
+    /// Counts connections to musicosd, which forgets the sync apps when webd goes.
+    pub rpc_link: AtomicU64,
     pub web_root: std::path::PathBuf,
 }
 
@@ -54,6 +58,7 @@ impl AppState {
         // so `musicosd` never hits `EBUSY` during UMS / SD unmount (ADR-0103 D5).
         let _ = self.uploads.lock().unwrap().abort_all_for_quiesce();
         self.sync.lock().unwrap().clear_for_quiesce();
+        self.sync_requests.lock().unwrap().fail("storage");
     }
 
     pub fn set_rpc_handle(&self, handle: RpcHandle) {
@@ -205,6 +210,8 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/v1/sync/plan", post(api_p2::post_sync_plan))
         .route("/api/v1/sync/begin", post(api_p2::post_sync_begin))
         .route("/api/v1/sync/status", get(api_p2::get_sync_status))
+        .route("/api/v1/sync/requests/wait", post(sync_request::post_wait))
+        .route("/api/v1/sync/requests/{id}", post(sync_request::post_report))
         .route(
             "/api/v1/sync/{id}",
             delete(api_p2::delete_sync_cancel),
@@ -382,7 +389,12 @@ fn authenticate(
         && let Some(token) = authz.strip_prefix("Bearer ")
     {
         let mut store = state.auth.lock().unwrap();
-        return store.verify_bearer(token.trim()).map_err(auth_err_resp);
+        let res = store.verify_bearer(token.trim());
+        drop(store);
+        if let Ok(ref ctx) = res {
+            state.sync_requests.lock().unwrap().heard(&ctx.session_id);
+        }
+        return res.map_err(auth_err_resp);
     }
 
     if let Some(cookie) = extract_cookie(headers, "wm_sid") {

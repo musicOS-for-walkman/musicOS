@@ -71,6 +71,8 @@ const SettingsPageDef SETTINGS_PAGE_DEFS[] = {
       SETTINGS_PAGE_AIRPLAY, { PAGE_ROOT }, 1 },
     { PAGE_WEB, STR_SET_PAGE_WEB, STR_NONE, build_web, refresh_web,
       SETTINGS_PAGE_WEB, { PAGE_ROOT }, 1 },
+    { PAGE_WEB_SYNC, STR_SET_PAGE_WEB_SYNC, STR_NONE, build_web_sync,
+      refresh_web_sync, SETTINGS_PAGE_WEB, { PAGE_ROOT, PAGE_WEB }, 2 },
     { PAGE_BT_PAIR, STR_SET_PAGE_BT_PAIR, STR_NONE, build_bt_pair, NULL,
       SETTINGS_PAGE_BT | SETTINGS_PAGE_TEXT, { PAGE_ROOT }, 1 },
     { PAGE_BT_SOURCE, STR_SET_PAGE_BT_SOURCE, STR_NONE, build_bt_source, NULL,

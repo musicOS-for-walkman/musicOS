@@ -319,6 +319,30 @@ typedef struct MfAirplayView {
     char error[MF_MAX_EXT_ERROR];
 } MfAirplayView;
 
+/* An app that waits for a sync request from this device (RFC-0008). */
+#define MF_MAX_SYNC_HOSTS 8
+typedef struct MfSyncHost {
+    char id[32];
+    char name[64];
+    bool ready;                     /* connected and waiting now */
+    bool expired;                   /* has to be paired again */
+    int64_t last_seen;              /* unix seconds; 0 while connected */
+} MfSyncHost;
+
+/* The current or last request.  state: "" (none) | "waiting" | "syncing" |
+ * "confirm" (the app asks on the computer) | "done" | "failed".
+ * reason, for "failed": "no_answer" | "lost" | "storage" | "cancelled" |
+ * "revoked" | "app" (message is the app's own text). */
+typedef struct MfSyncRequest {
+    char host_id[32];
+    char name[64];
+    char state[16];
+    char reason[16];
+    char message[96];
+    int32_t done;
+    int32_t total;                  /* 0 = not known */
+} MfSyncRequest;
+
 /* Web / MCP HTTP service state (web.get + web.changed, ADR-0103). */
 typedef struct MfWebView {
     bool present;
@@ -347,6 +371,9 @@ typedef struct MfWebView {
     int32_t lease_remaining_s;
     bool quiescing;
     char error[128];
+    int32_t sync_host_count;
+    MfSyncHost sync_hosts[MF_MAX_SYNC_HOSTS];
+    MfSyncRequest sync_request;
 } MfWebView;
 
 typedef struct MfBtSinkPeer {

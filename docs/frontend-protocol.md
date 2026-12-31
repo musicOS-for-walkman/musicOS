@@ -161,7 +161,7 @@ Request parameters: `protocol_version: 2` (integer, must equal `2`), `client` (s
 | `airplay.scan` | W | Trigger mDNS `_airplay._tcp.local.` discovery |
 | `airplay.connect` | W | Connect to AirPlay receiver (`id`, optional `pin` never echoed or logged) |
 | `airplay.disconnect` | W | Disconnect AirPlay session and restore onboard output |
-| `web.get` | R | Web/MCP service status (mode, running state, URLs, pairing code, pending confirm, active lease) |
+| `web.get` | R | Web/MCP service status (mode, running state, URLs, pairing code, pending confirm, active lease, `sync_hosts`, `sync_request`) |
 | `web.set_mode` | W | Set exposure mode (`off` / `lan` / `tunnel`; `primary` / `controller` only) |
 | `web.set_high_security` | W | Toggle High Security confirmation mode (`on: 0\|1`, default `1`; `primary` / `controller` only) |
 | `web.pair_start` | W | Generate 8-digit one-time browser pairing code (5 min TTL; `primary` / `controller` only) |
@@ -171,6 +171,8 @@ Request parameters: `protocol_version: 2` (integer, must equal `2`), `client` (s
 | `web.revoke_all` | W | Revoke all browser sessions and agent tokens, also while the web service is off or starting (`primary` / `controller` only) |
 | `web.lease` | R* | Renew or release temporary `power_inhibit_mem` lease (`ttl_s: 0..600`; `webd` role only) |
 | `web.quiesce_ack` | R* | Acknowledge storage quiesce and handle release (`quiesce_id`; `webd` role only) |
+| `web.sync_hosts` | R* | Replace the list of sync apps and the current request: `hosts` (≤ 8 of `id` / `name` / `ready` / `expired` / `last_seen`), `request` or null (`webd` role only; [RFC-0008](rfcs/0008-device-sync-requests.md)) |
+| `web.sync_request` | W | `action: start` with `host_id`, or `action: cancel` (`primary` / `controller` only) |
 | `btsink.get` | R | Bluetooth A2DP Receiver status |
 | `btsink.set` | W | Toggle Bluetooth Receiver or select codec |
 | `btsink.forget` | W | Remove paired receiver peer (`address`) |
@@ -239,6 +241,7 @@ Wire format (no `id` field):
 | `web.confirm_result` | Confirmation decided or expired | `confirm_id`, `decision` (`approved` / `denied` / `expired`) |
 | `web.quiesce` | Storage quiesce requested before UMS/unmount | `quiesce_id`, `storage_busy` |
 | `web.revoke_all` | All sessions/tokens revoked on device | `reason` |
+| `web.sync_request` | Sync or Cancel pressed on the device | `action` (`start` / `cancel`), `host_id` for `start` |
 | `eq.changed` | EQ curve, clock family, or apply state change | Same shape as `eq.get` |
 | `dsp.changed` | DSP enabled state, active provider, per-effect effective state, bypass reason, rate, error, or params change | Same shape as `dsp.get` |
 | `power.battery` | Sampled fuel-gauge update | Percentage, millivolts, charging state |

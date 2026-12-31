@@ -98,7 +98,8 @@ int rpc_method_is_mutating(const char *method) {
     if (!strcmp(method, "frontend.ack") ||
         !strcmp(method, "web.lease") ||
         !strcmp(method, "web.confirm_request") ||
-        !strcmp(method, "web.quiesce_ack"))
+        !strcmp(method, "web.quiesce_ack") ||
+        !strcmp(method, "web.sync_hosts"))
         return 0;
     return !strncmp(method, "playback.", 9) ||
            !strncmp(method, "queue.", 6) ||

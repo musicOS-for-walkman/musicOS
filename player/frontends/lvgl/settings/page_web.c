@@ -3,6 +3,7 @@
  * Exposes:
  *   - 3-mode selector: Off / LAN (plain HTTP, trusted LAN only) / Tunnel (loopback)
  *   - Live URL, mDNS .local URL, running/quiescing/lease status & warnings
+ *   - Sync Now row (page_web_sync.c)
  *   - Browser pairing flow: 8-digit code, countdown, URL, and native lv_qrcode
  *   - High-security toggle (device confirmation modal for Agent/manual tokens)
  *   - One-tap "Revoke All Sessions" with confirmation dialog
@@ -57,7 +58,7 @@ static int web_status_struct_equal(const SettingsWebStatus *a,
         strcmp(a->pair_code, b->pair_code) ||
         strcmp(a->pair_url, b->pair_url) || strcmp(a->error, b->error))
         return 0;
-    return 1;
+    return web_sync_equal(a, b);
 }
 
 void web_close_modals(SettingsUI *s) {
@@ -258,6 +259,9 @@ void build_web(SettingsUI *s) {
             ui_label_dot(el, UI_SCREEN_W - 84, 26, LV_TEXT_ALIGN_LEFT);
         }
         y += card_h + 14;
+
+        y = add_section(s, y, TR(STR_WSYNC_SEC));
+        y = web_sync_add_row(s, y) + 12;
 
         y = add_section(s, y, TR(STR_WEB_SEC_PAIR));
         if (w->pair_active && w->pair_code[0]) {

@@ -344,12 +344,6 @@ static int settings_airplay_enable_cb(void *ctx, int on) { return periph_airplay
 static int settings_airplay_scan_cb(void *ctx) { return periph_airplay_cmd((PlayerUI *)ctx, 1, NULL, NULL, 0); }
 static int settings_airplay_connect_cb(void *ctx, const char *id, const char *pin) { return periph_airplay_cmd((PlayerUI *)ctx, 2, id, pin, 0); }
 static int settings_airplay_disconnect_cb(void *ctx) { return periph_airplay_cmd((PlayerUI *)ctx, 3, NULL, NULL, 0); }
-static void settings_get_web_cb(void *ctx, SettingsWebStatus *st) { periph_web_status((PlayerUI *)ctx, st); }
-static int settings_web_set_mode_cb(void *ctx, const char *mode) { return periph_web_cmd((PlayerUI *)ctx, 0, mode, 0); }
-static int settings_web_set_high_sec_cb(void *ctx, int on) { return periph_web_cmd((PlayerUI *)ctx, 1, NULL, on); }
-static int settings_web_pair_start_cb(void *ctx) { return periph_web_cmd((PlayerUI *)ctx, 2, NULL, 0); }
-static int settings_web_pair_stop_cb(void *ctx) { return periph_web_cmd((PlayerUI *)ctx, 3, NULL, 0); }
-static int settings_web_revoke_all_cb(void *ctx) { return periph_web_cmd((PlayerUI *)ctx, 4, NULL, 0); }
 static void settings_get_region_cb(void *ctx, SettingsRegionStatus *st) { periph_region_status((PlayerUI *)ctx, st); }
 static int settings_region_set_cb(void *ctx, const char *tz, int c24, int ntp) { return periph_region_set((PlayerUI *)ctx, tz, c24, ntp); }
 static int settings_region_set_sb_clock_cb(void *ctx, int on) { return periph_region_set_statusbar_clock((PlayerUI *)ctx, on); }
@@ -448,6 +442,7 @@ void player_ui_open_settings(PlayerUI *ui, const char *page) {
             .web_pair_start = settings_web_pair_start_cb,
             .web_pair_stop = settings_web_pair_stop_cb,
             .web_revoke_all = settings_web_revoke_all_cb,
+            .web_sync = settings_web_sync_cb,
             .region_set = settings_region_set_cb,
             .region_set_statusbar_clock = settings_region_set_sb_clock_cb,
             .region_set_locale = settings_region_set_locale_cb,

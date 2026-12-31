@@ -64,6 +64,7 @@ typedef enum {
     PAGE_WIFI,
     PAGE_AIRPLAY,
     PAGE_WEB,
+    PAGE_WEB_SYNC,
     PAGE_BT_PAIR,
     PAGE_BT_SOURCE,
     PAGE_BT_SINK,
@@ -372,6 +373,10 @@ typedef struct {              /* PAGE_WEB */
     int updating;
 } SettingsWebRefs;
 
+typedef struct {              /* PAGE_WEB_SYNC */
+    lv_obj_t *detail;
+} SettingsWebSyncRefs;
+
 typedef struct {              /* PAGE_REGION / LANG / TZ / TIME */
     SettingsRow lang_row;
     SettingsRow clock_row;
@@ -484,6 +489,7 @@ struct SettingsUI {
         SettingsWifiRefs wifi;
         SettingsAirplayRefs airplay;
         SettingsWebRefs web;
+        SettingsWebSyncRefs web_sync;
         SettingsRegionRefs region;
         SettingsAdvancedRefs advanced;
         SettingsOptRefs opt;
@@ -648,6 +654,11 @@ int  airplay_modal_active(const SettingsUI *s);
 int  airplay_handle_back(SettingsUI *s);
 void build_web(SettingsUI *s);
 void refresh_web(SettingsUI *s);
+/* page_web_sync.c: the row on the Web & Sync page returns the y below it. */
+void build_web_sync(SettingsUI *s);
+void refresh_web_sync(SettingsUI *s);
+int  web_sync_add_row(SettingsUI *s, int y);
+int  web_sync_equal(const SettingsWebStatus *a, const SettingsWebStatus *b);
 void web_close_modals(SettingsUI *s);
 int  web_modal_active(const SettingsUI *s);
 int  web_handle_back(SettingsUI *s);

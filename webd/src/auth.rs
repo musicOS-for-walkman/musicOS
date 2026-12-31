@@ -139,6 +139,14 @@ impl AuthContext {
     }
 }
 
+/// Where the token of a paired app stands, without using it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentStanding {
+    Valid,
+    /// Revoked, run out or unknown.
+    Gone,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AuthError {
     PairingRequired,
@@ -435,6 +443,23 @@ impl AuthStore {
             scopes: rec.scopes.clone(),
             csrf_token: rec.csrf_token.clone(),
         })
+    }
+
+    pub fn agent_standing(&self, id: &str) -> AgentStanding {
+        match self.sessions.get(id) {
+            Some(r)
+                if r.kind == CredentialKind::Agent
+                    && !r.revoked
+                    && unix_now() < r.expires_at =>
+            {
+                AgentStanding::Valid
+            }
+            _ => AgentStanding::Gone,
+        }
+    }
+
+    pub fn agent_expiry(&self, id: &str) -> Option<u64> {
+        self.sessions.get(id).map(|r| r.expires_at)
     }
 
     pub fn request_agent(

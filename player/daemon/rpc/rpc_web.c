@@ -3,14 +3,16 @@
  *
  * Role isolation is strictly two-way:
  *   - User/UI management (`web.set_mode`, `web.set_high_security`,
- *     `web.pair_start/stop`, `web.confirm_decide`, `web.revoke_all`) is
+ *     `web.pair_start/stop`, `web.confirm_decide`, `web.revoke_all`,
+ *     `web.sync_request`) is
  *     permitted ONLY for `primary` / `controller` — NEVER `webd`.
- *   - Service callbacks (`web.lease`, `web.confirm_request`, `web.quiesce_ack`)
- *     are permitted ONLY for `webd` (verified via SO_PEERCRED).
+ *   - Service callbacks (`web.lease`, `web.confirm_request`, `web.quiesce_ack`,
+ *     `web.sync_hosts`) are permitted ONLY for `webd` (verified via SO_PEERCRED).
  */
 #define _GNU_SOURCE
 #include "daemon/rpc/rpc_internal.h"
 #include "daemon/web/backend.h"
+#include "daemon/web/sync_hosts.h"
 
 #include <errno.h>
 #include <stdio.h>
@@ -49,6 +51,7 @@ static void write_snapshot_obj(JsonWriter *out, const WebSnapshot *s) {
     json_int(out, "lease_remaining_s", s->lease_remaining_s);
     json_int(out, "quiescing", s->quiescing);
     json_str(out, "error", s->error);
+    web_sync_hosts_write(out);
     json_obj_close(out);
 }
 
@@ -56,7 +59,7 @@ void rpc_web_emit_changed(RpcServer *srv) {
     if (!srv) return;
     WebSnapshot snap;
     web_backend_snapshot(&snap);
-    char doc[1536];
+    char doc[6144];             /* eight sync apps with escaped names */
     JsonWriter w;
     json_init(&w, doc, sizeof(doc));
     write_snapshot_obj(&w, &snap);
@@ -296,6 +299,65 @@ static int m_web_quiesce_ack(RpcServer *srv, RpcClient *c,
     return 0;
 }
 
+/* The apps that wait for a request, from musicos-webd (RFC-0008). */
+static int m_web_sync_hosts(RpcServer *srv, RpcClient *c, const JsonVal *params,
+                            JsonWriter *out, const char **code, const char **msg) {
+    if (require_webd_role(c, code, msg) != 0) return -1;
+    if (web_sync_hosts_update(params) != 0) {
+        fail(code, msg, "BAD_PARAMS", "invalid sync host list");
+        return -1;
+    }
+    rpc_web_emit_changed(srv);
+    json_obj_open(out, NULL);
+    json_bool(out, "ok", 1);
+    json_obj_close(out);
+    return 0;
+}
+
+/* Sync or Cancel, pressed on the device: musicos-webd passes it on. */
+static int m_web_sync_request(RpcServer *srv, RpcClient *c, const JsonVal *params,
+                              JsonWriter *out, const char **code, const char **msg) {
+    (void)c;
+    char action[16] = "", host[32] = "";
+    (void)json_str_to(params ? json_get(params, "action") : NULL, action, sizeof(action));
+    (void)json_str_to(params ? json_get(params, "host_id") : NULL, host, sizeof(host));
+    int start = !strcmp(action, "start");
+    if (!start && strcmp(action, "cancel") != 0) {
+        fail(code, msg, "BAD_PARAMS", "action must be start or cancel");
+        return -1;
+    }
+    WebSnapshot snap;
+    web_backend_snapshot(&snap);
+    if (start) {
+        if (!snap.running || snap.quiescing) {
+            fail(code, msg, "BUSY", "web service is not running");
+            return -1;
+        }
+        int rc = web_sync_hosts_start(host);
+        if (rc == -EBUSY) {
+            fail(code, msg, "BUSY", "another sync request is active");
+            return -1;
+        }
+        if (rc != 0) {
+            fail(code, msg, "BAD_PARAMS", "unknown sync app, or its approval expired");
+            return -1;
+        }
+    }
+    char ev[96];
+    JsonWriter ew;
+    json_init(&ew, ev, sizeof(ev));
+    json_obj_open(&ew, NULL);
+    json_str(&ew, "action", action);
+    if (start) json_str(&ew, "host_id", host);
+    json_obj_close(&ew);
+    if (json_done(&ew)) rpc_server_emit(srv, "web.sync_request", ev);
+    rpc_web_emit_changed(srv);
+    json_obj_open(out, NULL);
+    json_bool(out, "ok", 1);
+    json_obj_close(out);
+    return 0;
+}
+
 const RpcMethod rpc_web_methods[] = {
     { "web.get",               m_web_get },
     { "web.set_mode",          m_web_set_mode },
@@ -307,5 +369,7 @@ const RpcMethod rpc_web_methods[] = {
     { "web.revoke_all",        m_web_revoke_all },
     { "web.lease",             m_web_lease },
     { "web.quiesce_ack",       m_web_quiesce_ack },
+    { "web.sync_hosts",        m_web_sync_hosts },
+    { "web.sync_request",      m_web_sync_request },
     { NULL, NULL },
 };

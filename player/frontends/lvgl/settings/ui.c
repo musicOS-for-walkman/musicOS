@@ -364,8 +364,7 @@ static SettingsPage page_from_name(const char *name, int *option_kind) {
     if (!strcmp(name, "storage") || !strcmp(name, "settings-storage")) return PAGE_STORAGE;
     if (!strcmp(name, "stats") || !strcmp(name, "storage-stats") ||
         !strcmp(name, "settings-stats")) return PAGE_STATS;
-    if (!strcmp(name, "ignored") || !strcmp(name, "settings-ignored"))
-        return PAGE_IGNORED;
+    if (!strcmp(name, "ignored") || !strcmp(name, "settings-ignored")) return PAGE_IGNORED;
     if (!strcmp(name, "region") || !strcmp(name, "settings-region")) return PAGE_REGION;
     if (!strcmp(name, "region-lang") || !strcmp(name, "language") ||
         !strcmp(name, "settings-language"))
@@ -435,6 +434,7 @@ static SettingsPage page_from_name(const char *name, int *option_kind) {
     if (!strcmp(name, "bluetooth-auto-off") || !strcmp(name, "bt-auto-off")) return PAGE_BT_AUTO_OFF;
     if (!strcmp(name, "wifi") || !strcmp(name, "settings-wifi")) return PAGE_WIFI;
     if (!strcmp(name, "airplay") || !strcmp(name, "settings-airplay")) return PAGE_AIRPLAY;
+    if (!strcmp(name, "web-sync")) return PAGE_WEB_SYNC;
     if (!strcmp(name, "web") || !strcmp(name, "settings-web")) return PAGE_WEB;
     if (!strncmp(name, "bluetooth-", 10) || !strncmp(name, "settings-bluetooth-", 19) ||
         !strncmp(name, "bt-", 3) || !strncmp(name, "settings-bt-", 12)) return PAGE_BT_PAIR;

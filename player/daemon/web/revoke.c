@@ -1,6 +1,7 @@
 /* daemon/web/revoke.c - see revoke.h. */
 #define _GNU_SOURCE
 #include "daemon/web/revoke.h"
+#include "daemon/web/sync_hosts.h"
 #include "shared/log.h"
 
 #include <errno.h>
@@ -20,6 +21,8 @@ static int remove_file(const char *dir, const char *name) {
 }
 
 int web_revoke_stored(const char *data_dir) {
+    web_sync_hosts_clear();
+    (void)remove_file(data_dir, "sync_hosts.json");
     int rc = remove_file(data_dir, "sessions.json");
     if (rc == 0) {
         /* A power cut must not bring the file back. */

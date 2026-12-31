@@ -6,8 +6,8 @@
 #ifndef PLAYER_DAEMON_WEB_REVOKE_H
 #define PLAYER_DAEMON_WEB_REVOKE_H
 
-/* Delete every stored approval.  musicos-webd must be stopped.  Returns 0
- * once no approval is left on disk, or -errno. */
+/* Delete every stored approval and forget the sync apps.  musicos-webd must be
+ * stopped.  Returns 0 once no approval is left on disk, or -errno. */
 int web_revoke_stored(const char *data_dir);
 
 #endif /* PLAYER_DAEMON_WEB_REVOKE_H */

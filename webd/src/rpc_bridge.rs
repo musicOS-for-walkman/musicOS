@@ -210,6 +210,7 @@ async fn run_session(
                     "web.confirm_result",
                     "web.quiesce",
                     "web.revoke_all",
+                    "web.sync_request",
                     "library.changed"
                 ]
             }
@@ -239,6 +240,8 @@ async fn run_session(
     if let Some(res) = init_resp.get("result") {
         apply_web_snapshot(state, res);
     }
+    // A new connection: musicosd has to be told about the sync apps again.
+    state.rpc_link.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
 
     let mut pending_confirm: HashMap<u64, oneshot::Sender<Result<(), RpcBridgeError>>> =
         HashMap::new();
@@ -470,7 +473,10 @@ fn handle_event(state: &Arc<AppState>, ev: &str, data: &Value) {
                 .unwrap_or("device_ui");
             let mut auth = state.auth.lock().unwrap();
             auth.revoke_all(reason);
+            drop(auth);
+            state.sync_requests.lock().unwrap().forget_all();
         }
+        "web.sync_request" => crate::sync_request::on_device_event(state, data),
         _ => {}
     }
 }
