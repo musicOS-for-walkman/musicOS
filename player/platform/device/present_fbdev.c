@@ -315,13 +315,19 @@ int present_gpu_readback_bgra(void *dst, int w, int h) {
 }
 
 void present_gpu_end(void) {
-    /* eglSwapBuffers already flushes and waits for the frame; an explicit
-     * glFinish only busy-waits on the CPU (measured 3.5 ms/frame). */
+    /* Finish GPU rendering before eglSwapBuffers() so Mali's backbuffer is
+     * complete before FBIOPAN_DISPLAY hands it to MTKFB OVL->WDMA (matching
+     * present_frame() / present_commit()).  Do not call MTKFB_VSYNC_IOCTL
+     * before swap: in DSI VDO mode FBIOPAN_DISPLAY already synchronizes to
+     * the hardware target-line/VSYNC cadence, so an extra VSYNC wait before
+     * swap misses the target line and halves the frame rate to 30 fps. */
     double t0 = present__now_ms();
-    eglSwapBuffers(present__fb.dpy, present__fb.surf);
+    glFinish();
     double t1 = present__now_ms();
-    present_t_draw = 0;
-    present_t_swap = t1 - t0;
+    eglSwapBuffers(present__fb.dpy, present__fb.surf);
+    double t2 = present__now_ms();
+    present_t_draw = t1 - t0;
+    present_t_swap = t2 - t1;
     present__fb.gpu_frames++;
 }
 
