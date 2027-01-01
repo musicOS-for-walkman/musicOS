@@ -75,7 +75,10 @@ lv_draw_buf_t *home_cover_snapshot_cb(void *ctx, int size)
 int home_moving_cb(void *ctx)
 {
     PlayerUI *ui = (PlayerUI *)ctx;
-    return ui && ui->pull ? pull_is_moving(ui->pull) : 0;
+    if (!ui) return 0;
+    if (ui->pull && pull_is_moving(ui->pull)) return 1;
+    lv_obj_t *tiles = ui->quick ? quick_menu_tiles(ui->quick) : NULL;
+    return tiles && lv_obj_is_scrolling(tiles) ? 1 : 0;
 }
 
 /* The transport progress bar and elapsed label advance while audio plays, so
@@ -152,7 +155,7 @@ int home_gpu_start(PlayerUI *ui)
     src.quick_header = quick_menu_header(ui->quick);
     src.quick_tiles = quick_menu_tiles(ui->quick);
     src.tile_count = quick_menu_tile_count(ui->quick);
-    if (src.tile_count > GPU_HOME_MAX_TILES) src.tile_count = GPU_HOME_MAX_TILES;
+    if (src.tile_count > QUICK_TILE_SLOTS) src.tile_count = QUICK_TILE_SLOTS;
     for (int i = 0; i < src.tile_count; i++)
         src.quick_tile[i] = quick_menu_tile(ui->quick, i);
     src.mini = mini_player_obj(ui->mini);

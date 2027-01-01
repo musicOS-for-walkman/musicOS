@@ -182,6 +182,9 @@ QuickMenu *quick_menu_create(lv_obj_t *parent, const UiFonts *fonts,
 
     m->tiles = ui_obj_new(layer, 0, 36, 432, UI_QUICK_H_COMPACT - 36);
     lv_obj_add_flag(m->tiles, LV_OBJ_FLAG_CLICKABLE);
+    /* Top overscroll in mini belongs to the 3-stage pull sheet, not elastic
+     * rubber-banding inside the tile container. */
+    lv_obj_clear_flag(m->tiles, LV_OBJ_FLAG_SCROLL_ELASTIC);
     lv_obj_set_scroll_dir(m->tiles, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(m->tiles, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_style_pad_bottom(m->tiles, 16, 0);
@@ -197,15 +200,14 @@ void quick_menu_set_scrollable(QuickMenu *m, int on) {
     if (on) {
         lv_obj_add_flag(m->tiles, LV_OBJ_FLAG_SCROLLABLE);
         ui_mark_interactive(m->tiles);
-        lv_obj_scroll_to_y(m->tiles, 0, LV_ANIM_OFF);
     } else {
-        lv_obj_scroll_to_y(m->tiles, 0, LV_ANIM_OFF);
+        lv_obj_stop_scroll_anim(m->tiles);
         lv_obj_clear_flag(m->tiles, LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_clear_flag(m->tiles, LV_OBJ_FLAG_USER_1);
     }
 }
 
-void quick_menu_set_pull(QuickMenu *m, double pull, int dragging) {
+void quick_menu_set_pull(QuickMenu *m, double pull, int moving) {
     if (!m) return;
     double e = pull > 0 ? pull : 0;
     double mi = pull < 0 ? -pull : 0;
@@ -228,11 +230,18 @@ void quick_menu_set_pull(QuickMenu *m, double pull, int dragging) {
     int tiles_h = quick_h - 36;
     lv_obj_set_height(m->tiles, tiles_h);
 
-    /* Do not let the list consume the tail of the pull gesture that is
-     * currently moving the menu. Enabling it mid-drag scrolls the rows and
-     * leaves a gap under the header. Enable only after release. */
-    int want_scroll = mi >= 0.5 && !dragging;
+    /* Only enable list scrolling once settled in mini. Keeping it off during
+     * drags and snap animations prevents LVGL's scroll handler from fighting
+     * the pull gesture or toggling mid-snap. */
+    int want_scroll = mi >= 0.995 && !moving;
     quick_menu_set_scrollable(m, want_scroll);
+
+    /* Reset scroll position only after settling out of mini so dragging the
+     * header (or cancelling back into mini) never snaps the rows on frame 1. */
+    if (!moving && mi < 0.5 && !lv_obj_is_scrolling(m->tiles) &&
+        lv_obj_get_scroll_y(m->tiles) != 0) {
+        lv_obj_scroll_to_y(m->tiles, 0, LV_ANIM_OFF);
+    }
 
     double tiles_opa = 1.0 - (e > 0.30 ? (e - 0.30) * 2.2 : 0);
     if (tiles_opa < 0) tiles_opa = 0;

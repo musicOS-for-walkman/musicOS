@@ -16,8 +16,7 @@
 #define PLAYER_UI_GPU_HOME_H
 
 #include "lvgl/lvgl.h"
-
-#define GPU_HOME_MAX_TILES 15
+#include "frontends/lvgl/page/home_tiles.h"
 
 typedef struct {
     lv_obj_t *view;
@@ -47,7 +46,7 @@ typedef struct {
     lv_obj_t *quick_layer;
     lv_obj_t *quick_header;
     lv_obj_t *quick_tiles;
-    lv_obj_t *quick_tile[GPU_HOME_MAX_TILES];
+    lv_obj_t *quick_tile[QUICK_TILE_SLOTS];
     int tile_count;
     lv_obj_t *mini;
 

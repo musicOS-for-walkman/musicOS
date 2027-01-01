@@ -44,9 +44,9 @@ void quick_menu_set_layout(QuickMenu *m, const HomeTiles *layout);
 void quick_menu_show_more(QuickMenu *m, int on);
 
 /* Position, height, tile scroll gate and fade for the current pull value.
- * `dragging` suppresses the scrollable flag mid-gesture: enabling it while the
- * menu is still travelling scrolls the rows and leaves a gap under the header. */
-void quick_menu_set_pull(QuickMenu *m, double pull, int dragging);
+ * `moving` suppresses the scrollable flag while a drag or snap animation is in
+ * flight so the list only scrolls once settled in mini. */
+void quick_menu_set_pull(QuickMenu *m, double pull, int moving);
 
 /* Enables or disables the tile list's own scrolling.  The gesture turns it off
  * when a drag starts on a tile so the list does not swallow the movement. */

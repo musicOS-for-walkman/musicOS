@@ -102,7 +102,7 @@ static int g_idle_pass_done;
 /* display_lvgl_dirty_seq() value at the end of the last presented frame. */
 static unsigned g_seen_dirty;
 static int is_mask(PartKind k);
-static Part g_parts[PART_COUNT + GPU_HOME_MAX_TILES];
+static Part g_parts[PART_COUNT + QUICK_TILE_SLOTS];
 static int g_part_count;
 
 static double cpu_ms(void)
@@ -337,7 +337,7 @@ static void build_parts(void)
     add_part(PART_CONTROLS, g_src.transport_controls, g_src.player_layer, 100.0);
     add_part(PART_QHEADER, g_src.quick_header, g_src.quick_layer, 2000.0);
     int n = g_src.tile_count;
-    if (n > GPU_HOME_MAX_TILES) n = GPU_HOME_MAX_TILES;
+    if (n > QUICK_TILE_SLOTS) n = QUICK_TILE_SLOTS;
     for (int i = 0; i < n; i++)
         add_part(PART_TILES, g_src.quick_tile[i], g_src.quick_tiles, 2000.0);
     add_part(PART_MINI, g_src.mini, NULL, 100.0);
