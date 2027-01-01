@@ -51,15 +51,17 @@ jobs:
       - name: Compute base config hash
         id: hash
         run: |
-          h="$(sha256sum \
-            br2-external/board/musicos/buildroot-version \
-            br2-external/configs/musicos_defconfig \
-            br2-external/package/libldac/Config.in \
-            br2-external/package/libldac/libldac.mk \
-            br2-external/package/musicos-bluez-alsa/Config.in \
-            br2-external/package/musicos-bluez-alsa/musicos-bluez-alsa.mk \
-            .github/docker/br2-base.Dockerfile \
-            | sha256sum | cut -c1-12)"
+          h="$({
+            sha256sum \
+              br2-external/board/musicos/buildroot-version \
+              br2-external/configs/musicos_defconfig \
+              br2-external/package/libldac/Config.in \
+              br2-external/package/libldac/libldac.mk \
+              br2-external/package/musicos-bluez-alsa/Config.in \
+              br2-external/package/musicos-bluez-alsa/musicos-bluez-alsa.mk \
+              .github/docker/br2-base.Dockerfile
+            find br2-external/patches -type f | LC_ALL=C sort | xargs sha256sum
+          } | sha256sum | cut -c1-12)"
           echo "tag=br2-$h" >> "$GITHUB_OUTPUT"
           echo "Base image tag: br2-$h"
 
@@ -196,6 +198,11 @@ jobs:
               # Sanity checks
               test -x "$OUT/host/bin/arm-buildroot-linux-gnueabihf-gcc"
               test -x "$OUT/target/bin/busybox"
+              test -x "$OUT/target/usr/bin/adbd"
+              if grep -aq "Nexus 4" "$OUT/target/usr/bin/adbd"; then
+                echo "ERROR: adbd still contains hardcoded Nexus 4 identity" >&2
+                exit 1
+              fi
               "$OUT/host/bin/arm-buildroot-linux-gnueabihf-gcc" --version | head -n1
               du -sh /opt/musicos-br2/* "$OUT"/*
 

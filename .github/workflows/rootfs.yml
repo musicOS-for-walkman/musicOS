@@ -143,6 +143,22 @@ jobs:
                 exit 1
               fi
 
+              # Transition helper: if the pulled GHCR base image predates the
+              # adbd device-identity patch, rebuild only android-tools in place
+              # so PR and pre-base-refresh builds report musicOS instead of Nexus 4.
+              if [ -x "$OUT/target/usr/bin/adbd" ] && grep -aq "Nexus 4" "$OUT/target/usr/bin/adbd"; then
+                echo "==> Rebuilding android-tools with musicOS adbd device-identity patch"
+                make -C "$BR_SRC" O="$OUT" BR2_EXTERNAL=/workspace/br2-external \
+                  android-tools-dirclean
+                make -C "$BR_SRC" O="$OUT" BR2_EXTERNAL=/workspace/br2-external \
+                  BR2_PRIMARY_SITE=https://sources.buildroot.net \
+                  -j"$(nproc)" android-tools
+              fi
+              if [ -x "$OUT/target/usr/bin/adbd" ] && grep -aq "Nexus 4" "$OUT/target/usr/bin/adbd"; then
+                echo "ERROR: target /usr/bin/adbd still contains hardcoded Nexus 4 identity" >&2
+                exit 1
+              fi
+
               pnpm config set store-dir /ci-cache/pnpm-store
               pnpm --dir webui install --frozen-lockfile
 

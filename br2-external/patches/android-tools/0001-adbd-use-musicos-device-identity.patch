@@ -1,0 +1,160 @@
+From: musicOS contributors
+Subject: [PATCH] adbd: report musicOS device identity instead of Nexus 4
+
+Buildroot's android-tools (4.2.2+git20130218-3ubuntu41) carries an old
+Ubuntu Touch patch that hardcodes the ADB A_CNXN banner properties to
+ro.product.name=occam, ro.product.model=Nexus 4, and
+ro.product.device=mako.  On musicOS (which runs without Android's
+property service), this causes `adb devices -l` on the host to identify
+Walkman players as a Nexus 4.
+
+Populate the three A_CNXN properties at runtime from /etc/musicos-release
+(overridable via MUSICOS_RELEASE_FILE and ADBD_PRODUCT_{NAME,MODEL,DEVICE}),
+falling back to generic musicOS identifiers when the file is absent.
+
+--- a/core/adbd/adb.c
++++ b/core/adbd/adb.c
+@@ -290,6 +290,101 @@
+     send_packet(p, t);
+ }
+ 
++#if !ADB_HOST
++static int set_cnxn_value(char *dst, size_t dstsize, const char *src)
++{
++    char tmp[PROPERTY_VALUE_MAX];
++    size_t cap;
++    size_t n = 0;
++
++    if (!dst || dstsize == 0 || !src)
++        return 0;
++
++    cap = dstsize < sizeof(tmp) ? dstsize : sizeof(tmp);
++
++    while (*src == ' ' || *src == '\t')
++        src++;
++
++    while (*src && *src != '\r' && *src != '\n' && *src != ';' && *src != '=' &&
++           n + 1 < cap) {
++        if ((unsigned char)*src >= ' ' && (unsigned char)*src < 127)
++            tmp[n++] = *src;
++        src++;
++    }
++
++    while (n > 0 && (tmp[n - 1] == ' ' || tmp[n - 1] == '\t'))
++        n--;
++    if (n == 0)
++        return 0;
++
++    memcpy(dst, tmp, n);
++    dst[n] = '\0';
++    return 1;
++}
++
++static void load_musicos_cnxn_props(char name[PROPERTY_VALUE_MAX],
++                                    char model[PROPERTY_VALUE_MAX],
++                                    char device[PROPERTY_VALUE_MAX])
++{
++    const char *release_path;
++    const char *env;
++    int have_model = 0;
++    FILE *f;
++
++    set_cnxn_value(name, PROPERTY_VALUE_MAX, "musicOS");
++    set_cnxn_value(model, PROPERTY_VALUE_MAX, "musicOS");
++    set_cnxn_value(device, PROPERTY_VALUE_MAX, "musicos");
++
++    release_path = getenv("MUSICOS_RELEASE_FILE");
++    if (!release_path || !release_path[0])
++        release_path = "/etc/musicos-release";
++
++    f = fopen(release_path, "r");
++    if (f) {
++        char line[256];
++        while (fgets(line, sizeof(line), f)) {
++            char *eq;
++            char *val;
++            if (!strchr(line, '\n')) {
++                int ch;
++                while ((ch = fgetc(f)) != '\n' && ch != EOF)
++                    ;
++            }
++            eq = strchr(line, '=');
++            if (!eq)
++                continue;
++            *eq = '\0';
++            val = eq + 1;
++            if (!strcmp(line, "name")) {
++                set_cnxn_value(name, PROPERTY_VALUE_MAX, val);
++            } else if (!strcmp(line, "board")) {
++                char *par = strstr(val, " (");
++                if (par)
++                    *par = '\0';
++                if (set_cnxn_value(model, PROPERTY_VALUE_MAX, val))
++                    have_model = 1;
++            } else if (!strcmp(line, "device")) {
++                set_cnxn_value(device, PROPERTY_VALUE_MAX, val);
++            }
++        }
++        fclose(f);
++    }
++
++    if (!have_model && device[0] && strcmp(device, "musicos") != 0)
++        set_cnxn_value(model, PROPERTY_VALUE_MAX, device);
++
++    env = getenv("ADBD_PRODUCT_NAME");
++    if (env && env[0])
++        set_cnxn_value(name, PROPERTY_VALUE_MAX, env);
++    env = getenv("ADBD_PRODUCT_MODEL");
++    if (env && env[0])
++        set_cnxn_value(model, PROPERTY_VALUE_MAX, env);
++    env = getenv("ADBD_PRODUCT_DEVICE");
++    if (env && env[0])
++        set_cnxn_value(device, PROPERTY_VALUE_MAX, env);
++}
++#endif
++
+ static size_t fill_connect_data(char *buf, size_t bufsize)
+ {
+ #if ADB_HOST
+@@ -301,24 +396,27 @@
+         "ro.product.device",
+     };
+     static const int num_cnxn_props = ARRAY_SIZE(cnxn_props);
+-    static const char *values[] = {
+-        "occam",
+-        "Nexus 4",
+-        "mako",
+-    };
++    char values[3][PROPERTY_VALUE_MAX];
+     int i;
++    int n;
+     size_t remaining = bufsize;
+-    size_t len;
+ 
+-    len = snprintf(buf, remaining, "%s::", adb_device_banner);
+-    remaining -= len;
+-    buf += len;
++    if (bufsize == 0)
++        return 0;
++
++    load_musicos_cnxn_props(values[0], values[1], values[2]);
++
++    n = snprintf(buf, remaining, "%s::", adb_device_banner);
++    if (n < 0 || (size_t)n >= remaining)
++        return bufsize;
++    remaining -= (size_t)n;
++    buf += n;
+     for (i = 0; i < num_cnxn_props; i++) {
+-        char value[PROPERTY_VALUE_MAX];
+-        //property_get(cnxn_props[i], value, "");
+-        len = snprintf(buf, remaining, "%s=%s;", cnxn_props[i], values[i]);
+-        remaining -= len;
+-        buf += len;
++        n = snprintf(buf, remaining, "%s=%s;", cnxn_props[i], values[i]);
++        if (n < 0 || (size_t)n >= remaining)
++            return bufsize;
++        remaining -= (size_t)n;
++        buf += n;
+     }
+ 
+     return bufsize - remaining + 1;

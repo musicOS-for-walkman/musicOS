@@ -10,6 +10,7 @@
 # See docs/buildroot.md and docs/decisions/0003-rootfs-buildroot.md.
 
 # --- Local package patches ------------------------------------------------
+# br2-external/patches/android-tools/0001-adbd-use-musicos-device-identity.patch
 # br2-external/patches/bluez5_utils/0001-adapter-use-real-bdaddr.patch
 BR2_GLOBAL_PATCH_DIR="$(BR2_EXTERNAL_MUSICOS_PATH)/patches"
 

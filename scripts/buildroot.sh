@@ -258,6 +258,10 @@ case "$cmd" in
 			log "webd: Buildroot package (forced clean rebuild)"
 			run_make musicos-webd-dirclean
 		fi
+		if [ -f "$OUT/target/usr/bin/adbd" ] && grep -aq "Nexus 4" "$OUT/target/usr/bin/adbd"; then
+			log "android-tools: rebuilding adbd with musicOS device-identity patch"
+			run_make android-tools-dirclean
+		fi
 		log "building (jobs=$JOBS, device=$DEVICE, out=$OUT)"
 		run_make -j"$JOBS"
 		pack_gz
