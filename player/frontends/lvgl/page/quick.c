@@ -182,9 +182,10 @@ QuickMenu *quick_menu_create(lv_obj_t *parent, const UiFonts *fonts,
 
     m->tiles = ui_obj_new(layer, 0, 36, 432, UI_QUICK_H_COMPACT - 36);
     lv_obj_add_flag(m->tiles, LV_OBJ_FLAG_CLICKABLE);
-    /* Top overscroll in mini belongs to the 3-stage pull sheet, not elastic
-     * rubber-banding inside the tile container. */
-    lv_obj_clear_flag(m->tiles, LV_OBJ_FLAG_SCROLL_ELASTIC);
+    /* Keep scroll_elastic enabled for bottom overscroll bounce; page/pull.c
+     * clamps top overscroll (scroll_y < 0) in LV_EVENT_SCROLL so the top edge
+     * hands off cleanly to the 3-stage pull sheet instead. */
+    lv_obj_set_scroll_elastic(m->tiles, true);
     lv_obj_set_scroll_dir(m->tiles, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(m->tiles, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_style_pad_bottom(m->tiles, 16, 0);
