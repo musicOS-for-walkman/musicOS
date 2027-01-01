@@ -267,11 +267,21 @@ void on_mf_event(void *ctx, const MfEvent *ev) {
         break;
     case MF_EV_SUSPEND_RESUME: {
         int rc = shell_restore_presenter_rebuild();
-        if (rc != 0)
+        if (rc != 0) {
             LOG_I("display", "presenter reinit after resume failed rc=%d\n",
                   rc);
-        else if (ev->u.suspend.ack_id)
-            (void)mf_ack_suspend_resume(g_mf, ev->u.suspend.ack_id);
+        } else {
+            /* power.wake carries resume=1 across mem suspend and is skipped
+             * above so we do not draw on the dead EGL context; clear the
+             * screen-off gate and restore key capture here once the presenter
+             * is live again (matches ref_main.c / classic_main.c). */
+            g_screen_off = 0;
+            g_dimmed = 0;
+            g_panel_error = 0;
+            sync_key_capture();
+            if (ev->u.suspend.ack_id)
+                (void)mf_ack_suspend_resume(g_mf, ev->u.suspend.ack_id);
+        }
         display_force_redraw();
         break;
     }
