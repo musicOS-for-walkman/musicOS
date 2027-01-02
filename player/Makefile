@@ -357,6 +357,7 @@ SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/s
                  frontends/lvgl/ui/ui_transition.c frontends/lvgl/ui/ui_gpu_bridge.c \
                  frontends/lvgl/ui/power_ui.c frontends/lvgl/ui/web_confirm_ui.c \
                  frontends/lvgl/ui/bt_addon_ui.c frontends/lvgl/ui/dsp_addon_ui.c \
+                 frontends/lvgl/ui/device_warn_ui.c \
                  frontends/lvgl/ui/fonts/icons.c frontends/lvgl/ui/fonts/icons_2x.c \
                  frontends/lvgl/ui/assets/note_icon.c frontends/lvgl/ui/assets/airplay_icon.c \
                  frontends/lvgl/ui/assets/wifi_icon.c \
@@ -398,6 +399,7 @@ SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/s
                  frontends/lvgl/visualizer/controls.c frontends/lvgl/visualizer/chooser.c \
                  shared/wire/eq_math.c shared/eq_profile.c \
                  shared/display_config.c shared/region_config.c shared/power_config.c \
+                 shared/device_identity.c \
                  shared/i18n.c \
                  shared/log.c shared/fsutil.c shared/pathcfg.c
 
@@ -774,6 +776,16 @@ display-config-test: $(HOST_BUILD)/shared/display_config.o $(HOST_BUILD)/shared/
 	  -I. -o $(DISPLAY_CONFIG_TEST_BIN) tests/display_config_test.c \
 	  $(HOST_BUILD)/shared/display_config.o $(HOST_BUILD)/shared/log.o $(HOST_BUILD)/shared/fsutil.o
 	@ls -lh $(DISPLAY_CONFIG_TEST_BIN)
+
+# Host unit test for hardware-vs-image identity checking (NVP vs /etc/musicos-release).
+#   make device-identity-test && ./device_identity_test
+DEVICE_IDENTITY_TEST_BIN := device_identity_test
+
+device-identity-test: tests/device_identity_test.c shared/device_identity.c shared/device_identity.h
+	$(HOST_CC) -O2 -g -Wall -Wextra -Wno-unused-parameter -DMUSICOS_HOST \
+	  -I. -o $(DEVICE_IDENTITY_TEST_BIN) tests/device_identity_test.c \
+	  shared/device_identity.c
+	@ls -lh $(DEVICE_IDENTITY_TEST_BIN)
 
 # Host unit test for /opt3 usage analysis and selective reset.
 #   make opt-reset-test && ./opt_reset_test

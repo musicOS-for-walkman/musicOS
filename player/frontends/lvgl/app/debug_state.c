@@ -7,6 +7,7 @@
 #include "frontends/lvgl/app/debug_elements.h"
 #include "frontends/lvgl/browser/browser.h"
 #include "frontends/lvgl/page/playlist.h"
+#include "frontends/lvgl/ui/device_warn_ui.h"
 
 void debug_state_reset(DebugState *st) {
     if (!st) return;
@@ -36,6 +37,7 @@ void debug_state_parse(const char *name, DebugState *st) {
     else if (!strcmp(name, "files")) { st->browser_kind = "files"; st->browser_page = "root"; }
     else if (!strncmp(name, "files-", 6)) { st->browser_kind = "files"; st->browser_page = name + 6; }
     else if (!strcmp(name, "power-dialog")) st->power_dialog = 1;
+    else if (!strcmp(name, "device-mismatch")) st->device_mismatch = 1;
     else if (!strncmp(name, "about-", 6)) st->about = name + 6;
     else if (!strcmp(name, "signal-path")) st->path = 1;
     else if (!strcmp(name, "volume")) st->volume_pop = 1;
@@ -85,6 +87,7 @@ void debug_state_apply(PlayerUI *ui, const DebugState *st, int gpu) {
     }
     if (st->path) player_ui_open_path(ui);
     if (st->power_dialog) player_ui_power_dialog(ui, 1);
+    if (st->device_mismatch) device_warn_ui_show(ui, "NW-WM1Z", "NW-WM1A", 0);
     if (st->volume_pop) player_ui_volume_pop(ui, 1);
     if (st->trackinfo) player_ui_open_trackinfo(ui);
     if (st->sync_state) player_ui_debug_sync(ui, st->sync_state);

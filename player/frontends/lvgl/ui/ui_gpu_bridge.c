@@ -44,6 +44,7 @@
 #include "frontends/lvgl/page/sync_screen.h"
 #include "frontends/lvgl/ui/bt_addon_ui.h"
 #include "frontends/lvgl/ui/dsp_addon_ui.h"
+#include "frontends/lvgl/ui/device_warn_ui.h"
 #include "frontends/lvgl/ui/cover_thumbs.h"
 
 #include <unistd.h>
@@ -116,6 +117,7 @@ int home_gpu_wanted(PlayerUI *ui, double now_ms)
     if (web_confirm_ui_is_open(ui->web_confirm)) return 0;
     if (bt_addon_ui_is_open(ui->bt_addon)) return 0;
     if (dsp_addon_ui_is_open(ui->dsp_addon)) return 0;
+    if (device_warn_ui_is_open(ui)) return 0;
     if (volume_pop_is_open(ui->volume_pop)) return 0;
     if (now_ms < g_home_block_until) return 0;
     if (ui->visualizer && visualizer_ui_is_open(ui->visualizer)) return 0;
@@ -343,7 +345,8 @@ void player_ui_gpu_poll(PlayerUI *ui, double now_ms) {
                    sync_screen_is_open(ui->sync.screen) ||
                    web_confirm_ui_is_open(ui->web_confirm) ||
                    bt_addon_ui_is_open(ui->bt_addon) ||
-                   dsp_addon_ui_is_open(ui->dsp_addon);
+                   dsp_addon_ui_is_open(ui->dsp_addon) ||
+                   device_warn_ui_is_open(ui);
     int info_modal = track_info_is_open(ui->trackinfo) ||
                      track_info_wants_fast_refresh(ui->trackinfo) ||
                      pop_open ||

@@ -43,6 +43,7 @@
 #include "frontends/lvgl/ui/web_confirm_ui.h"
 #include "frontends/lvgl/ui/bt_addon_ui.h"
 #include "frontends/lvgl/ui/dsp_addon_ui.h"
+#include "frontends/lvgl/ui/device_warn_ui.h"
 #include "frontends/lvgl/ui/cover_thumbs.h"
 #include "frontends/lvgl/ui/ui_internal.h"
 #include "frontends/lvgl/ui/ui_module.h"
@@ -903,6 +904,7 @@ int player_ui_target_refresh_ms(const PlayerUI *ui) {
     if (web_confirm_ui_is_open(ui->web_confirm)) return 16;
     if (bt_addon_ui_is_open(ui->bt_addon)) return 16;
     if (dsp_addon_ui_is_open(ui->dsp_addon)) return 16;
+    if (device_warn_ui_is_open(ui)) return 16;
     if (toast_visible(ui->toast)) return 16;
     return 33;
 }
@@ -1138,6 +1140,7 @@ void player_ui_destroy(PlayerUI *ui) {
         dsp_addon_ui_destroy(ui->dsp_addon);
         ui->dsp_addon = NULL;
     }
+    device_warn_ui_close(ui);
     if (ui->mini) {
         mini_player_destroy(ui->mini);
         ui->mini = NULL;
