@@ -9,6 +9,7 @@
 #include "frontends/lvgl/page/lockscreen.h"
 #include "frontends/lvgl/page/sync_screen.h"
 #include "frontends/lvgl/ui/bt_addon_ui.h"
+#include "frontends/lvgl/ui/device_warn_ui.h"
 #include "frontends/lvgl/ui/ui.h"
 #include "frontends/lvgl/ui/ui_internal.h"
 #include "frontends/lvgl/ui/ui_module.h"
@@ -126,7 +127,8 @@ static void close_screen(void *ctx) {
 
 /* Something that waits for the user's answer, or fills the whole panel. */
 static int other_in_front(const PlayerUI *ui) {
-    return ui->bt_prompt || player_ui_power_dialog_open(ui) ||
+    return ui->bt_prompt || device_warn_ui_is_open(ui) ||
+           player_ui_power_dialog_open(ui) ||
            web_confirm_ui_is_open(ui->web_confirm) ||
            bt_addon_ui_is_open(ui->bt_addon) ||
            (ui->visualizer && visualizer_ui_is_open(ui->visualizer));

@@ -87,3 +87,4 @@ dsp_bench
 dsp_reverb_test
 dsp_host_test
 dsp_sdk_test
+device_identity_test

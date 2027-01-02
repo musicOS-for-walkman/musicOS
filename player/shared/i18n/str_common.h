@@ -14,6 +14,7 @@ I18N_ENTRY(STR_CANCEL, "取消", "Cancel")
 I18N_ENTRY(STR_CLOSE, "关闭", "Close")
 I18N_ENTRY(STR_BACK, "返回", "Back")
 I18N_ENTRY(STR_CONFIRM, "确认", "Confirm")
+I18N_ENTRY(STR_CONTINUE, "继续", "Continue")
 I18N_ENTRY(STR_SAVE, "保存", "Save")
 I18N_ENTRY(STR_DELETE, "删除", "Delete")
 I18N_ENTRY(STR_RETRY, "重试", "Retry")
@@ -46,6 +47,12 @@ I18N_ENTRY(STR_DEVICE_ONLY, "仅设备可用", "Device only")
 I18N_ENTRY(STR_PREVIEW_MODE, "预览模式", "Preview mode")
 I18N_ENTRY(STR_UNAVAILABLE, "当前不可用", "Unavailable")
 I18N_ENTRY(STR_NOT_SUPPORTED, "不支持", "Unsupported")
+
+/* Startup hardware-vs-image identity check */
+I18N_ENTRY(STR_DEVICE_MISMATCH_TITLE, "设备型号不匹配", "Device mismatch")
+I18N_ENTRY(STR_DEVICE_MISMATCH_BODY_FMT,
+           "检测到设备：%s\n当前系统镜像：%s\n\n显示、音频参数或 DSP 调音可能不匹配，但不影响继续使用。",
+           "Hardware: %s\nImage: %s\n\nDisplay, audio tables, or DSP tuning may not match. You can continue using the player.")
 
 /* Library fallback labels */
 I18N_ENTRY(STR_UNKNOWN_ALBUM, "未知专辑", "Unknown Album")

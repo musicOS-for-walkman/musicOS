@@ -173,6 +173,9 @@ typedef struct {
 
     /* Bluetooth enable prompt & Sync Wi-Fi-required prompt. */
     lv_obj_t *bt_prompt;
+    /* Startup NVP vs /etc/musicos-release mismatch warning (device_warn_ui.c). */
+    lv_obj_t *device_warn;
+    int device_warn_persist;
 
     /* Lazy Bluetooth receiver (A2DP sink) mode page. */
     struct BtSinkUI *btsink;

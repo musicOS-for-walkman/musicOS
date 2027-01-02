@@ -33,12 +33,14 @@
 #include "frontends/lvgl/app/display_lvgl.h"
 #include "musicos_platform/log.h"
 #include "musicos_platform/present.h"
+#include "shared/device_identity.h"
 #include "shared/display_config.h"
 #include "shared/i18n.h"
 #include "shared/log.h"
 #include "shared/pathcfg.h"
 #include "frontends/lvgl/app/indev_lvgl.h"
 #include "frontends/lvgl/ui/ui.h"
+#include "frontends/lvgl/ui/device_warn_ui.h"
 #include "frontends/lvgl/ui/ui_scale.h"
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/gpu_home.h"
@@ -397,6 +399,17 @@ int main(int argc, char **argv) {
         const MfHelloInfo *hi = mf_hello_info(g_mf);
         if (hi && (hi->capabilities & MF_CAP_DSP))
             (void)mf_dsp_refresh(g_mf);
+    }
+
+    if (!dump_path && !dump_gpu_path &&
+        access(DEVICE_WARN_STAMP_PATH, F_OK) != 0) {
+        DeviceIdentityCheck chk;
+        device_identity_check(&chk);
+        if (chk.mismatch) {
+            LOG_I("device", "NVP hardware (%s) disagrees with image (%s)\n",
+                  chk.hw_label, chk.image_label);
+            device_warn_ui_show(&g_ui, chk.hw_label, chk.image_label, 1);
+        }
     }
 
     /* Frame dump for the shell's own regression gate and for dump-regress.py:

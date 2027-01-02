@@ -31,6 +31,7 @@ typedef struct {
     const char *visualizer_state;
     const char *eq_state;
     int power_dialog;
+    int device_mismatch;
     int path;
     int volume_pop;
     int trackinfo;
