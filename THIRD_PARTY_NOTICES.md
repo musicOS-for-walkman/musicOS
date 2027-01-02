@@ -8,6 +8,7 @@ This is an audit checklist, not a complete software bill of materials or legal c
 | FFmpeg | LGPL-2.1+ audio-only build in the default defconfig: GPL, nonfree, all encoders/muxers, video codecs, and Dolby/DTS decoders are disabled, keeping only the audio demuxers/decoders/parsers needed by the player. Verify the actual build and LGPL relinking/source requirements as applicable. |
 | ALSA / BlueZ / BlueALSA | Separate upstream terms; `musicos-bluez-alsa` pins BlueALSA 4.3.1 (MIT) with SBC and LDAC enabled by default. FDK-AAC is disabled by default (`BR2_PACKAGE_MUSICOS_BLUEZ_ALSA_AAC=n`) and blocked in public CI builds. |
 | FreeType / TagLib / libunistring / SQLite / SDL2 / SDL3 / JPEG | Separate upstream licenses and notices; audit the ARM, host and WASM artifacts separately. |
+| Unicode UCD (Unihan) | Unicode-3.0; offline-generated CJK reading tables (`ui_sortname_pinyin.c`, `ui_sortname_jp.c`) built via `scripts/gen-cjk-sort-tables.py`. Preserve attribution notices. |
 | OpenSSL 3 | Apache-2.0; used by the C AirPlay Sender. Check actual linked version and notices. |
 | Open-vela Sony LDAC | Apache-2.0 with NOTICE (see pinned libldac package); review codec patent/trademark obligations separately. |
 | Fraunhofer FDK AAC (opt-in only) | Special FDK license; **not** GPL-compatible (BlueALSA links GPL-2.0+ `libbluetooth`) and carries no patent grant. Disabled in default defconfig and rejected by CI compliance gates; if enabled locally for private use, do not redistribute the resulting binary or rootfs. |

@@ -26,8 +26,10 @@
 #include "frontends/lvgl/eq/eq_frontend.h"
 #include "frontends/lvgl/app/shell_restore.h"
 #include "shared/wire/json.h"
+#include "frontends/lvgl/ui/ui_effects.h"
 #include "frontends/lvgl/ui/ui_audio.h"
 #include "frontends/lvgl/ui/ui_art.h"
+#include "frontends/lvgl/ui/ui_sortname.h"
 #include "frontends/lvgl/app/display_lvgl.h"
 #include "musicos_platform/log.h"
 #include "musicos_platform/present.h"
@@ -291,6 +293,12 @@ int main(int argc, char **argv) {
         const char *cfg_locale = (v && v->region.present && v->region.locale[0])
                                      ? v->region.locale : NULL;
         i18n_init_from_env(lang_arg, cfg_locale);
+        const char *env_lang = getenv("MUSICOS_LANG");
+        const char *sort_locale = (lang_arg && lang_arg[0]) ? lang_arg
+                                : (env_lang && env_lang[0]) ? env_lang
+                                : (cfg_locale ? cfg_locale
+                                              : i18n_lang_code(i18n_lang()));
+        ui_name_set_locale(sort_locale);
     }
     if (player_ui_init(&g_ui, font) != 0) {
         fprintf(stderr, "musicos-shell: player_ui_init failed\n");
@@ -305,6 +313,7 @@ int main(int argc, char **argv) {
      * ui_view(); the in-process core stays behind this pointer only. */
     g_ui.mf = g_mf;
     ui_art_bind(g_mf);
+    ui_effects_bind(g_mf);
     /* Hardware acceleration: the same display.conf the in-process player
      * reads.  Without this the shell's display_cfg stayed zeroed, so every GPU
      * scene was disabled ("GPU 加速不生效"). */
@@ -350,6 +359,7 @@ int main(int argc, char **argv) {
         indev_lvgl_set_key_cb(on_key, &g_ui);
         indev_lvgl_set_activity_cb(on_activity, &g_ui);
         indev_lvgl_set_hold_cb(on_hold, &g_ui);
+        indev_lvgl_set_long_key_cb(on_long_key, &g_ui);
     }
 #else
     (void)on_key;
@@ -358,6 +368,7 @@ int main(int argc, char **argv) {
     } else {
         indev_lvgl_set_activity_cb(on_activity, &g_ui);
         indev_lvgl_set_hold_cb(on_hold, &g_ui);
+        indev_lvgl_set_long_key_cb(on_long_key, &g_ui);
     }
 #endif
 

@@ -41,22 +41,36 @@
  * defined in ui/ui_geometry.h.  The defaults are the 480x800 NW-ZX300A; the
  * 480x854 NW-WM1A build sets MUSICOS_PANEL_H=854 (make DEVICE=wm1a). */
 
-/* Home pull breakpoints.  compact is anchored under the player block; the
- * expanded sheet is 40 px above the bottom of the content area; mini puts the
- * menu directly under the 48 px mini row.  The compact layer owns everything
- * down to a 16 px bottom margin, so the taller WM1A panel gets the extra
- * space instead of a black band. */
-#define UI_QUICK_TOP_COMPACT  366
-#define UI_QUICK_TOP_MINI     64
-#define UI_QUICK_TOP_EXPANDED UI_FROM_BOTTOM(40)
-#define UI_QUICK_H_COMPACT    (UI_CONTENT_H - UI_QUICK_TOP_COMPACT - 16)
+/* Home pull breakpoints: where the top of the menu sheet stands.  compact is
+ * under the transport; expanded leaves only the 52 px handle at the bottom of
+ * the panel; mini is under the cover row.  The sheet always reaches the bottom
+ * edge, so the taller WM1A panel shows more of the menu. */
+#define UI_QUICK_TOP_COMPACT  326
+#define UI_QUICK_TOP_MINI     94
+#define UI_QUICK_TOP_EXPANDED UI_FROM_BOTTOM(UI_SHEET_HANDLE_H)
+#define UI_SHEET_HANDLE_H     52
+#define UI_QUICK_H_COMPACT    (UI_CONTENT_H - UI_QUICK_TOP_COMPACT)
 #define UI_QUICK_H_MINI       (UI_CONTENT_H - UI_QUICK_TOP_MINI)
 #define UI_QUICK_SPAN_EXPANDED (UI_QUICK_TOP_EXPANDED - UI_QUICK_TOP_COMPACT)
 #define UI_QUICK_SPAN_MINI     (UI_QUICK_TOP_COMPACT - UI_QUICK_TOP_MINI)
 
-/* Round buttons (back / close / transport) and the close button's x. */
-#define UI_HIT        48
-#define UI_CLOSE_X    420
+/* The cover of the player at the same three places. */
+#define UI_COVER_MINI     76
+#define UI_COVER_COMPACT  148
+#define UI_COVER_EXPANDED (UI_SCREEN_W - 2 * UI_MARGIN)
+
+/* Spacing and sizes of the refreshed pages.  The panel is about 300 px per
+ * inch, so 72 px is 6 mm: the smallest main touch target. */
+#define UI_MARGIN     24   /* left and right edge of every page             */
+#define UI_GAP        12   /* between tiles, buttons and cards              */
+#define UI_GROUP_GAP  20   /* between groups of rows that have no label     */
+#define UI_ROW_S      56   /* row that only shows a label and a value       */
+#define UI_ROW_M      76   /* row with one line                             */
+#define UI_ROW_L      92   /* row with a cover, a second line or a bar      */
+#define UI_TOUCH      72   /* smallest main touch target                    */
+#define UI_BUTTON_H   84   /* main button                                   */
+#define UI_RADIUS_S   4    /* covers below 100 px                           */
+#define UI_RADIUS_M   6    /* covers, tiles, buttons, cards                 */
 
 /* ------------------------------------------------------------------ */
 /* palette                                                             */
@@ -98,6 +112,8 @@ typedef enum {
     UI_C_TAPE_RIBBON,     /* cassette tape ribbon       */
     UI_C_ART_BG,          /* album-art / list lead tile */
     UI_C_ART_INK,         /* placeholder note / glyph   */
+    UI_C_ON_ACCENT,       /* text and icons on C_ACCENT */
+    UI_C_DISABLED,        /* keys and letters that do nothing */
     UI_C_COUNT
 } UiColorId;
 
@@ -183,6 +199,8 @@ int        ui_theme_save(const char *path);
 #define C_TAPE_RIBBON  ui_theme_color(UI_C_TAPE_RIBBON)
 #define C_ART_BG       ui_theme_color(UI_C_ART_BG)
 #define C_ART_INK      ui_theme_color(UI_C_ART_INK)
+#define C_ON_ACCENT    ui_theme_color(UI_C_ON_ACCENT)
+#define C_DISABLED     ui_theme_color(UI_C_DISABLED)
 
 #define C_BG_RGB           ui_theme_rgb(UI_C_BG)
 #define C_TEXT_RGB         ui_theme_rgb(UI_C_TEXT)
@@ -217,6 +235,8 @@ int        ui_theme_save(const char *path);
 #define C_TAPE_RIBBON_RGB  ui_theme_rgb(UI_C_TAPE_RIBBON)
 #define C_ART_BG_RGB       ui_theme_rgb(UI_C_ART_BG)
 #define C_ART_INK_RGB      ui_theme_rgb(UI_C_ART_INK)
+#define C_ON_ACCENT_RGB    ui_theme_rgb(UI_C_ON_ACCENT)
+#define C_DISABLED_RGB     ui_theme_rgb(UI_C_DISABLED)
 
 /* Clear the GL surface to the page background.  The GPU scenes call this
  * instead of an open-coded glClearColor(0, 0, 0, 1); the declaration lives

@@ -64,11 +64,13 @@ ANIMATED = {
 
 STATES = [
     "default", "compact", "expanded", "mini", "playlist", "scanning",
-    "power-dialog", "volume",
+    "power-dialog", "volume", "trackinfo", "lockscreen",
+    "sync-copy", "sync-plain", "sync-quiet", "sync-scan", "sync-done",
+    "sync-stopped",
     "settings", "settings-about", "settings-device-info", "settings-storage",
     "settings-stats",
     "settings-region", "settings-display", "settings-power", "settings-dim",
-    "settings-off", "settings-shutdown", "settings-brightness",
+    "settings-off", "settings-shutdown",
     "settings-usb", "settings-bluetooth",
     "settings-rebuild",
     "settings-bluetooth-off", "settings-bluetooth-ready",
@@ -77,6 +79,7 @@ STATES = [
     "settings-bluetooth-error",
     "m3u", "library", "library-tracks", "library-albums", "library-artists",
     "library-album-artists",
+    "about-album", "about-artist", "about-album-text", "about-artist-text",
     "files", "files-internal", "files-sd",
     "usbdac", "usbdac-off", "usbdac-connecting", "usbdac-ready",
     "usbdac-disconnected", "usbdac-error", "usbdac-details", "usbdac-exit",
@@ -87,18 +90,26 @@ STATES = [
     # visualizer demo frames are fixed (no wall-clock animation)
     "visualizer", "visualizer-chooser", "visualizer-scope",
     "visualizer-fft", "visualizer-tape",
+    "visualizer-scope-keys", "visualizer-fft-keys", "visualizer-tape-keys",
+    "visualizer-scope-paused", "visualizer-fft-paused",
     # EQ page: deterministic demo state for both views, the open band,
     # exact-value keypad and named per-headphone profile sheet.
-    "eq", "eq-pro", "eq-pro-detail", "eq-pro-preamp",
+    "eq", "eq-applied", "eq-pro", "eq-pro-detail", "eq-pro-preamp", "eq-pro-shape",
     "eq-pro-numpad", "eq-pro-preamp-numpad",
+    "signal-path",
     "eq-profiles", "eq-profiles-empty", "eq-profile-name", "eq-profile-delete",
+    # Every shared element in every state (app/debug_elements.c).
+    "elements-controls", "elements-rows", "elements-cards", "elements-sheet",
+    "elements-dialog", "elements-state", "elements-steps",
+    "elements-sound", "elements-rings",
 ]
 
 # The states that have a real GLES2 scene (--dump-gpu).  They are a subset of
 # STATES because only the hardware-accelerated pages are composited on the GPU;
 # the modal/sheet states are deliberately left on the software path (UI-95).
 GPU_STATES = ["compact", "expanded", "mini", "playlist", "library-tracks",
-              "settings", "visualizer-fft"]
+              "settings", "visualizer-fft", "visualizer-fft-keys",
+              "visualizer-scope", "visualizer-tape", "visualizer-tape-keys"]
 
 PLAYER_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HOST_BIN = os.path.join(PLAYER_DIR, "musicos-player-host")
@@ -112,11 +123,33 @@ USAGE_OVERRIDE = "214748364800:1073741824000"
 # for every frame from it.
 SHELL_CTX = None
 
+ALBUM_NFO = """<?xml version="1.0" encoding="utf-8"?>
+<album><review>A winter crossing set to tape: harbour recordings, slow piano \
+and a ship\u2019s engine that keeps the time.
+
+The player rode the same night boat eleven times with one microphone and a \
+borrowed upright in the saloon. The nine pieces follow one trip, from the quay \
+lights to the fog signal at dawn.</review>
+<releasedate>2019-11-08</releasedate><genre>Ambient</genre>
+<genre>Modern classical</genre><studio>Low Tide Records</studio></album>
+"""
+ARTIST_NFO = """<?xml version="1.0" encoding="utf-8"?>
+<artist><biography>Pianist and field recordist, active since 2011. Each record \
+starts with a place: a ferry, a lighthouse, a tidal flat. Whatever piano is \
+there gets played.
+
+""" + "\n\n".join(["The boats came and went, the tape kept running and the rain "
+                   "on the roof stayed in the recording."] * 12) + """</biography>
+</artist>
+"""
+
 
 def make_fixtures(root):
     """Build a small tagged FLAC library so list pages render real rows."""
     music = os.path.join(root, "Music")
-    os.makedirs(os.path.join(music, "SD"), exist_ok=True)
+    sd_artist = os.path.join(music, "SD", "SD Artist")
+    sd_album = os.path.join(sd_artist, "SD Album")
+    os.makedirs(sd_album, exist_ok=True)
     db = os.path.join(root, "library.db")
     if shutil.which("ffmpeg") is None:
         print("note: ffmpeg not found, library states will render empty", file=sys.stderr)
@@ -137,7 +170,7 @@ def make_fixtures(root):
                 out,
             ], check=True)
     for i in (1, 2):
-        out = os.path.join(music, "SD", "sd%d.flac" % i)
+        out = os.path.join(sd_album, "sd%d.flac" % i)
         if os.path.exists(out):
             continue
         subprocess.run([
@@ -148,6 +181,10 @@ def make_fixtures(root):
             "-metadata", "album=SD Album",
             out,
         ], check=True)
+    with open(os.path.join(sd_album, "album.nfo"), "w", encoding="utf-8") as f:
+        f.write(ALBUM_NFO)
+    with open(os.path.join(sd_artist, "artist.nfo"), "w", encoding="utf-8") as f:
+        f.write(ARTIST_NFO)
     return music, db
 
 
@@ -508,6 +545,8 @@ def main():
     ap.add_argument("--bin", default=None,
                     help="frontend binary to render (default: musicos-player-host, "
                          "or musicos-shell-host with --shell)")
+    ap.add_argument("--theme", choices=["dark", "light"], default="dark",
+                    help="palette to render with --shell (default dark)")
     ap.add_argument("--width", type=int, default=480,
                     help="dump width in pixels (default 480)")
     ap.add_argument("--height", type=int, default=800,
@@ -549,6 +588,9 @@ def main():
             shutil.rmtree(run_dir)
         os.makedirs(run_dir)
         SHELL_CTX = shell_setup(fixtures, run_dir)
+        # The shell reads theme.conf next to the database.
+        with open(os.path.join(run_dir, "theme.conf"), "w") as f:
+            f.write("theme=%s\n" % args.theme)
         env = SHELL_CTX["env"]
         env["SDL_VIDEODRIVER"] = "offscreen"
         env["MUSICOS_SOCK"] = SHELL_CTX["sock"]

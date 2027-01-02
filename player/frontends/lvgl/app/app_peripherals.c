@@ -9,6 +9,7 @@
 #include "musicos_frontend/mf_media_io.h"
 #include "musicos_frontend/mf_view.h"
 #include "frontends/lvgl/ui/ui.h"
+#include "frontends/lvgl/ui/ui_sortname.h"
 #include "frontends/lvgl/ui/gpu_home.h"
 #include "frontends/lvgl/page/statusbar.h"
 #include "shared/i18n.h"
@@ -346,6 +347,7 @@ int periph_region_set_locale(PlayerUI *ui, const char *locale) {
     if (mf_cmd_region_set_locale(ui->mf, code, &op) != MF_OK) return -1;
     int changed = (i18n_lang() != want);
     i18n_set_lang(want);
+    ui_name_set_locale(code);
     return changed ? 1 : 0;
 }
 

@@ -42,7 +42,7 @@ int main(void) {
     int16_t pcm[VIS_FFT_SIZE * 2];
     fill_tone(pcm, VIS_FFT_SIZE, 1000.0, 0.5);
     for (int i = 0; i < 8; i++)
-        vis_spectrum_process(&s, pcm, VIS_FFT_SIZE, 2);
+        vis_spectrum_process(&s, pcm, VIS_FFT_SIZE, 2, 0.033);
 
     double peak = vis_spectrum_peak_hz(&s);
     printf("     peak %.1f Hz, level %.1f dB\n", peak,
@@ -66,11 +66,45 @@ int main(void) {
 
     memset(pcm, 0, sizeof(pcm));
     for (int i = 0; i < 8; i++)
-        vis_spectrum_process(&s, pcm, VIS_FFT_SIZE, 2);
+        vis_spectrum_process(&s, pcm, VIS_FFT_SIZE, 2, 0.033);
+    check(!vis_spectrum_moving(&s), "nothing moves in silence");
     int quiet = 1;
     for (int i = 0; i < VIS_FFT_BANDS; i++)
         if (vis_spectrum_band_db(&s, i) > -59.0) quiet = 0;
     check(quiet, "silence decays to the floor");
+
+    /* Half a second after the sound stops, bars and peaks are equally low at
+     * 30 and 60 fps. */
+    double bar[2], mark[2];
+    for (int k = 0; k < 2; k++) {
+        int fps = k ? 60 : 30;
+        vis_spectrum_reset(&s);
+        fill_tone(pcm, VIS_FFT_SIZE, 1000.0, 0.5);
+        for (int i = 0; i < fps; i++)
+            vis_spectrum_process(&s, pcm, VIS_FFT_SIZE, 2, 1.0 / fps);
+        for (int i = 0; i < fps / 2; i++)
+            vis_spectrum_process(&s, NULL, 0, 2, 1.0 / fps);
+        bar[k] = vis_spectrum_band_db(&s, best);
+        mark[k] = vis_spectrum_band_peak_db(&s, best);
+    }
+    printf("     after 0.5 s: bar %.1f / %.1f dB, peak %.1f / %.1f dB\n",
+           bar[0], bar[1], mark[0], mark[1]);
+    check(fabs(bar[0] - bar[1]) < 0.5, "bars fall the same at 30 and 60 fps");
+    check(fabs(mark[0] - mark[1]) < 0.5, "peaks fall the same at 30 and 60 fps");
+
+    /* A mark waits before it drops at 24 dB a second. */
+    vis_spectrum_reset(&s);
+    for (int i = 0; i < 60; i++)
+        vis_spectrum_process(&s, pcm, VIS_FFT_SIZE, 2, 1.0 / 60);
+    double top = vis_spectrum_band_peak_db(&s, best);
+    for (int i = 0; i < 33; i++) vis_spectrum_process(&s, NULL, 0, 2, 1.0 / 60);
+    check(fabs(vis_spectrum_band_peak_db(&s, best) - top) < 0.01,
+          "a peak mark waits 0.6 s");
+    for (int i = 0; i < 63; i++) vis_spectrum_process(&s, NULL, 0, 2, 1.0 / 60);
+    double lost = top - vis_spectrum_band_peak_db(&s, best);
+    printf("     1.6 s after the sound: mark %.1f dB lower\n", lost);
+    check(lost > 23.0 && lost < 25.0, "then it drops 24 dB a second");
+    check(vis_spectrum_moving(&s), "a mark on its way down still moves");
 
     if (failures) {
         printf("RESULT=FAIL (%d)\n", failures);

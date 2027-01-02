@@ -38,14 +38,14 @@
 typedef enum {
     PART_STATUS = 0,
     PART_COVER,
+    PART_COVER_SMALL,
     PART_COMPACT_ALBUM,
     PART_COMPACT_ARTIST,
     PART_COMPACT_FORMAT,
     PART_TITLE_COMPACT,
     PART_MASK_CL,
     PART_MASK_CR,
-    PART_EXPANDED_ALBUM,
-    PART_EXPANDED_ARTIST,
+    PART_EXPANDED_SUB,
     PART_TITLE_EXPANDED,
     PART_MASK_EL,
     PART_MASK_ER,
@@ -54,8 +54,9 @@ typedef enum {
     PART_TOTAL,
     PART_FORMAT,
     PART_PROGRESS,
-    PART_THUMB,
-    PART_QHEADER,
+    PART_THUMB,         /* last part of the player layer */
+    PART_GRIP,
+    PART_WORD,
     PART_TILES,
     PART_MINI,
     PART_COUNT
@@ -102,6 +103,7 @@ static int g_idle_pass_done;
 /* display_lvgl_dirty_seq() value at the end of the last presented frame. */
 static unsigned g_seen_dirty;
 static int is_mask(PartKind k);
+static int is_cover(PartKind k) { return k == PART_COVER || k == PART_COVER_SMALL; }
 static Part g_parts[PART_COUNT + QUICK_TILE_SLOTS];
 static int g_part_count;
 
@@ -296,7 +298,11 @@ static void build_parts(void)
 
     add_part(PART_STATUS, g_src.statusbar, NULL, 100.0);
     Part *cover = add_part(PART_COVER, g_src.cover, g_src.player_layer, 1.0e9);
-    if (cover) cover->fixed = 0;   /* one 448 raster scaled over the pull */
+    /* One large raster for the way down and one in the compact size for the way
+     * up: a single one scaled to a sixth looks grainy. */
+    if (cover) cover->fixed = 0;
+    cover = add_part(PART_COVER_SMALL, g_src.cover, g_src.player_layer, 1.0e9);
+    if (cover) cover->fixed = 0;
 
     /* Every text block is its own 1:1 texture.  A container snapshot could
      * pick a child as its top object (notably the expanded album once the
@@ -304,10 +310,9 @@ static void build_parts(void)
      * to the container box - squashed glyphs.  Labels have no children and
      * are always captured at their own size. */
     add_part(PART_COMPACT_ALBUM, g_src.compact_album, g_src.player_layer, 1000.0);
-    add_part(PART_EXPANDED_ALBUM, g_src.expanded_album, g_src.player_layer, 1000.0);
 
     /* Draw order inside the compact meta: album, title (60 fps marquee), then
-     * artist/format; expanded: album, title, artist. */
+     * artist/format; expanded: title, artist and album. */
     Part *t = add_part(PART_TITLE_COMPACT, g_src.title[0].strip,
                        g_src.title[0].view, 1000.0);
     if (t) { t->dup = NULL; t->clip_bounds = 1; }
@@ -325,7 +330,7 @@ static void build_parts(void)
 
     add_part(PART_COMPACT_ARTIST, g_src.compact_artist, g_src.player_layer, 1000.0);
     add_part(PART_COMPACT_FORMAT, g_src.compact_format, g_src.player_layer, 1000.0);
-    add_part(PART_EXPANDED_ARTIST, g_src.expanded_artist, g_src.player_layer, 1000.0);
+    add_part(PART_EXPANDED_SUB, g_src.expanded_sub, g_src.player_layer, 1000.0);
 
     /* Each transport row piece keeps its live position while the pull shifts
      * the row, so a deferred snapshot can never make the bar or format jump. */
@@ -335,7 +340,8 @@ static void build_parts(void)
     add_part(PART_PROGRESS, g_src.transport_progress, g_src.player_layer, 100.0);
     add_part(PART_THUMB, g_src.transport_thumb, g_src.player_layer, 100.0);
     add_part(PART_CONTROLS, g_src.transport_controls, g_src.player_layer, 100.0);
-    add_part(PART_QHEADER, g_src.quick_header, g_src.quick_layer, 2000.0);
+    add_part(PART_GRIP, g_src.quick_grip, g_src.quick_layer, 2000.0);
+    add_part(PART_WORD, g_src.quick_word, g_src.quick_layer, 2000.0);
     int n = g_src.tile_count;
     if (n > QUICK_TILE_SLOTS) n = QUICK_TILE_SLOTS;
     for (int i = 0; i < n; i++)
@@ -374,10 +380,10 @@ static int snapshot_part(Part *p, double now)
     }
 
     lv_draw_buf_t *b;
-    if (p->kind == PART_COVER && g_src.cover_snapshot) {
-        /* One 448 px raster covers the whole 168..448 pull range; the frame
-         * scales it instead of re-rasterising the cover every 24 px. */
-        b = g_src.cover_snapshot(g_src.ctx, 448);
+    if (is_cover(p->kind) && g_src.cover_snapshot) {
+        /* The frame scales these instead of re-rasterising the cover. */
+        b = g_src.cover_snapshot(g_src.ctx, p->kind == PART_COVER
+                                     ? UI_COVER_EXPANDED : UI_COVER_COMPACT);
         if (b) {
             ow = (int)b->header.w;
             oh = (int)b->header.h;
@@ -415,7 +421,7 @@ static int snapshot_part(Part *p, double now)
     p->dirty = 1;
     p->uploaded = 0;
     p->last = now;
-    if (p->kind == PART_COVER && g_src.cover_version)
+    if (is_cover(p->kind) && g_src.cover_version)
         p->snap_version = g_src.cover_version(g_src.ctx);
     p->dirty = 0;
     p->snap_fail = 0;
@@ -451,7 +457,7 @@ static int part_on_screen(Part *p)
 
 static int cover_changed(Part *p)
 {
-    return p->kind == PART_COVER && g_src.cover_version &&
+    return is_cover(p->kind) && g_src.cover_version &&
            p->snap_version != g_src.cover_version(g_src.ctx);
 }
 
@@ -477,6 +483,9 @@ static int part_due(Part *p, double now)
         }
     }
     if (p->kind == PART_STATUS && p->dirty) return 1;
+    /* The artist gets shorter on the way to the mini row, before the buttons
+     * appear in its place.  One short line. */
+    if (p->kind == PART_COMPACT_ARTIST && p->dirty && visible_now) return 1;
 
     /* Motion gate: the scene still draws every 16.7 ms and reads live
      * coordinates, but it must not start a text/cover raster in the same
@@ -615,6 +624,10 @@ static void draw_part(Part *p)
     }
     if (!p->obj || !p->buf || !p->tex) return;
     if (!obj_visible(p->obj) || !part_on_screen(p)) return;
+    if (is_cover(p->kind) &&
+        (lv_obj_get_width(p->obj) <= UI_COVER_COMPACT * ui_scale()) !=
+            (p->kind == PART_COVER_SMALL))
+        return;
     int alpha = obj_alpha(p->obj);
     if (alpha < 2) return;
     draw_one(p->obj, p, alpha);
@@ -678,10 +691,8 @@ static void draw_scene(void)
         draw_part(p);
     }
 
-    /* The player layer slides up under the mini row; LVGL clips it to the
-     * content layer.  A GPU quad is not clipped by its LVGL parent, so apply
-     * the same rectangle with the scissor test (otherwise the cover rides
-     * over the status bar during the mini pull). */
+    /* LVGL clips the player to the content layer.  A GPU quad is not clipped
+     * by its LVGL parent, so apply the same rectangle with the scissor test. */
     if (!g_src.player_layer || obj_visible(g_src.player_layer)) {
         lv_obj_t *content = lv_obj_get_parent(g_src.player_layer);
         int px, py, pw, ph;
@@ -690,24 +701,13 @@ static void draw_scene(void)
         if (clip_ok) scissor_on(px, py, pw, ph);
         for (int i = 0; i < g_part_count; i++) {
             Part *p = &g_parts[i];
-            if (p->kind != PART_COVER && p->kind != PART_COMPACT_ALBUM &&
-                p->kind != PART_COMPACT_ARTIST && p->kind != PART_COMPACT_FORMAT &&
-                p->kind != PART_EXPANDED_ALBUM && p->kind != PART_EXPANDED_ARTIST &&
-                p->kind != PART_TITLE_COMPACT && p->kind != PART_TITLE_EXPANDED &&
-                p->kind != PART_MASK_CL && p->kind != PART_MASK_CR &&
-                p->kind != PART_MASK_EL && p->kind != PART_MASK_ER &&
-                p->kind != PART_CONTROLS && p->kind != PART_ELAPSED &&
-                p->kind != PART_TOTAL && p->kind != PART_FORMAT &&
-                p->kind != PART_PROGRESS && p->kind != PART_THUMB)
-                continue;
+            if (p->kind < PART_COVER || p->kind > PART_THUMB) continue;
             upload_part(p);
             if (p->clip && p->clip != g_src.player_layer) {
                 int vx, vy, vw, vh;
                 if (!clip_rect(p->clip, &vx, &vy, &vw, &vh)) continue;
-                /* The marquee viewport can slide above the content area
-                 * during the mini pull.  Set it to the intersection with the
-                 * content clip, not just the view: otherwise the title is
-                 * drawn over the status bar. */
+                /* The intersection with the content clip, not just the view:
+                 * otherwise a title could be drawn over the status bar. */
                 int x0 = vx, y0 = vy, x1 = vx + vw, y1 = vy + vh;
                 if (clip_ok) {
                     if (px > x0) x0 = px;
@@ -742,7 +742,8 @@ static void draw_scene(void)
 
         for (int i = 0; i < g_part_count; i++) {
             Part *p = &g_parts[i];
-            if (p->kind != PART_QHEADER && p->kind != PART_TILES) continue;
+            if (p->kind != PART_GRIP && p->kind != PART_WORD &&
+                p->kind != PART_TILES) continue;
             if (!p->clip || !clip_rect(p->clip, &qx, &qy, &qw, &qh)) continue;
             upload_part(p);
             scissor_on(qx, qy, qw, qh);
@@ -876,35 +877,35 @@ static int has_pending_work(void)
 }
 
 /* Which dirty classes a part belongs to.  Kept explicit per part: a blanket
- * TRACK|PROGRESS made the 1 Hz progress tick re-raster the 448x448 cover and
+ * TRACK|PROGRESS made the 1 Hz progress tick re-raster the large cover and
  * every text label once a second (2026-11-26 review ①). */
 static unsigned part_dirty_classes(PartKind k)
 {
     switch (k) {
-    case PART_COVER:
-    case PART_COMPACT_ALBUM:
-    case PART_EXPANDED_ALBUM:
     case PART_TITLE_COMPACT:
-    case PART_TITLE_EXPANDED:
     case PART_COMPACT_ARTIST:
+        return GPU_HOME_DIRTY_TRACK | GPU_HOME_DIRTY_META;
+    case PART_COVER:
+    case PART_COVER_SMALL:
+    case PART_COMPACT_ALBUM:
+    case PART_TITLE_EXPANDED:
     case PART_COMPACT_FORMAT:
-    case PART_EXPANDED_ARTIST:
+    case PART_EXPANDED_SUB:
     case PART_FORMAT:
-    case PART_TOTAL:
         /* Static per track: only a new track changes them. */
         return GPU_HOME_DIRTY_TRACK;
     case PART_ELAPSED:
+    case PART_TOTAL:
     case PART_PROGRESS:
-        /* The row reads the time and the fill together; a track change also
+        /* The row reads both times and the fill together; a track change also
          * resets the fill to zero. */
         return GPU_HOME_DIRTY_TRACK | GPU_HOME_DIRTY_PROGRESS;
     case PART_CONTROLS:
         return GPU_HOME_DIRTY_TRANSPORT;
     case PART_MINI:
-        /* The mini bar carries title, glyph and its own progress line. */
-        return GPU_HOME_DIRTY_TRACK | GPU_HOME_DIRTY_TRANSPORT |
-               GPU_HOME_DIRTY_PROGRESS;
-    case PART_QHEADER:
+        return GPU_HOME_DIRTY_TRANSPORT;
+    case PART_GRIP:
+    case PART_WORD:
     case PART_TILES:
         return GPU_HOME_DIRTY_QUICK;
     case PART_STATUS:

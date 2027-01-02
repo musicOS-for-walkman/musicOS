@@ -11,8 +11,8 @@
 
 #include <string.h>
 
-#define TOP_Y     12
-#define ROW_H     72
+#define TOP_Y     0
+#define ROW_H     UI_ROW_M
 #define HANDLE_W  72
 #define EDGE      64   /* dragging this close to the edge scrolls the list */
 #define EDGE_STEP 8
@@ -25,10 +25,10 @@ int home_tiles_add_row(SettingsUI *s, int y) {
     char value[32] = "";
     if (hidden)
         lv_snprintf(value, sizeof(value), TR(STR_SET_TILES_HIDDEN_FMT), hidden);
-    SettingsRow r = add_row(s, y, 84, LV_SYMBOL_BARS, TR(STR_SET_PAGE_HOME_TILES),
+    SettingsRow r = add_row(s, &y, NULL, TR(STR_SET_PAGE_HOME_TILES),
                             NULL, value, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_HOME_TILES);
-    return y + 84;
+    return y;
 }
 
 static void save(SettingsUI *s) {
@@ -176,31 +176,19 @@ void build_home_tiles(SettingsUI *s) {
     for (int i = 0; i < HOME_TILE_COUNT; i++) {
         int id = p->tiles.order[i];
         const char *icon = quick_menu_tile_symbol(id);
-        SettingsRow r = add_row(s, TOP_Y + i * ROW_H, ROW_H, NULL,
-                                quick_menu_tile_name(id), NULL, NULL, 0, NULL, NULL);
+        UiRowParams rp = { .icon = icon, .title = quick_menu_tile_name(id),
+                           .indent = HANDLE_W - UI_MARGIN };
+        SettingsRow r = ui_row(s->host, TOP_Y + i * ROW_H, s->fonts, &rp);
         /* Opaque, so a dragged row covers the ones it passes. */
         lv_obj_set_style_bg_color(r.row, C_BG, 0);
         lv_obj_set_style_bg_opa(r.row, LV_OPA_COVER, 0);
-        lv_obj_set_x(r.title, 124);
-        ui_label_dot(r.title, 248, 34, LV_TEXT_ALIGN_LEFT);
-        if (!strcmp(icon, UI_ICON_AIRPLAY))
-            ui_airplay_icon_new(r.row, 24, C_DIM, 80, (ROW_H - 24) / 2);
-        else
-            ui_label_new(r.row, icon, ui_icon(24), C_DIM, 80, (ROW_H - 24) / 2);
         make_handle(s, r.row, id);
         p->row[id] = r.row;
         p->sw[id] = settings_make_switch(s, &r, !p->tiles.hidden[id], switch_cb);
-        lv_obj_set_y(p->sw[id], (ROW_H - 34) / 2);
         lv_obj_set_user_data(p->sw[id], (void *)(intptr_t)id);
     }
-    int y = TOP_Y + HOME_TILE_COUNT * ROW_H + 16;
-    lv_obj_t *note = ui_label_new(s->host, TR(STR_SET_TILES_NOTE),
-                                  s->fonts->text_sm, C_DIM, 24, y);
-    lv_obj_set_width(note, UI_SCREEN_W - 48);
-    lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
-    lv_obj_update_layout(note);
-    y += ui_un(lv_obj_get_height(note)) + 16;
-    ui_button(s->host, 24, y, UI_SCREEN_W - 48, 56, TR(STR_SET_TILES_RESET),
-              s->fonts->text_base, UI_BTN_OUTLINE, reset_cb, s);
-    ui_obj_new(s->host, 0, y + 56, UI_SCREEN_W, 24);   /* bottom margin */
+    int y = TOP_Y + HOME_TILE_COUNT * ROW_H;
+    y = ui_note(s->host, y, s->fonts, TR(STR_SET_TILES_NOTE), C_DIM);
+    (void)settings_page_button(s, y, TR(STR_SET_TILES_RESET), UI_BTN_TONAL,
+                               reset_cb);
 }

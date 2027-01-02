@@ -9,6 +9,7 @@
  */
 #include "frontends/lvgl/settings/internal.h"
 #include "frontends/lvgl/app/app_runtime.h"
+#include "frontends/lvgl/ui/ui_ticker.h"
 #include "shared/log.h"
 
 #include <stdio.h>
@@ -170,14 +171,7 @@ void build_sound_balance(SettingsUI *s) {
     if (cur < -10) cur = -10;
     if (cur > 10) cur = 10;
 
-    int y = 24;
-    lv_obj_t *card = ui_obj_new(s->host, 24, y, 432, 240);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 8, 0);
+    lv_obj_t *card = ui_card(s->host, UI_MARGIN, UI_GAP, UI_SCREEN_W - 2 * UI_MARGIN, 250);
 
     char val[24];
     balance_format(val, sizeof(val), cur);
@@ -192,33 +186,20 @@ void build_sound_balance(SettingsUI *s) {
     lv_obj_set_width(r_lbl, 24);
     lv_obj_set_style_text_align(r_lbl, LV_TEXT_ALIGN_RIGHT, 0);
 
-    lv_obj_t *sl = lv_slider_create(card);
-    lv_obj_set_pos(sl, 60, 102);
-    lv_obj_set_size(sl, 312, 12);
-    lv_slider_set_range(sl, -10, 10);
-    lv_slider_set_mode(sl, LV_SLIDER_MODE_SYMMETRICAL);
-    lv_slider_set_value(sl, cur, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(sl, C_TRACK, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(sl, C_ACCENT, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(sl, C_STRONG, LV_PART_KNOB);
-    lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_KNOB);
-    lv_obj_set_style_pad_all(sl, 8, LV_PART_KNOB);
-    ui_mark_interactive(sl);
+    lv_obj_t *sl = ui_slider(card, 64, 92, 304, -10, 10, cur);
     lv_obj_add_event_cb(sl, balance_slider_cb, LV_EVENT_VALUE_CHANGED, s);
     s->pg.sound.bal_slider = sl;
 
-    lv_obj_t *b_left = ui_button(card, 24, 158, 116, 54, TR(STR_SET_SND_BAL_BTN_LEFT),
-                                 s->fonts->text_base, UI_BTN_OUTLINE,
+    lv_obj_t *b_left = ui_button(card, 24, 154, 120, UI_TOUCH, TR(STR_SET_SND_BAL_BTN_LEFT),
+                                 s->fonts->text_sm, UI_BTN_OUTLINE,
                                  balance_step_cb, s);
     lv_obj_set_user_data(b_left, (void *)(intptr_t)-1);
-    lv_obj_t *b_mid = ui_button(card, 158, 158, 116, 54, TR(STR_SET_SND_BAL_CENTER),
-                                s->fonts->text_base, UI_BTN_ACCENT,
+    lv_obj_t *b_mid = ui_button(card, 156, 154, 120, UI_TOUCH, TR(STR_SET_SND_BAL_CENTER),
+                                s->fonts->text_sm, UI_BTN_OUTLINE,
                                 balance_step_cb, s);
     lv_obj_set_user_data(b_mid, (void *)(intptr_t)0);
-    lv_obj_t *b_right = ui_button(card, 292, 158, 116, 54, TR(STR_SET_SND_BAL_BTN_RIGHT),
-                                  s->fonts->text_base, UI_BTN_OUTLINE,
+    lv_obj_t *b_right = ui_button(card, 288, 154, 120, UI_TOUCH, TR(STR_SET_SND_BAL_BTN_RIGHT),
+                                  s->fonts->text_sm, UI_BTN_OUTLINE,
                                   balance_step_cb, s);
     lv_obj_set_user_data(b_right, (void *)(intptr_t)1);
 }
@@ -300,33 +281,26 @@ void build_loudness_target(SettingsUI *s) {
                       ? s->hooks.get_loudness_target(s->hooks.ctx, route)
                       : 0;
 
-    int y = 12;
+    int y = 0;
     y = add_section(s, y, TR(k_loud_route_title[route]));
     for (int i = 0; i < LOUD_TARGET_COUNT; i++) {
         char label[24];
         loud_target_text(label, sizeof(label), k_loud_target_values[i]);
-        SettingsRow r = add_row(s, y, 100, NULL, label, NULL,
+        SettingsRow r = add_row(s, &y, NULL, label, NULL,
                                 NULL, 0, loud_target_pick_cb, s);
         lv_obj_set_user_data(r.row,
                              (void *)(intptr_t)k_loud_target_values[i]);
-        ui_label_dot(r.title, 360, 34, LV_TEXT_ALIGN_LEFT);
-        if (k_loud_target_values[i] == current)
-            ui_label_new(r.row, LV_SYMBOL_OK, s->fonts->icon_lg, C_ACCENT, 424,
-                         34);
-        y += 100;
+        if (k_loud_target_values[i] == current) ui_row_mark(&r);
     }
 
-    y += 20;
     const char *note = TR(route == 0 ? STR_SET_SND_LOUD_NOTE_LOCAL
                                      : STR_SET_SND_LOUD_NOTE_EXT);
-    lv_obj_t *label = ui_label_new(s->host, note, s->fonts->text_sm, C_DIM, 24, y);
-    lv_obj_set_width(label, UI_SCREEN_W - 48);
-    lv_label_set_long_mode(label, LV_LABEL_LONG_WRAP);
+    (void)ui_note(s->host, y, s->fonts, note, C_DIM);
 }
 
 void build_sound(SettingsUI *s) {
-    int y = 12;
-    SettingsRow r = add_row(s, y, 84, LV_SYMBOL_VOLUME_MAX,
+    int y = 0;
+    SettingsRow r = add_row(s, &y, NULL,
                             TR(STR_SET_SND_VOL_STEP), NULL, "5", 1,
                             volume_step_open_cb, s);
     s->pg.sound.volume_step = r;
@@ -336,40 +310,38 @@ void build_sound(SettingsUI *s) {
     char step_buf[16];
     snprintf(step_buf, sizeof(step_buf), "%d", step);
     if (r.value) ui_label_set_if_changed(r.value, step_buf);
-    y += 84;
 
-    y = add_section(s, y + 16, TR(STR_SET_SND_SEC_HEADPHONE));
+    y = add_section(s, y, TR(STR_SET_SND_SEC_HEADPHONE));
     SettingsRow gain_row = add_row(
-        s, y, 84, LV_SYMBOL_AUDIO, TR(STR_SET_SND_HIGH_GAIN),
+        s, &y, NULL, TR(STR_SET_SND_HIGH_GAIN),
         NULL,
         NULL, 0, NULL, NULL);
     int high = s->hooks.get_high_gain && s->hooks.get_high_gain(s->hooks.ctx);
     s->pg.sound.high_gain = settings_make_switch(
         s, &gain_row, high, high_gain_switch_cb);
-    y += 84;
 
-    y = add_section(s, y + 16, TR(STR_DSP_SECTION));
+    y = add_section(s, y, TR(STR_DSP_SECTION));
     {
         if (s->hooks.mf && !mf_dsp_view(s->hooks.mf))
             (void)mf_dsp_refresh(s->hooks.mf);
         char dsp_val[48];
         settings_dsp_summary(s, dsp_val, sizeof(dsp_val));
-        SettingsRow dr = add_row(s, y, 84, LV_SYMBOL_AUDIO,
-                                 TR(STR_DSP_TITLE), NULL, dsp_val, 1,
-                                 nav_row_cb, s);
+        UiRowParams dp = { .title = TR(STR_DSP_TITLE), .value = dsp_val,
+                           .ticker = 1, .chevron = 1, .cb = nav_row_cb,
+                           .user = s };
+        SettingsRow dr = ui_row(s->host, y, s->fonts, &dp);
+        y += dr.h;
         lv_obj_set_user_data(dr.row, (void *)(intptr_t)PAGE_DSP);
         s->pg.sound.dsp_row = dr;
-        y += 84;
     }
 
-    y = add_section(s, y + 16, TR(STR_SET_SND_LOUDNESS));
-    SettingsRow loud = add_row(s, y, 84, LV_SYMBOL_AUDIO, TR(STR_SET_SND_LOUDNESS),
+    y = add_section(s, y, TR(STR_SET_SND_LOUDNESS));
+    SettingsRow loud = add_row(s, &y, NULL, TR(STR_SET_SND_LOUDNESS),
                                NULL, NULL, 0, NULL,
                                NULL);
     int loud_on = s->hooks.get_loudness && s->hooks.get_loudness(s->hooks.ctx);
     s->pg.sound.eq = settings_make_switch(s, &loud, loud_on,
                                               loudness_switch_cb);
-    y += 84;
 
     for (int i = 0; i < SETTINGS_LOUDNESS_ROUTES; i++) {
         int lufs = s->hooks.get_loudness_target
@@ -378,58 +350,51 @@ void build_sound(SettingsUI *s) {
         char value[24];
         loud_target_text(value, sizeof(value), lufs);
         const char *sub = k_loud_route_sub[i] != STR_NONE ? TR(k_loud_route_sub[i]) : NULL;
-        int rh = sub ? 96 : 84;
-        SettingsRow r = add_row(s, y, rh, LV_SYMBOL_AUDIO,
+        SettingsRow r = add_row(s, &y, NULL,
                                 TR(k_loud_route_title[i]),
                                 sub, value, 1,
                                 loud_target_nav_cb, s);
         s->pg.sound.loud[i] = r;
         lv_obj_set_user_data(r.row, (void *)(intptr_t)i);
-        y += rh;
     }
 
-    y = add_section(s, y + 16, TR(STR_SET_SEC_MIX));
-    SettingsRow mix_row = add_row(s, y, 84, LV_SYMBOL_IMAGE, TR(STR_SET_SND_MIX_LOCAL),
+    y = add_section(s, y, TR(STR_SET_SEC_MIX));
+    SettingsRow mix_row = add_row(s, &y, NULL, TR(STR_SET_SND_MIX_LOCAL),
                                   NULL, NULL, 0, NULL,
                                   NULL);
     settings_make_switch(s, &mix_row, ui_audio_settings_mix(),
                          mix_switch_cb);
-    y += 84;
     {
         char rate[16];
         snprintf(rate, sizeof(rate), "%d kHz", ui_audio_settings_mix_rate() / 1000);
-        SettingsRow rr = add_row(s, y, 96, NULL, TR(STR_SET_OPT_MIX_RATE),
+        SettingsRow rr = add_row(s, &y, NULL, TR(STR_SET_OPT_MIX_RATE),
                                  TR(STR_SET_OPT_MIX_REENTER), rate, 1, option_nav_cb, s);
         lv_obj_set_user_data(rr.row, (void *)(intptr_t)OPT_MIX_RATE);
-        y += 96;
     }
     {
         char bits[16];
         snprintf(bits, sizeof(bits), "%d bit", ui_audio_settings_mix_bits());
-        SettingsRow br = add_row(s, y, 96, NULL, TR(STR_SET_OPT_MIX_BITS),
+        SettingsRow br = add_row(s, &y, NULL, TR(STR_SET_OPT_MIX_BITS),
                                  TR(STR_SET_OPT_MIX_REENTER), bits, 1, option_nav_cb, s);
         lv_obj_set_user_data(br.row, (void *)(intptr_t)OPT_MIX_BITS);
-        y += 96;
     }
 
-    y = add_section(s, y + 16, TR(STR_SET_SND_SEC_CHANNEL));
+    y = add_section(s, y, TR(STR_SET_SND_SEC_CHANNEL));
     {
         char bal_buf[24];
         int bal = s->hooks.get_balance ? s->hooks.get_balance(s->hooks.ctx) : 0;
         balance_format(bal_buf, sizeof(bal_buf), bal);
-        SettingsRow br = add_row(s, y, 84, LV_SYMBOL_VOLUME_MID,
+        SettingsRow br = add_row(s, &y, NULL,
                                  TR(STR_SET_PAGE_SOUND_BALANCE), NULL,
                                  bal_buf, 1, nav_row_cb, s);
         lv_obj_set_user_data(br.row, (void *)(intptr_t)PAGE_SOUND_BALANCE);
         s->pg.sound.balance_row = br;
-        y += 84;
     }
     {
-        SettingsRow mr = add_row(s, y, 84, LV_SYMBOL_MUTE, TR(STR_SET_SND_MONO),
+        SettingsRow mr = add_row(s, &y, NULL, TR(STR_SET_SND_MONO),
                                  NULL, NULL, 0, NULL, NULL);
         int mono_on = s->hooks.get_mono && s->hooks.get_mono(s->hooks.ctx);
         s->pg.sound.mono = settings_make_switch(s, &mr, mono_on, mono_switch_cb);
-        y += 84;
     }
 }
 
@@ -469,7 +434,8 @@ void refresh_sound(SettingsUI *s) {
     if (s->pg.sound.dsp_row.value) {
         char dbuf[48];
         settings_dsp_summary(s, dbuf, sizeof(dbuf));
-        ui_label_set_if_changed(s->pg.sound.dsp_row.value, dbuf);
+        ui_ticker_set_text(s->pg.sound.dsp_row.value, dbuf);
+        ui_ticker_tick(s->pg.sound.dsp_row.value, s->still);
     }
     if (s->pg.sound.balance_row.value && s->hooks.get_balance) {
         char bbuf[24];

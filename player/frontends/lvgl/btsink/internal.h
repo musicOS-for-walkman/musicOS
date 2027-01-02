@@ -74,14 +74,12 @@ struct BtSinkUI {
 };
 
 /* ---- btsink_ui.c ---- */
-void btsink_add_line(lv_obj_t *parent, int y);
 void btsink_build(BtSinkUI *u);
 void btsink_clear_dynamic(BtSinkUI *u);
 void btsink_close_page(BtSinkUI *u);
 void btsink_fmt_data(int mb, char *buf, size_t n);
 void btsink_fmt_rate(int rate, char *buf, size_t n);
 void btsink_fmt_uptime(int seconds, char *buf, size_t n);
-void btsink_label_wrap(lv_obj_t *l, int w, int h, lv_text_align_t align);
 void btsink_set_status(BtSinkUI *u, BtSinkState st);
 void btsink_update_header(BtSinkUI *u);
 void btsink_update_stream_fields(BtSinkUI *u);

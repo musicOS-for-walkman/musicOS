@@ -20,5 +20,7 @@ int  ui_transition_close(lv_obj_t *overlay, UiTransitionDone done, void *done_ct
 int  ui_transition_slide_in(lv_obj_t *obj);
 /* Complete the running transition immediately (used by deterministic dumps). */
 void ui_transition_finish(void);
+/* The same, only when it is `obj` that slides: call it before deleting `obj`. */
+void ui_transition_finish_of(const lv_obj_t *obj);
 
 #endif

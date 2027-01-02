@@ -1,125 +1,81 @@
-/* visualizer/view_fft.c - full-screen log-frequency spectrum. */
+/* visualizer/view_fft.c - 36 bars, from low to high pitches. */
 #include "frontends/lvgl/visualizer/internal.h"
 #include "shared/i18n.h"
 
 #include <math.h>
-#include <stdio.h>
 
-#define FFT_X 48
-#define FFT_Y 90
-#define FFT_W 404
-#define FFT_H VIS_FFT_H
-#define FFT_BOTTOM (FFT_Y + FFT_H)
+#define HEAD_Y   12
+#define HEAD_H   72
+#define BARS_Y   (HEAD_Y + HEAD_H)
+#define BARS_H   (496 + UI_PANEL_EXTRA)
+#define AXIS_GAP 12
+#define AXIS_H   24
+#define ROOM     6      /* the loudest bar ends this far below the top */
 
-static uint32_t accent(void) { return vis_rgb(C_ACCENT); }
-static uint32_t aqua(void) { return vis_rgb(C_SCOPE_R); }
-
-static int freq_x(double hz) {
-    int x = FFT_X + (int)(log(hz / VIS_FMIN) / log(VIS_FMAX / VIS_FMIN) * FFT_W);
-    if (x < FFT_X) x = FFT_X;
-    if (x > FFT_X + FFT_W) x = FFT_X + FFT_W;
-    return x;
+static void layout(Visualizer *v, float open) {
+    lv_obj_set_y(v->bars.axis, BARS_Y + BARS_H + AXIS_GAP -
+                                   (int)lroundf(open * VIS_ROOM));
 }
 
-static int db_y(double db) {
-    double frac = vis_db_frac(db);
-    return FFT_Y + (int)((1.0 - frac) * FFT_H);
-}
-
-static void build_axis(Visualizer *v) {
-    static const double hz[4] = {30.0, 100.0, 1000.0, 10000.0};
-    static const char *const names[4] = {"30", "100", "1k", "10k"};
+static void build(Visualizer *v) {
+    static const struct { const char *text; int x; } mark[] = {
+        { "30", 0 }, { "100", 83 }, { "1k", 241 }, { "10k", 400 },
+    };
+    const UiFonts *f = v->fonts;
+    VisSpectrumView *b = &v->bars;
+    b->head = ui_obj_new(v->full, 0, HEAD_Y, UI_SCREEN_W, HEAD_H);
+    lv_obj_remove_flag(b->head, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_t *l = ui_label_new_overflow(b->head, TR(STR_VIS_MODE_FFT), f->text_sm,
+                                        C_MUTED, 0, 0);
+    lv_obj_align(l, LV_ALIGN_LEFT_MID, UI_MARGIN, 0);
+    b->state = ui_label_new_overflow(b->head, "", f->text_xs, C_DIM, 0, 0);
+    lv_obj_align(b->state, LV_ALIGN_RIGHT_MID, -UI_MARGIN, 0);
+    b->playing_seen = -1;
+    b->axis = ui_obj_new(v->full, 0, 0, UI_SCREEN_W, AXIS_H);
+    lv_obj_remove_flag(b->axis, LV_OBJ_FLAG_CLICKABLE);
     for (int i = 0; i < 4; i++) {
-        int x = freq_x(hz[i]);
-        v->fft_ui.lbl_axis[i] = ui_label_new(v->full, names[i],
-                                             v->fonts->text_xs, C_DIM, x - 20,
-                                             VIS_FFT_LABEL_Y);
-        ui_label_dot(v->fft_ui.lbl_axis[i], 40, 22, LV_TEXT_ALIGN_CENTER);
+        l = ui_label_new_overflow(b->axis, mark[i].text, f->text_xs, C_DIM,
+                                  UI_MARGIN + mark[i].x - (i ? 30 : 0), 0);
+        ui_label_dot_overflow(l, 60, AXIS_H, i ? LV_TEXT_ALIGN_CENTER
+                                               : LV_TEXT_ALIGN_LEFT);
     }
-    static const char *const db_names[4] = {"0", "-20", "-40", "-60"};
-    static const double db_values[4] = {0.0, -20.0, -40.0, -60.0};
-    for (int i = 0; i < 4; i++) {
-        int y = db_y(db_values[i]) - 9;
-        v->fft_ui.lbl_db[i] = ui_label_new(v->full, db_names[i],
-                                           v->fonts->text_xs, C_DIM, 0, y);
-        ui_label_dot(v->fft_ui.lbl_db[i], 42, 22, LV_TEXT_ALIGN_RIGHT);
-    }
-}
-
-void vis_fft_build(Visualizer *v) {
-    ui_set_hidden(v->lbl_title, 0);
-    ui_set_hidden(v->lbl_artist, 0);
-    ui_set_hidden(v->lbl_elapsed, 0);
-    ui_set_hidden(v->lbl_duration, 0);
-    ui_set_hidden(v->bar_bg, 0);
-    ui_set_hidden(v->bar_fill, 0);
+    vis_add_part(v, b->head);
+    vis_add_part(v, b->axis);
     vis_spectrum_reset(&v->spectrum);
-    build_axis(v);
 }
 
-void vis_fft_draw(Visualizer *v, const int16_t *pcm, int frames,
-                  int channels, int rate) {
-    if (!v || !v->full_open) return;
-    VisCanvas *c = &v->canvas;
-    vis_spectrum_set_rate(&v->spectrum, rate);
-    vis_spectrum_process(&v->spectrum, pcm, frames, channels);
-
-    vis_canvas_fill_vgradient(c, 0, 0, UI_SCREEN_W, UI_SCREEN_H, C_ELEV_RGB,
-                              C_BG_RGB);
-
-    /* dB grid */
-    for (int i = 0; i <= 6; i++) {
-        int y = FFT_Y + FFT_H * i / 6;
-        uint32_t line = i == 0 || i == 6 ? 0x34373c : 0x1c1e22;
-        vis_canvas_hline(c, FFT_X, FFT_X + FFT_W, y, line);
+static int step(Visualizer *v, double dt) {
+    VisSpectrumView *b = &v->bars;
+    if (b->playing_seen != v->info.playing) {
+        b->playing_seen = v->info.playing;
+        lv_label_set_text(b->state, TR(v->info.playing ? STR_VIS_PLAYING
+                                                       : STR_VIS_PAUSED));
     }
-    const double vlines[3] = {100.0, 1000.0, 10000.0};
-    for (int i = 0; i < 3; i++) {
-        int x = freq_x(vlines[i]);
-        vis_canvas_vline(c, x, FFT_Y, FFT_BOTTOM, 0x1c1e22);
-    }
-    vis_canvas_vline(c, FFT_X, FFT_Y, FFT_BOTTOM, 0x34373c);
-    vis_canvas_vline(c, FFT_X + FFT_W, FFT_Y, FFT_BOTTOM, 0x34373c);
+    int n = vis_read_pcm(v, VIS_FFT_SIZE);
+    vis_spectrum_set_rate(&v->spectrum, vis_rate(v));
+    vis_spectrum_process(&v->spectrum, v->pcm, n, 2, dt);
+    return vis_spectrum_moving(&v->spectrum);
+}
 
+static void draw(Visualizer *v, VisScene *s) {
+    const float h = BARS_H - VIS_ROOM * (float)v->controls.open / 1000.0f;
+    const float pitch = (float)VIS_WIDE / VIS_FFT_BANDS;
+    const float w = roundf(pitch * 0.68f);
     for (int i = 0; i < VIS_FFT_BANDS; i++) {
-        int x = FFT_X + VIS_FFT_X0 + i * (VIS_BAR_W + VIS_BAR_GAP);
-        int bw = VIS_BAR_W;
-        double db = vis_spectrum_band_db(&v->spectrum, i);
-        double frac = vis_db_frac(db);
-        int h = (int)(frac * FFT_H);
-        if (h < 1) continue;
-        int y = FFT_BOTTOM - h;
-        double t = (double)i / (VIS_FFT_BANDS - 1);
-        uint32_t col = vis_color_lerp(accent(), aqua(), t);
-        col = vis_color_lerp(0x2a2118, col, 0.55 + 0.45 * frac);
-        vis_canvas_fill_rect(c, x, y, bw, h, col);
-
-        double pdb = vis_spectrum_band_peak_db(&v->spectrum, i);
-        if (pdb > -59.0) {
-            int py = FFT_BOTTOM - (int)(vis_db_frac(pdb) * FFT_H) - 2;
-            if (py < FFT_Y) py = FFT_Y;
-            vis_canvas_fill_rect(c, x, py, bw, 2, vis_rgb(C_STRONG));
-        }
+        const float x = UI_MARGIN + roundf((float)i * pitch);
+        const uint32_t rgb = vis_color_lerp(C_ACCENT_RGB, C_SCOPE_R_RGB,
+                                            (double)i / (VIS_FFT_BANDS - 1));
+        float up = (float)vis_db_frac(vis_spectrum_band_db(&v->spectrum, i)) *
+                   (h - ROOM);
+        if (up < 2) up = 2;
+        const float y = BARS_Y + h - up;
+        vis_scene_rect(s, x, y, w, up, rgb, 0.75f, 0.06f);
+        vis_scene_rect(s, x, y, w, up < 3 ? up : 3, rgb, 1, 1);
+        float mark = (float)vis_db_frac(vis_spectrum_band_peak_db(&v->spectrum, i));
+        if (mark < 0.01f) continue;
+        float my = BARS_Y + h - mark * (h - ROOM) - 7;
+        vis_scene_rect(s, x, my < BARS_Y ? BARS_Y : my, w, 2, C_STRONG_RGB, 0.8f, 0.8f);
     }
-    vis_canvas_hline(c, FFT_X, FFT_X + FFT_W, FFT_BOTTOM, 0x4a4d52);
-
-    char stat[96];
-    if (!v->info.playing) {
-        snprintf(stat, sizeof(stat), "%s", TR(STR_VIS_PAUSED_SILENT));
-    } else if (vis_spectrum_peak_hz(&v->spectrum) > 1.0) {
-        snprintf(stat, sizeof(stat), TR(STR_VIS_PEAK_FMT),
-                 (int)lround(vis_spectrum_peak_hz(&v->spectrum)),
-                 (int)lround(vis_spectrum_peak_db(&v->spectrum)));
-    } else {
-        snprintf(stat, sizeof(stat), "— · %d dB",
-                 (int)lround(vis_spectrum_level_db(&v->spectrum)));
-    }
-    vis_set_stat(v, stat);
-
-    char mode[64];
-    if (rate % 1000 == 0)
-        snprintf(mode, sizeof(mode), TR(STR_VIS_FFT_MODE_INT_FMT), VIS_FFT_BANDS, rate / 1000);
-    else
-        snprintf(mode, sizeof(mode), TR(STR_VIS_FFT_MODE_FLT_FMT), VIS_FFT_BANDS, rate / 1000.0);
-    ui_label_set_if_changed(v->lbl_mode, mode);
 }
+
+const VisView vis_spectrum_view = { build, NULL, layout, step, draw };

@@ -126,9 +126,7 @@ void build_m3u_tracks(BrowserUI *b) {
         set_empty(b, TR(STR_BR_EMPTY_M3U_UNREADABLE));
         return;
     }
-    char sec[48];
-    snprintf(sec, sizeof(sec), TR(STR_BR_COUNT_TRACKS), n);
-    set_section(b, sec);
+    browser_set_facts(b, n);
     if (n == 0) {
         set_empty(b, TR(STR_BR_EMPTY_M3U_NO_TRACKS));
         return;

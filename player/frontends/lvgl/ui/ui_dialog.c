@@ -5,118 +5,94 @@
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
 
-#define DIALOG_CARD_W 400
-#define DIALOG_TEXT_W 352
-#define DIALOG_TEXT_X 24
-#define DIALOG_BTN_W 168
-#define DIALOG_BTN_H 48
-#define DIALOG_BTN_Y_GAP 24
+#define TITLE_GAP 10
+#define BTN_W     ((UI_MODAL_INNER_W - UI_GAP) / 2)
+#define BTN_PAD   12
 
 void ui_dialog_stop_cb(lv_event_t *e) {
     lv_event_stop_bubbling(e);
 }
 
-static void dialog_relayout(UiDialog *d, int card_y_param, int body_h_param) {
-    if (!d || !d->card || !d->body) return;
+static lv_obj_t *wrapped(lv_obj_t *card, const char *text,
+                         const lv_font_t *font, lv_color_t color) {
+    lv_obj_t *l = ui_label_new(card, text, font, color, UI_MODAL_PAD, 0);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
+    lv_obj_set_width(l, UI_MODAL_INNER_W);
+    return l;
+}
 
-    lv_obj_update_layout(d->body);
-    /* lv_obj_get_height() is physical; the layout constants below are design
-     * units and every setter re-applies ui_sz() (P1-06). */
-    int body_h = body_h_param > 0 ? body_h_param
-                                  : (int)ui_un(lv_obj_get_height(d->body));
-    int buttons_y = 70 + body_h + DIALOG_BTN_Y_GAP;
-    int card_h = buttons_y + DIALOG_BTN_H + DIALOG_BTN_Y_GAP;
+static int height_of(lv_obj_t *o) {
+    lv_obj_update_layout(o);
+    return ui_un((int)lv_obj_get_height(o));
+}
 
-    int card_y;
-    if (card_y_param > 0) {
-        card_y = card_y_param;
-    } else {
-        /* Centre on the content area.  UI_PANEL_EXTRA is the WM1A's 54 extra
-         * rows; both pages centre against the 800 px profile. */
-        int center = 258 + UI_PANEL_EXTRA / 2 + 236 / 2;
-        card_y = center - card_h / 2;
+/* Two answers sit side by side unless one of the texts needs more room. */
+static int side_by_side(lv_obj_t *const *btn, int count) {
+    if (count != 2) return 0;
+    for (int i = 0; i < count; i++) {
+        lv_obj_t *l = lv_obj_get_child(btn[i], 0);
+        lv_obj_update_layout(l);
+        if (ui_un((int)lv_obj_get_width(l)) > BTN_W - 2 * BTN_PAD) return 0;
     }
-    if (card_y < 16) card_y = 16;
-    if (card_y + card_h > UI_CONTENT_H - 16) card_y = UI_CONTENT_H - 16 - card_h;
-    if (card_y < 16) card_y = 16;
+    return 1;
+}
 
-    lv_obj_set_y(d->card, card_y);
-    lv_obj_set_height(d->card, card_h);
-    lv_obj_set_y(d->cancel, buttons_y);
-    lv_obj_set_y(d->ok, buttons_y);
+/* Place title, text and buttons under each other and centre the card. */
+static void layout(lv_obj_t *card, lv_obj_t *title, lv_obj_t *body,
+                   lv_obj_t *const *btn, int count) {
+    int y = UI_MODAL_PAD;
+    lv_obj_set_y(title, y);
+    y += height_of(title);
+    if (body && lv_label_get_text(body)[0]) {
+        lv_obj_set_y(body, y + TITLE_GAP);
+        y += TITLE_GAP + height_of(body);
+    }
+    y += UI_MODAL_PAD;
+
+    if (side_by_side(btn, count)) {
+        for (int i = 0; i < count; i++) {
+            lv_obj_set_size(btn[i], BTN_W, UI_BUTTON_H);
+            lv_obj_set_pos(btn[i], UI_MODAL_PAD + i * (BTN_W + UI_GAP), y);
+        }
+        y += UI_BUTTON_H;
+    } else {
+        for (int i = 0; i < count; i++) {
+            lv_obj_set_size(btn[i], UI_MODAL_INNER_W, UI_TOUCH);
+            lv_obj_set_pos(btn[i], UI_MODAL_PAD, y);
+            y += UI_TOUCH + (i + 1 < count ? UI_GAP : 0);
+        }
+    }
+    y += UI_MODAL_PAD;
+    lv_obj_set_height(card, y);
+    lv_obj_set_y(card, UI_CENTER_Y(y));
 }
 
 void ui_dialog_create(UiDialog *out, lv_obj_t *parent, const UiFonts *fonts,
                       const UiDialogParams *p) {
     if (!out || !parent || !p || !fonts) return;
     *out = (UiDialog){0};
-
-    lv_obj_t *shade = ui_obj_new(parent, 0, 0, UI_SCREEN_W, UI_CONTENT_H);
-    lv_obj_set_style_bg_color(shade, C_SCRIM, 0);
-    lv_obj_set_style_bg_opa(shade, LV_OPA_70, 0);
-    lv_obj_add_flag(shade, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(shade);
-    lv_obj_add_event_cb(shade,
-                        p->no_scrim_cancel ? ui_dialog_stop_cb : p->cancel_cb,
-                        LV_EVENT_CLICKED,
-                        p->no_scrim_cancel ? NULL : p->user);
-    out->shade = shade;
-
-    lv_obj_t *card = ui_obj_new(shade, (UI_SCREEN_W - DIALOG_CARD_W) / 2,
-                                p->card_y ? p->card_y : 258 + UI_PANEL_EXTRA / 2,
-                                DIALOG_CARD_W, p->card_h ? p->card_h : 236);
-    lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(card);
-    /* A click on the card must not reach the scrim, or reading the text would
-     * close the dialog. */
-    lv_obj_add_event_cb(card, ui_dialog_stop_cb, LV_EVENT_CLICKED, NULL);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 6, 0);
-    out->card = card;
-
-    out->title = ui_label_new(card, p->title ? p->title : "", fonts->text_lg,
-                              C_STRONG, DIALOG_TEXT_X, 24);
-    ui_label_dot(out->title, DIALOG_TEXT_W, 34, LV_TEXT_ALIGN_LEFT);
-
-    out->body = ui_label_new(card, "", fonts->text_sm, C_MUTED, DIALOG_TEXT_X, 70);
-    lv_label_set_long_mode(out->body, LV_LABEL_LONG_WRAP);
-    lv_obj_set_width(out->body, DIALOG_TEXT_W);
-    lv_obj_set_height(out->body, p->body_h > 0 ? p->body_h : LV_SIZE_CONTENT);
-    lv_obj_set_style_text_align(out->body, LV_TEXT_ALIGN_LEFT, 0);
-    lv_obj_set_style_text_line_space(out->body, 6, 0);
-
-    out->cancel = ui_button(card, DIALOG_TEXT_X, 160, DIALOG_BTN_W, DIALOG_BTN_H,
+    out->shade = ui_modal(parent, 300, p->no_scrim_cancel ? NULL : p->cancel_cb,
+                          p->user, &out->card);
+    out->title = wrapped(out->card, p->title ? p->title : "", fonts->text_lg,
+                         C_STRONG);
+    out->body = wrapped(out->card, "", fonts->text_base, C_MUTED);
+    lv_obj_set_style_text_line_space(out->body, 4, 0);
+    out->cancel = ui_button(out->card, 0, 0, BTN_W, UI_BUTTON_H,
                             p->cancel_text ? p->cancel_text : TR(STR_CANCEL),
-                            fonts->text_base, UI_BTN_OUTLINE, p->cancel_cb,
+                            fonts->text_md, UI_BTN_OUTLINE, p->cancel_cb,
                             p->user);
-    out->ok = ui_button(card, DIALOG_TEXT_X + DIALOG_BTN_W + 16, 160,
-                        DIALOG_BTN_W, DIALOG_BTN_H,
-                        p->ok_text ? p->ok_text : TR(STR_OK), fonts->text_base,
+    out->ok = ui_button(out->card, 0, 0, BTN_W, UI_BUTTON_H,
+                        p->ok_text ? p->ok_text : TR(STR_OK), fonts->text_md,
                         p->ok_danger ? UI_BTN_DANGER : UI_BTN_ACCENT, p->ok_cb,
                         p->user);
-
-    ui_set_hidden(shade, 1);
+    ui_set_hidden(out->shade, 1);
 }
 
 void ui_dialog_set_buttons(UiDialog *d, const char *cancel_text,
                            const char *ok_text, int ok_danger) {
     if (!d) return;
-    if (d->cancel && cancel_text) {
-        lv_obj_t *l = lv_obj_get_child(d->cancel, 0);
-        if (l) lv_label_set_text(l, cancel_text);
-    }
-    if (d->ok) {
-        if (ok_text) {
-            lv_obj_t *l = lv_obj_get_child(d->ok, 0);
-            if (l) lv_label_set_text(l, ok_text);
-        }
-        lv_obj_set_style_bg_color(d->ok, ok_danger ? C_WARN : C_ACCENT, 0);
-        ui_style_pressed(d->ok, ok_danger ? C_PRESS : C_ACCENT_HI);
-    }
+    ui_button_set(d->cancel, cancel_text, UI_BTN_OUTLINE, 0);
+    ui_button_set(d->ok, ok_text, ok_danger ? UI_BTN_DANGER : UI_BTN_ACCENT, 0);
 }
 
 void ui_dialog_hide(UiDialog *d) {
@@ -128,6 +104,27 @@ void ui_dialog_show(UiDialog *d, const char *title, const char *body) {
     ui_set_hidden(d->shade, 0);
     if (title) lv_label_set_text(d->title, title);
     if (body) lv_label_set_text(d->body, body);
-    dialog_relayout(d, 0, 0);
+    lv_obj_t *btn[2] = { d->cancel, d->ok };
+    layout(d->card, d->title, d->body, btn, 2);
     lv_obj_move_foreground(d->shade);
+}
+
+lv_obj_t *ui_choice_open(lv_obj_t *parent, const UiFonts *fonts,
+                         const char *title, const char *body,
+                         const UiChoice *choices, int count,
+                         lv_event_cb_t scrim_cb, void *user) {
+    lv_obj_t *card, *btn[UI_CHOICE_MAX];
+    if (count > UI_CHOICE_MAX) count = UI_CHOICE_MAX;
+    lv_obj_t *shade = ui_modal(parent, 300, scrim_cb, user, &card);
+    lv_obj_t *t = wrapped(card, title, fonts->text_lg, C_STRONG);
+    lv_obj_t *b = body ? wrapped(card, body, fonts->text_base, C_MUTED) : NULL;
+    if (b) lv_obj_set_style_text_line_space(b, 4, 0);
+    for (int i = 0; i < count; i++) {
+        btn[i] = ui_button(card, 0, 0, UI_MODAL_INNER_W, UI_TOUCH,
+                           choices[i].text, fonts->text_md, choices[i].kind,
+                           choices[i].cb, user);
+        lv_obj_set_user_data(btn[i], choices[i].data);
+    }
+    layout(card, t, b, btn, count);
+    return shade;
 }

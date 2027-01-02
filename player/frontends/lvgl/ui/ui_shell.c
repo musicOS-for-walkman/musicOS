@@ -1,29 +1,62 @@
 /* ui_shell.c - see ui_shell.h. */
 #include "frontends/lvgl/ui/ui_shell.h"
+#include "frontends/lvgl/ui/ui_controls.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
 
-static lv_obj_t *round_button(lv_obj_t *parent, int x, const char *symbol,
-                              const lv_font_t *icon_font, lv_event_cb_t cb,
-                              void *user) {
-    lv_obj_t *btn = ui_obj_new(parent, x, 18, UI_HIT, UI_HIT);
-    lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(btn);
-    lv_obj_set_style_radius(btn, LV_RADIUS_CIRCLE, 0);
-    ui_style_pressed(btn, C_HOVER);
-    if (cb) lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, user);
-    lv_obj_t *l = ui_label_new(btn, symbol, icon_font, C_MUTED, 0, 0);
-    lv_obj_center(l);
-    return btn;
-}
+#define ICON_PX    32
+/* The icon, not its touch target, lines up with the page margin. */
+#define BTN_INSET  (UI_MARGIN - (UI_TOUCH - ICON_PX) / 2)
+#define BTN_Y      ((UI_HEADER_H - UI_TOUCH) / 2)
+#define TITLE_X    (BTN_INSET + UI_TOUCH)
+#define TITLE_H    38
+#define SUB_H      24
 
-lv_obj_t *ui_back_hit_area(lv_obj_t *parent, int x, int y, int w, int h,
-                           lv_event_cb_t cb, void *user) {
-    if (!parent || !cb || w <= 0 || h <= 0) return NULL;
-    lv_obj_t *hit = ui_obj_new(parent, x, y, w, h);
+/* A transparent rectangle over the title that goes back like the arrow. */
+static void back_hit_area(lv_obj_t *parent, int x, int w, lv_event_cb_t cb,
+                          void *user) {
+    if (!cb) return;
+    lv_obj_t *hit = ui_obj_new(parent, x, 0, w, UI_HEADER_H);
     lv_obj_add_flag(hit, LV_OBJ_FLAG_CLICKABLE);
     ui_mark_interactive(hit);
     lv_obj_add_event_cb(hit, cb, LV_EVENT_CLICKED, user);
-    return hit;
+}
+
+void ui_header(UiHeader *out, lv_obj_t *parent, const UiShellParams *p) {
+    int right_x = UI_SCREEN_W - BTN_INSET - UI_TOUCH;
+    int x = p->back_cb ? TITLE_X : UI_MARGIN;
+    out->back = NULL;
+    if (p->back_cb)
+        out->back = ui_icon_button(parent, BTN_INSET, BTN_Y, UI_TOUCH, UI_TOUCH,
+                                   LV_SYMBOL_LEFT, ICON_PX, C_STRONG, p->back_cb,
+                                   p->user);
+    out->right = NULL;
+    if (p->right_symbol)
+        out->right = ui_icon_button(parent, right_x, BTN_Y, UI_TOUCH, UI_TOUCH,
+                                    p->right_symbol, ICON_PX, C_MUTED,
+                                    p->right_cb, p->user);
+
+    int end = p->right_symbol ? right_x : UI_SCREEN_W - UI_MARGIN;
+    int w = end - x;
+    out->title = ui_label_new(parent, "", p->fonts->text_lg, C_STRONG,
+                              x, 0);
+    ui_label_dot(out->title, w, TITLE_H, LV_TEXT_ALIGN_LEFT);
+    out->sub = ui_label_new(parent, "", p->fonts->text_xs, C_DIM, x, 0);
+    ui_label_dot(out->sub, w, SUB_H, LV_TEXT_ALIGN_LEFT);
+    ui_header_set(out->title, out->sub, p->title, NULL);
+
+    /* After the labels, so it sits above them. */
+    back_hit_area(parent, TITLE_X, w, p->back_cb, p->user);
+}
+
+void ui_header_set(lv_obj_t *title, lv_obj_t *sub_label, const char *text,
+                   const char *sub) {
+    int two = sub && sub[0];
+    int y = (UI_HEADER_H - TITLE_H - (two ? SUB_H : 0)) / 2;
+    lv_label_set_text(title, text ? text : "");
+    lv_label_set_text(sub_label, two ? sub : "");
+    lv_obj_set_y(title, y);
+    lv_obj_set_y(sub_label, y + TITLE_H);
+    ui_set_hidden(sub_label, !two);
 }
 
 void ui_shell_create(UiShell *out, lv_obj_t *parent, const UiShellParams *p) {
@@ -43,39 +76,12 @@ void ui_shell_create(UiShell *out, lv_obj_t *parent, const UiShellParams *p) {
     lv_obj_set_style_bg_opa(hdr, LV_OPA_COVER, 0);
     out->header = hdr;
 
-    out->back_btn = round_button(hdr, 6, LV_SYMBOL_LEFT, p->icon_font,
-                                 p->back_cb, p->user);
-    out->back_hit = NULL;
-
-    out->right_btn = NULL;
-    if (p->right_symbol) {
-        out->right_btn = round_button(hdr, p->right_x, p->right_symbol,
-                                      p->icon_font, p->right_cb, p->user);
-    }
-
-    int sub_x = p->subtitle_x ? p->subtitle_x : 60;
-    if (p->title_center) {
-        out->title = ui_label_new(hdr, p->title, p->title_font, C_STRONG, 0, 26);
-        ui_label_dot(out->title, UI_SCREEN_W, 40, LV_TEXT_ALIGN_CENTER);
-    } else {
-        out->title = ui_label_new(hdr, p->title, p->title_font, C_STRONG, 60,
-                                  p->subtitle_hidden ? 26 : 10);
-        ui_label_dot(out->title, 360, 40, LV_TEXT_ALIGN_LEFT);
-    }
-    out->subtitle = ui_label_new(hdr, "", p->sub_font, C_DIM, sub_x, 52);
-    ui_label_dot(out->subtitle, p->title_center ? 320 : 384, 24, LV_TEXT_ALIGN_LEFT);
-    if (p->subtitle_hidden) ui_set_hidden(out->subtitle, 1);
-
-    /* After the labels, so it sits above them; ends before the right button
-     * and starts after the chevron so both keep their own press feedback. */
-    int hit_max = p->right_symbol ? p->right_x - 8 : UI_SCREEN_W - 8;
-    if (hit_max > 54)
-        out->back_hit = ui_back_hit_area(hdr, 54, 0, hit_max - 54,
-                                         UI_HEADER_H, p->back_cb, p->user);
-
-    lv_obj_t *line = ui_obj_new(hdr, 0, UI_HEADER_H - 1, UI_SCREEN_W, 1);
-    lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
-    lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
+    UiHeader h;
+    ui_header(&h, hdr, p);
+    out->back_btn = h.back;
+    out->right_btn = h.right;
+    out->title = h.title;
+    out->subtitle = h.sub;
 
     lv_obj_t *host = ui_obj_new(ov, 0, UI_HEADER_H, UI_SCREEN_W, UI_BODY_H);
     lv_obj_add_flag(host, LV_OBJ_FLAG_SCROLLABLE);

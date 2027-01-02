@@ -1,18 +1,22 @@
-/* page_volume.c - the fullscreen volume popup (ADR-0091 D7).
+/* page/volume.c - the volume page (ADR-0091 D7).
  *
- * Replaces the old 242x52 popover: the status-bar volume button now opens a
- * full-screen popup with a digital output level meter and the master fader;
- * while a mix session is active it additionally shows the two source faders
- * (D4: -inf..0 dB, default x0.5) and the overload lamp.  The popup shows
- * state only (values, chips, lamp) - interaction hints live in the docs.
+ * The status-bar volume button opens it below the status bar: the volume as a
+ * large number and a vertical scale, and the digital output level.  While a
+ * mix session is active it also shows the two source faders (D4: -inf..0 dB,
+ * default x0.5); the overload mark shows up when something clips.
  *
- * Focus model: the focused fader row is highlighted and the hardware volume
- * keys adjust it; closing the popup makes the keys mean "master" again.
+ * Focus model: the hardware volume keys move the focused fader, the bright
+ * one of the three; closing the page makes the keys mean "master" again.
  */
 #include "frontends/lvgl/page/volume.h"
 #include "frontends/lvgl/ui/ui_volume_types.h"
 #include "shared/i18n.h"
 #include "shared/log.h"
+#include "frontends/lvgl/ui/ui_controls.h"
+#include "frontends/lvgl/ui/ui_level.h"
+#include "frontends/lvgl/ui/ui_motion.h"
+#include "frontends/lvgl/ui/ui_rows.h"
+#include "frontends/lvgl/ui/ui_shell.h"
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
 
@@ -25,28 +29,50 @@
 #define FADER_DB_MIN VOLUME_FADER_MIN
 #define FADER_DB_MAX VOLUME_FADER_MAX
 
+#define VOLUME_MAX 120
+#define TICK_MS    16
+/* The new value is on its way to the player and back; until then the page
+ * keeps showing what the finger chose. */
+#define ECHO_TICKS 20
+#define PEAK_TICKS ((int)(UI_M_HOLD_S * 1000) / TICK_MS)
+#define LAMP_TICKS 75      /* 1.2 s */
+
+/* From the bottom up: the loudness row, the buttons or the source rows. */
+#define LOUD_Y     UI_FROM_BOTTOM(UI_ROW_L)
+#define BUTTONS_Y  (LOUD_Y - 12 - UI_BUTTON_H)
+#define SOURCES_Y  (LOUD_Y - 2 * UI_SLIDER_ROW_H)
+#define BUTTON_W   ((UI_SCREEN_W - 2 * UI_MARGIN - UI_GAP) / 2)
+#define BODY_Y     (UI_HEADER_H + 4)
+#define SCALE_X    (UI_SCREEN_W - UI_MARGIN - 120)
+#define SCALE_H    (BUTTONS_Y - 24 - BODY_Y)
+#define SCALE_MIX_H (SOURCES_Y - 16 - BODY_Y)
+#define NUMBER_Y   (BODY_Y + 16)
+#define OF_Y       (NUMBER_Y + 160)
+#define LEVEL_Y    (OF_Y + 90)
+#define LEVEL_MIX_Y (OF_Y + 44)
+
 struct VolumePop {
     lv_obj_t *root;
-    lv_obj_t *title;
-    lv_obj_t *close_btn;
-    lv_obj_t *meter_card;
-    lv_obj_t *meter_name;
-    lv_obj_t *meter_db;
+    lv_obj_t *number;
+    lv_obj_t *level;          /* name, meter and peak; moves up in mix mode */
+    lv_obj_t *meter;
+    lv_obj_t *peak;
     lv_obj_t *lamp;
-    lv_obj_t *bar;
-    lv_obj_t *master_row;
-    lv_obj_t *master_chip;
-    lv_obj_t *master_slider;
-    lv_obj_t *master_val;
-    lv_obj_t *src_row[2];
-    lv_obj_t *src_chip[2];
+    UiVolumeScale *scale;
+    lv_obj_t *buttons[2];     /* down, up; no room for them in mix mode */
+    UiRow src[2];
     lv_obj_t *src_slider[2];
-    lv_obj_t *src_val[2];
+    UiRow loud;
+    lv_obj_t *loud_switch;
     int focus;                /* 0 master, 1 local, 2 external */
+    int mix;                  /* the layout that is set; -1: none yet */
+    int echo;                 /* ticks left, see ECHO_TICKS */
+    int loud_echo;
     int lamp_hold;            /* overload lamp hold-down, timer ticks */
-    float meter_level;        /* smoothed VU level (0..100) for 60 fps display */
-    int last_bar;
-    int last_lamp_on;
+    int peak_hold;
+    float meter_level;        /* smoothed level, 0..100 */
+    float peak_level;
+    int last_peak;
     lv_timer_t *timer;
     const UiFonts *fonts;
     VolumeHooks hooks;
@@ -74,89 +100,115 @@ static void fader_text(char *buf, size_t cap, int q20) {
 /* ---- focus + feedback ---------------------------------------------- */
 
 static void refresh_focus(VolumePop *v) {
-    lv_obj_t *rows[3] = { v->master_row, v->src_row[0], v->src_row[1] };
-    for (int i = 0; i < 3; i++) {
-        if (!rows[i]) continue;
-        lv_obj_set_style_border_color(rows[i],
-            i == v->focus ? C_ACCENT : C_LINE, 0);
-        lv_obj_set_style_border_width(rows[i], i == v->focus ? 2 : 1, 0);
-    }
-    lv_obj_set_style_bg_color(v->master_slider, v->focus == 0 ? C_ACCENT : C_TEXT,
-                              LV_PART_KNOB);
+    ui_vscale_set_dim(v->scale, v->focus != 0);
+    lv_obj_set_style_text_color(v->number, v->focus == 0 ? C_STRONG : C_DIM, 0);
     for (int s = 0; s < 2; s++) {
-        if (!v->src_slider[s]) continue;
-        lv_obj_set_style_bg_color(v->src_slider[s],
-            v->focus == s + 1 ? C_ACCENT : C_TEXT, LV_PART_KNOB);
+        const int on = v->focus == s + 1;
+        lv_obj_set_style_bg_color(v->src_slider[s], on ? C_STRONG : C_MUTED,
+                                  LV_PART_KNOB);
+        lv_obj_set_style_text_color(v->src[s].title, on ? C_STRONG : C_MUTED, 0);
+        lv_obj_set_style_text_color(v->src[s].value, on ? C_STRONG : C_MUTED, 0);
     }
 }
 
-static void refresh_master(VolumePop *v) {
-    if (!v->hooks.get || !v->master_slider) return;
-    int value = v->hooks.get(v->hooks.ctx);
-    if (!lv_slider_is_dragged(v->master_slider) &&
-        lv_slider_get_value(v->master_slider) != value)
-        lv_slider_set_value(v->master_slider, value, LV_ANIM_OFF);
+static const char *sign_of(double db) { return db < 0 ? "−" : "+"; }
+
+static void show_number(VolumePop *v) {
     char buf[8];
-    snprintf(buf, sizeof(buf), "%d",
-             lv_slider_is_dragged(v->master_slider)
-                 ? (int)lv_slider_get_value(v->master_slider) : value);
-    if (v->master_val) ui_label_set_if_changed(v->master_val, buf);
-    /* The chip makes the loudness trim visible (D7: not silent). */
-    if (v->master_chip) {
-        int db100 = v->hooks.trim_db_x100 ? v->hooks.trim_db_x100(v->hooks.ctx) : 0;
-        if (db100 == 0) {
-            ui_label_set_if_changed(v->master_chip, TR(STR_PAGE_VOL_LOUD_OFF));
-        } else {
-            char t[24];
-            snprintf(t, sizeof(t), TR(STR_PAGE_VOL_LOUD_FMT), (double)db100 / 100.0);
-            ui_label_set_if_changed(v->master_chip, t);
-        }
+    snprintf(buf, sizeof(buf), "%d", ui_vscale_value(v->scale));
+    ui_label_set_if_changed(v->number, buf);
+}
+
+static void refresh_master(VolumePop *v) {
+    if (v->hooks.get) {
+        const int value = v->hooks.get(v->hooks.ctx);
+        if (value == ui_vscale_value(v->scale)) v->echo = 0;
+        if (!v->echo) ui_vscale_set(v->scale, value);
+    }
+    show_number(v);
+
+    if (v->hooks.loudness_on) {
+        const int on = v->hooks.loudness_on(v->hooks.ctx) != 0;
+        const int shown = lv_obj_has_state(v->loud_switch, LV_STATE_CHECKED);
+        if (on == shown) v->loud_echo = 0;
+        else if (!v->loud_echo)
+            lv_obj_set_state(v->loud_switch, LV_STATE_CHECKED, on != 0);
+    }
+    /* What it does to this track (D7: not silent). */
+    const int db100 = v->hooks.trim_db_x100 ? v->hooks.trim_db_x100(v->hooks.ctx) : 0;
+    if (db100 == 0) {
+        ui_label_set_if_changed(v->loud.sub, TR(STR_PAGE_VOL_LOUD_SUB));
+    } else {
+        char t[48];
+        snprintf(t, sizeof(t), TR(STR_PAGE_VOL_LOUD_NOW_FMT), sign_of(db100),
+                 abs(db100) / 100.0);
+        ui_label_set_if_changed(v->loud.sub, t);
+    }
+}
+
+/* The source rows take the place of the buttons and some of the scale. */
+static void set_layout(VolumePop *v, int mix) {
+    if (v->mix == mix) return;
+    v->mix = mix;
+    for (int i = 0; i < 2; i++) {
+        ui_set_hidden(v->src[i].row, !mix);
+        ui_set_hidden(v->buttons[i], mix);
+    }
+    ui_vscale_set_height(v->scale, mix ? SCALE_MIX_H : SCALE_H);
+    lv_obj_set_y(v->level, mix ? LEVEL_MIX_Y : LEVEL_Y);
+    if (!mix && v->focus) {
+        v->focus = 0;
+        refresh_focus(v);
     }
 }
 
 static void refresh_sources(VolumePop *v) {
-    if (!v->hooks.fader_get) return;
-    int mix = v->hooks.mix_active ? v->hooks.mix_active(v->hooks.ctx) : 0;
+    const int mix = v->hooks.mix_active && v->hooks.fader_get &&
+                    v->hooks.mix_active(v->hooks.ctx);
+    set_layout(v, mix);
+    if (!mix) return;
     for (int s = 0; s < 2; s++) {
-        if (!v->src_row[s]) continue;
-        ui_set_hidden(v->src_row[s], !mix);
-        if (!mix) continue;
-        int dragged = v->src_slider[s] && lv_slider_is_dragged(v->src_slider[s]);
-        int q = dragged
-                    ? pos_to_q20((int)lv_slider_get_value(v->src_slider[s]))
-                    : v->hooks.fader_get(v->hooks.ctx, s);
+        const int dragged = lv_slider_is_dragged(v->src_slider[s]);
+        const int q = dragged
+                          ? pos_to_q20((int)lv_slider_get_value(v->src_slider[s]))
+                          : v->hooks.fader_get(v->hooks.ctx, s);
         if (!dragged && lv_slider_get_value(v->src_slider[s]) != q20_to_pos(q))
             lv_slider_set_value(v->src_slider[s], q20_to_pos(q), LV_ANIM_OFF);
-        char buf[16];
-        fader_text(buf, sizeof(buf), q);
-        ui_label_set_if_changed(v->src_val[s], buf);
-        if (v->src_chip[s]) {
-            int db100 = 0;
-            if (s == 0)
-                db100 = v->hooks.trim_db_x100 ? v->hooks.trim_db_x100(v->hooks.ctx) : 0;
-            else
-                db100 = v->hooks.ext_trim_db_x100
-                            ? v->hooks.ext_trim_db_x100(v->hooks.ctx) : 0;
-            char t[24];
-            snprintf(t, sizeof(t),
-                     TR(s == 0 ? STR_PAGE_VOL_SRC_LOUD_FMT : STR_PAGE_VOL_SRC_ROUTE_FMT),
-                     (double)db100 / 100.0);
-            ui_label_set_if_changed(v->src_chip[s], db100 == 0 ? "—" : t);
-        }
+        int (*trim)(void *) = s == 0 ? v->hooks.trim_db_x100
+                                     : v->hooks.ext_trim_db_x100;
+        const int db100 = trim ? trim(v->hooks.ctx) : 0;
+        char level[16], t[32], buf[64];
+        fader_text(level, sizeof(level), q);
+        snprintf(t, sizeof(t),
+                 TR(s == 0 ? STR_PAGE_VOL_SRC_LOUD_FMT : STR_PAGE_VOL_SRC_ROUTE_FMT),
+                 (double)db100 / 100.0);
+        snprintf(buf, sizeof(buf), "%s%s%s", db100 ? t : "", db100 ? " · " : "",
+                 level);
+        ui_label_set_if_changed(v->src[s].value, buf);
     }
-    if (v->hooks.ext_name) {
-        const char *name = v->hooks.ext_name(v->hooks.ctx);
-        if (name && name[0] && v->src_row[1]) {
-            /* Row identity lives in the row's first label child. */
-            lv_obj_t *lab = lv_obj_get_child(v->src_row[1], 0);
-            if (lab) ui_label_set_if_changed(lab, name);
-        }
+    const char *name = v->hooks.ext_name ? v->hooks.ext_name(v->hooks.ctx) : NULL;
+    if (name && name[0]) ui_label_set_if_changed(v->src[1].title, name);
+}
+
+static void show_peak(VolumePop *v) {
+    const int level = (int)(v->peak_level + 0.5f);
+    const int db = level > 0 ? (int)lround(60.0 - level * 0.6) : -1;
+    if (db == v->last_peak) return;
+    v->last_peak = db;
+    if (db < 0) {
+        ui_label_set_if_changed(v->peak, TR(STR_PAGE_VOL_SILENT));
+        return;
     }
+    char buf[32];
+    snprintf(buf, sizeof(buf), TR(STR_PAGE_VOL_PEAK_FMT), db ? "−" : "", db);
+    ui_label_set_if_changed(v->peak, buf);
 }
 
 static void timer_cb(lv_timer_t *t) {
     VolumePop *v = (VolumePop *)lv_timer_get_user_data(t);
     if (!v) return;
+    if (v->echo > 0) v->echo--;
+    if (v->loud_echo > 0) v->loud_echo--;
     refresh_master(v);
     refresh_sources(v);
     /* Meter: 60 Hz with fast-attack / smooth-decay VU ballistics (~45 dB/s). */
@@ -171,115 +223,108 @@ static void timer_cb(lv_timer_t *t) {
         if (v->meter_level < (float)raw) v->meter_level = (float)raw;
         if (v->meter_level < 0.5f) v->meter_level = 0.0f;
     }
-    int level = (int)(v->meter_level + 0.5f);
-    if (level != v->last_bar) {
-        v->last_bar = level;
-        if (v->bar) lv_bar_set_value(v->bar, level, LV_ANIM_OFF);
-        if (v->meter_db) {
-            char buf[16];
-            if (level <= 0) snprintf(buf, sizeof(buf), "−∞");
-            else snprintf(buf, sizeof(buf), "%.1f",
-                          (double)level / 100.0 * 60.0 - 60.0);
-            ui_label_set_if_changed(v->meter_db, buf);
-        }
+    ui_meter_set(v->meter, (int)ceilf(v->meter_level * UI_METER_CELLS / 100.0f));
+    /* The number waits at a peak, then falls with the meter. */
+    if (v->meter_level >= v->peak_level) {
+        v->peak_level = v->meter_level;
+        v->peak_hold = PEAK_TICKS;
+    } else if (v->peak_hold > 0) {
+        v->peak_hold--;
+    } else {
+        v->peak_level -= 1.2f;
+        if (v->peak_level < v->meter_level) v->peak_level = v->meter_level;
     }
-    if (v->lamp) {
-        int clip = v->hooks.clip_take ? v->hooks.clip_take(v->hooks.ctx) : 0;
-        if (clip) v->lamp_hold = 75;   /* ~1.2 s at 60 Hz */
-        if (v->lamp_hold > 0) v->lamp_hold--;
-        int lamp_on = v->lamp_hold > 0 ? 1 : 0;
-        if (lamp_on != v->last_lamp_on) {
-            v->last_lamp_on = lamp_on;
-            lv_obj_set_style_bg_color(v->lamp, lamp_on ? C_WARN : C_ELEV, 0);
-            lv_obj_set_style_text_color(v->lamp, lamp_on ? C_BG : C_DIM, 0);
-        }
-    }
+    show_peak(v);
+
+    if (v->hooks.clip_take && v->hooks.clip_take(v->hooks.ctx))
+        v->lamp_hold = LAMP_TICKS;
+    else if (v->lamp_hold > 0) v->lamp_hold--;
+    ui_set_hidden(v->lamp, v->lamp_hold == 0);
 }
 
 /* ---- widget construction -------------------------------------------- */
-
-static lv_obj_t *row_new(VolumePop *v, lv_obj_t *parent, const char *name) {
-    lv_obj_t *row = ui_obj_new(parent, 0, 0, 432, 118);
-    lv_obj_set_style_bg_color(row, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(row, 1, 0);
-    lv_obj_set_style_border_color(row, C_LINE, 0);
-    lv_obj_set_style_radius(row, 8, 0);
-    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t *lab = ui_label_new_overflow(row, name, v->fonts->text_md,
-                                          C_TEXT, 20, 24);
-    lv_obj_set_pos(lab, 20, 14);
-    return row;
-}
-
-static lv_obj_t *slider_new(VolumePop *v, lv_obj_t *row, int min, int max) {
-    lv_obj_t *s = lv_slider_create(row);
-    lv_obj_set_pos(s, 20, 62);
-    lv_obj_set_size(s, 320, 10);
-    lv_slider_set_range(s, min, max);
-    lv_obj_set_style_bg_color(s, C_TRACK, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(s, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_radius(s, 3, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s, C_ACCENT, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_opa(s, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(s, C_TEXT, LV_PART_KNOB);
-    lv_obj_set_style_bg_opa(s, LV_OPA_COVER, LV_PART_KNOB);
-    lv_obj_set_style_pad_all(s, 6, LV_PART_KNOB);
-    return s;
-}
 
 static void close_cb(lv_event_t *e) {
     VolumePop *v = (VolumePop *)lv_event_get_user_data(e);
     volume_pop_close(v);
 }
 
-static void row_click_cb(lv_event_t *e) {
-    VolumePop *v = (VolumePop *)lv_event_get_user_data(e);
-    lv_obj_t *row = lv_event_get_target(e);
-    if (row == v->master_row) v->focus = 0;
-    else if (row == v->src_row[0]) v->focus = 1;
-    else if (row == v->src_row[1]) v->focus = 2;
+static void focus_on(VolumePop *v, int focus) {
+    if (v->focus == focus) return;
+    v->focus = focus;
     refresh_focus(v);
 }
 
-static void slider_press_cb(lv_event_t *e) {
-    /* Review round 2 P2: touching a slider without moving it must still
-     * move the focus. */
+/* A touch on a fader or its row moves the focus, even without a change. */
+static void src_focus_cb(lv_event_t *e) {
     VolumePop *v = (VolumePop *)lv_event_get_user_data(e);
-    lv_obj_t *s = lv_event_get_target(e);
-    if (!v) return;
-    if (s == v->master_slider) v->focus = 0;
-    else if (s == v->src_slider[0]) v->focus = 1;
-    else if (s == v->src_slider[1]) v->focus = 2;
-    refresh_focus(v);
+    lv_obj_t *o = lv_event_get_current_target(e);
+    focus_on(v, o == v->src[1].row || o == v->src_slider[1] ? 2 : 1);
+}
+
+static void master_focus_cb(lv_event_t *e) {
+    focus_on((VolumePop *)lv_event_get_user_data(e), 0);
+}
+
+static void set_master(VolumePop *v) {
+    focus_on(v, 0);
+    v->echo = ECHO_TICKS;
+    if (v->hooks.set) v->hooks.set(v->hooks.ctx, ui_vscale_value(v->scale));
+    show_number(v);
 }
 
 static void master_cb(lv_event_t *e) {
+    set_master((VolumePop *)lv_event_get_user_data(e));
+}
+
+static void button_cb(lv_event_t *e) {
     VolumePop *v = (VolumePop *)lv_event_get_user_data(e);
-    if (!v || !v->hooks.set) return;
-    v->focus = 0;                 /* dragging master focuses it (review P2) */
-    v->hooks.set(v->hooks.ctx, (int)lv_slider_get_value(v->master_slider));
-    refresh_focus(v);
-    refresh_master(v);
+    /* Always one step: the keys have the size that is set for them, and
+     * holding a button must not get loud in a moment. */
+    const int dir = lv_event_get_current_target(e) == v->buttons[1] ? 1 : -1;
+    ui_vscale_set(v->scale, ui_vscale_value(v->scale) + dir);
+    set_master(v);
 }
 
 static void src_cb(lv_event_t *e) {
     VolumePop *v = (VolumePop *)lv_event_get_user_data(e);
-    if (!v || !v->hooks.fader_set) return;
-    lv_obj_t *s = lv_event_get_target(e);
-    int src = (s == v->src_slider[1]) ? 1 : 0;
-    v->focus = src + 1;
+    if (!v->hooks.fader_set) return;
+    lv_obj_t *s = lv_event_get_current_target(e);
+    const int src = s == v->src_slider[1] ? 1 : 0;
+    focus_on(v, src + 1);
     v->hooks.fader_set(v->hooks.ctx, src, pos_to_q20((int)lv_slider_get_value(s)));
-    refresh_focus(v);
     refresh_sources(v);
 }
 
-static void chip_cb(lv_event_t *e) {
+static void loud_cb(lv_event_t *e) {
     VolumePop *v = (VolumePop *)lv_event_get_user_data(e);
-    if (v && v->hooks.toggle_loudness) {
-        v->hooks.toggle_loudness(v->hooks.ctx);
-        refresh_master(v);
-        refresh_sources(v);
+    if (!v->hooks.toggle_loudness) return;
+    v->loud_echo = ECHO_TICKS;
+    v->hooks.toggle_loudness(v->hooks.ctx);
+}
+
+static void build_level(VolumePop *v, const UiFonts *fonts) {
+    v->level = ui_obj_new(v->root, UI_MARGIN, LEVEL_Y, UI_METER_W, 118);
+    ui_label_new(v->level, TR(STR_PAGE_VOL_LEVEL), fonts->text_base, C_TEXT, 0, 0);
+    v->meter = ui_meter_new(v->level, 0, 42);
+    v->peak = ui_label_new(v->level, "", fonts->text_sm, C_MUTED, 0, 82);
+    v->lamp = ui_label_new(v->level, TR(STR_PAGE_VOL_CLIP), fonts->text_sm,
+                           C_WARN, 0, 0);
+    lv_obj_align(v->lamp, LV_ALIGN_TOP_RIGHT, 0, 82);
+    ui_set_hidden(v->lamp, 1);
+}
+
+static void build_sources(VolumePop *v, const UiFonts *fonts) {
+    const char *names[2] = { TR(STR_PAGE_VOL_LOCAL), TR(STR_PAGE_VOL_EXT) };
+    for (int s = 0; s < 2; s++) {
+        v->src[s] = ui_slider_row(v->root, SOURCES_Y + s * UI_SLIDER_ROW_H, fonts,
+                                  names[s], "", 0, FADER_DB_MIN, FADER_DB_MAX,
+                                  q20_to_pos(AUDIO_GAIN_UNITY_Q20 / 2),
+                                  &v->src_slider[s]);
+        lv_obj_add_flag(v->src[s].row, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(v->src[s].row, src_focus_cb, LV_EVENT_CLICKED, v);
+        lv_obj_add_event_cb(v->src_slider[s], src_focus_cb, LV_EVENT_PRESSED, v);
+        lv_obj_add_event_cb(v->src_slider[s], src_cb, LV_EVENT_VALUE_CHANGED, v);
     }
 }
 
@@ -289,137 +334,61 @@ VolumePop *volume_pop_create(lv_obj_t *parent, const UiFonts *fonts,
     VolumePop *v = calloc(1, sizeof(*v));
     if (!v) return NULL;
     v->fonts = fonts;
+    v->mix = -1;
     if (hooks) v->hooks = *hooks;
 
-    lv_obj_t *root = ui_obj_new(parent, 0, 0, UI_SCREEN_W, UI_SCREEN_H);
+    /* Takes every touch beside the controls, so a miss does nothing. */
+    lv_obj_t *root = ui_obj_new(parent, 0, UI_STATUS_H, UI_SCREEN_W, UI_CONTENT_H);
     lv_obj_set_style_bg_color(root, C_BG, 0);
     lv_obj_set_style_bg_opa(root, LV_OPA_COVER, 0);
     lv_obj_add_flag(root, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(root, close_cb, LV_EVENT_CLICKED, v);
     ui_set_hidden(root, 1);
     v->root = root;
 
-    v->title = ui_label_new_overflow(root, TR(STR_PAGE_VOL_TITLE), fonts->text_lg, C_TEXT_STRONG,
-                                     24, 28);
-    lv_obj_set_pos(v->title, 24, 26);
+    UiHeader header;
+    ui_header(&header, root, &(UiShellParams){ .title = TR(STR_PAGE_VOL_TITLE),
+                                               .fonts = fonts, .back_cb = close_cb,
+                                               .user = v });
 
-    v->close_btn = lv_btn_create(root);
-    lv_obj_set_size(v->close_btn, 44, 44);
-    lv_obj_align(v->close_btn, LV_ALIGN_TOP_RIGHT, -20, 22);
-    lv_obj_set_style_bg_color(v->close_btn, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(v->close_btn, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(v->close_btn, 22, 0);
-    /* Render the close glyph from an icon face: the text fonts are the user's
-     * OTF chain and carry no FontAwesome range, so LV_SYMBOL_CLOSE came out as
-     * a blank box (2026-11-24 review). */
-    lv_obj_t *x = lv_label_create(v->close_btn);
-    lv_label_set_text(x, LV_SYMBOL_CLOSE);
-    lv_obj_set_style_text_font(x, ui_icon(24), 0);
-    lv_obj_set_style_text_color(x, C_MUTED, 0);
-    lv_obj_center(x);
-    lv_obj_add_event_cb(v->close_btn, close_cb, LV_EVENT_CLICKED, v);
+    /* The digits get their face when the page first opens. */
+    v->number = ui_label_new(root, "", fonts->text_xl, C_STRONG, UI_MARGIN - 6,
+                             NUMBER_Y);
+    lv_obj_set_style_text_letter_space(v->number, -8, 0);
+    char of[24];
+    snprintf(of, sizeof(of), TR(STR_PAGE_VOL_OF_FMT), VOLUME_MAX);
+    ui_label_new(root, of, fonts->text_md, C_MUTED, UI_MARGIN, OF_Y);
+    build_level(v, fonts);
 
-    /* Output meter card */
-    lv_obj_t *card = ui_obj_new(root, 0, 0, 432, 118);
-    lv_obj_set_pos(card, 24, 84);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_radius(card, 8, 0);
-    v->meter_card = card;
-    v->meter_name = ui_label_new_overflow(card, TR(STR_PAGE_VOL_LEVEL), fonts->text_md,
-                                          C_TEXT, 17, 20);
-    lv_obj_set_pos(v->meter_name, 20, 14);
-    v->meter_db = ui_label_new_overflow(card, "−∞", fonts->text_lg, C_TEXT_STRONG,
-                                        24, 28);
-    lv_obj_set_pos(v->meter_db, 250, 10);
-    lv_obj_t *unit = ui_label_new_overflow(card, "dBFS", fonts->text_xs,
-                                           C_DIM, 13, 16);
-    lv_obj_set_pos(unit, 330, 20);
-    v->lamp = ui_label_new_overflow(card, TR(STR_PAGE_VOL_CLIP), fonts->text_xs, C_DIM,
-                                    13, 16);
-    lv_obj_set_pos(v->lamp, 372, 12);
-    lv_obj_set_style_bg_color(v->lamp, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(v->lamp, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_hor(v->lamp, 8, 0);
-    lv_obj_set_style_pad_ver(v->lamp, 3, 0);
-    lv_obj_set_style_radius(v->lamp, 10, 0);
-    v->bar = lv_bar_create(card);
-    lv_obj_set_pos(v->bar, 20, 66);
-    lv_obj_set_size(v->bar, 392, 14);
-    lv_bar_set_range(v->bar, 0, 100);
-    lv_obj_set_style_bg_color(v->bar, C_TRACK, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(v->bar, C_TRACK, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(v->bar, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(v->bar, C_ACCENT, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_opa(v->bar, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_radius(v->bar, 4, 0);
+    v->scale = ui_vscale_new(root, SCALE_X, BODY_Y, SCALE_H, VOLUME_MAX, fonts,
+                             master_cb, v);
+    lv_obj_add_event_cb(ui_vscale_obj(v->scale), master_focus_cb,
+                        LV_EVENT_PRESSED, v);
 
-    /* Master row */
-    lv_obj_t *mrow = row_new(v, root, "master");
-    lv_obj_set_pos(mrow, 24, 214);
-    v->master_row = mrow;
-    lv_obj_t *chip = ui_label_new_overflow(mrow, TR(STR_PAGE_VOL_LOUD_OFF), fonts->text_xs,
-                                           C_DIM, 13, 16);
-    lv_obj_set_pos(chip, 110, 18);
-    lv_obj_add_flag(chip, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_color(chip, C_BG, 0);
-    lv_obj_set_style_bg_opa(chip, LV_OPA_COVER, 0);
-    lv_obj_set_style_pad_hor(chip, 10, 0);
-    lv_obj_set_style_pad_ver(chip, 3, 0);
-    lv_obj_set_style_radius(chip, 10, 0);
-    lv_obj_set_style_border_width(chip, 1, 0);
-    lv_obj_set_style_border_color(chip, C_LINE, 0);
-    lv_obj_add_event_cb(chip, chip_cb, LV_EVENT_CLICKED, v);
-    v->master_chip = chip;
-    v->master_slider = slider_new(v, mrow, 0, 120);
-    lv_obj_add_event_cb(v->master_slider, master_cb, LV_EVENT_VALUE_CHANGED, v);
-    lv_obj_add_event_cb(v->master_slider, slider_press_cb, LV_EVENT_PRESSED, v);
-    v->master_val = ui_label_new_overflow(mrow, "60", fonts->text_md,
-                                         C_TEXT_STRONG, 18, 22);
-    lv_obj_set_pos(v->master_val, 372, 12);
-    lv_obj_add_event_cb(mrow, row_click_cb, LV_EVENT_CLICKED, v);
-
-    /* Source rows (mix mode only) */
-    const char *names[2] = { TR(STR_PAGE_VOL_LOCAL), TR(STR_PAGE_VOL_EXT) };
-    for (int s = 0; s < 2; s++) {
-        lv_obj_t *row = row_new(v, root, names[s]);
-        lv_obj_set_pos(row, 24, 344 + (lv_coord_t)s * 130);
-        v->src_row[s] = row;
-        lv_obj_t *chip2 = ui_label_new_overflow(row, "—", fonts->text_xs,
-                                                C_DIM, 13, 16);
-        lv_obj_set_pos(chip2, 90, 18);
-        v->src_chip[s] = chip2;
-        v->src_slider[s] = slider_new(v, row, FADER_DB_MIN, FADER_DB_MAX);
-        lv_slider_set_value(v->src_slider[s], q20_to_pos(AUDIO_GAIN_UNITY_Q20 / 2),
-                            LV_ANIM_OFF);
-        lv_obj_add_event_cb(v->src_slider[s], src_cb, LV_EVENT_VALUE_CHANGED, v);
-        lv_obj_add_event_cb(v->src_slider[s], slider_press_cb, LV_EVENT_PRESSED, v);
-        v->src_val[s] = ui_label_new_overflow(row, "", fonts->text_md,
-                                              C_TEXT_STRONG, 18, 22);
-        lv_obj_set_pos(v->src_val[s], 342, 12);
-        lv_obj_add_event_cb(row, row_click_cb, LV_EVENT_CLICKED, v);
-        ui_set_hidden(row, 1);
+    for (int i = 0; i < 2; i++) {
+        v->buttons[i] = ui_button(root, UI_MARGIN + i * (BUTTON_W + UI_GAP),
+                                  BUTTONS_Y, BUTTON_W, UI_BUTTON_H,
+                                  i ? LV_SYMBOL_PLUS : LV_SYMBOL_MINUS,
+                                  ui_icon(32), UI_BTN_TONAL, button_cb, v);
+        lv_obj_add_event_cb(v->buttons[i], button_cb,
+                            LV_EVENT_LONG_PRESSED_REPEAT, v);
     }
+    build_sources(v, fonts);
 
-    v->last_bar = -1;
-    v->last_lamp_on = -1;
-    v->timer = lv_timer_create(timer_cb, 16, v);
+    v->loud = ui_row(root, LOUD_Y, fonts,
+                     &(UiRowParams){ .title = TR(STR_SET_SND_LOUDNESS),
+                                     .sub = TR(STR_PAGE_VOL_LOUD_SUB) });
+    v->loud_switch = ui_row_switch(&v->loud, 0, loud_cb, v);
+
+    v->timer = lv_timer_create(timer_cb, TICK_MS, v);
     lv_timer_pause(v->timer);
+    set_layout(v, 0);
     refresh_focus(v);
     return v;
 }
 
 void volume_pop_set_value(VolumePop *v, int value) {
-    if (!v) return;
-    if (v->master_slider && lv_slider_get_value(v->master_slider) != value)
-        lv_slider_set_value(v->master_slider, value, LV_ANIM_OFF);
-    if (v->master_val) {
-        char buf[8];
-        snprintf(buf, sizeof(buf), "%d", value);
-        lv_label_set_text(v->master_val, buf);
-    }
+    (void)value;
+    if (volume_pop_is_open(v)) refresh_master(v);
 }
 
 void volume_pop_sync_sources(VolumePop *v) {
@@ -447,12 +416,16 @@ int volume_pop_key(VolumePop *v, int dir) {
 void volume_pop_open(VolumePop *v) {
     if (!v) return;
     LOG_I("volume", "popup open\n");
+    lv_obj_set_style_text_font(v->number, ui_font_number(1), 0);
     ui_set_hidden(v->root, 0);
     lv_obj_move_foreground(v->root);
     v->focus = 0;
-    v->meter_level = 0.0f;
-    v->last_bar = -1;
-    v->last_lamp_on = -1;
+    v->echo = v->loud_echo = 0;
+    v->meter_level = v->peak_level = 0.0f;
+    v->last_peak = -2;
+    v->lamp_hold = 0;
+    ui_meter_set(v->meter, 0);
+    show_peak(v);
     refresh_focus(v);
     refresh_master(v);
     refresh_sources(v);

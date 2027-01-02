@@ -2,7 +2,8 @@
  *
  * Fourth per-page slice.  It owns the 8 PlayerUI fields (frame, disc, rule,
  * mark, image, decoded pixel buffer, image descriptor) and the geometric
- * layout that scales with the pull gesture (168 px compact .. 448 px expanded).
+ * layout that scales with the pull gesture (UI_COVER_MINI ..
+ * UI_COVER_EXPANDED).
  *
  * It deliberately knows nothing about the library: ui.c decides which track is
  * playing and hands over a decoded image (cover_load_image) or clears the tile.
@@ -38,6 +39,8 @@ lv_obj_t *cover_art_obj(const CoverArt *c);
 /* Borrowed descriptor for the active cover image, or NULL when showing the
  * placeholder.  Valid until the next cover_art_clear() / cover_art_set_image(). */
 const lv_image_dsc_t *cover_art_dsc(const CoverArt *c);
+/* The same, averaged down to UI_COVER_COMPACT: for anything that small. */
+const lv_image_dsc_t *cover_art_small_dsc(const CoverArt *c);
 /* Bumped whenever the artwork or placeholder changes (async cover load). */
 unsigned cover_art_version(const CoverArt *c);
 

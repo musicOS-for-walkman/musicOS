@@ -15,7 +15,10 @@
 #include "shared/i18n.h"
 #include "shared/pathcfg.h"
 #include "frontends/lvgl/ui/cover_thumbs.h"
+#include "frontends/lvgl/ui/ui_controls.h"
 #include "frontends/lvgl/ui/ui_list.h"
+#include "frontends/lvgl/ui/ui_list_row.h"
+#include "frontends/lvgl/ui/ui_nfo.h"
 #include "frontends/lvgl/ui/ui_shell.h"
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/ui_transition.h"
@@ -31,9 +34,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define B_LIST_TOP 50
-#define B_ROW_H 92
 #define B_POOL 14
+/* Room for the letters at the right edge. */
+#define B_RAIL_W 48
 #define B_STACK_MAX 12
 /* Rows a page can fill in advance.  The All Tracks pages are not bound by it:
  * their rows are made on demand (browser_item()). */
@@ -75,10 +78,7 @@ typedef enum {
     IT_ARTIST,
     IT_ARTIST_TRACKS,   /* "All Tracks" row on an artist's album page */
     IT_DIR,
-    IT_M3U,
-    /* Fixed first row on leaf pages: start random playback of the page's
-     * playable rows.  Never appears in a queue. */
-    IT_SHUFFLE
+    IT_M3U
 } BrowserItemType;
 
 typedef struct {
@@ -112,29 +112,64 @@ typedef struct {
     int count;
 } M3UEntry;
 
+/* The rows of a page with their places (rows.c). */
 typedef struct {
-    lv_obj_t *row;
-    lv_obj_t *lead;   /* 92 px left slot: cover or icon */
-    lv_obj_t *icon;
-    lv_obj_t *title;
-    lv_obj_t *sub;
-    lv_obj_t *value;
-    lv_obj_t *chevron;
-    CoverThumb cover;
-} PoolRow;
+    int *ref;                   /* an item, or -1 - value of a heading */
+    int *y;                     /* design pixels; one more than rows */
+    uint8_t *kind;              /* UiListRowKind */
+    int *heads;                 /* rows that stay at the top */
+    int count, head_count, cap;
+} BrowserRows;
 
-/* Scroll letter and A-Z grid (letters.c). */
+/* The letters at the edge, the large letter and the letter page (letters.c). */
 #define B_LETTERS 27            /* '#', then A-Z */
 typedef struct {
-    lv_obj_t *bubble;           /* large letter, shown while scrolling */
+    int on;                     /* this page has letters */
+    int first[B_LETTERS];       /* first row of each letter, -1 = none */
+    lv_obj_t *rail;
+    lv_obj_t *step[B_LETTERS];  /* a letter or a dot; the first is '#' */
+    lv_obj_t *mark;             /* circle with the current letter */
+    lv_obj_t *mark_label;
+    int current;                /* letter in the circle */
+    int dragged;                /* letter under the finger */
+    uint32_t mark_ms;
+    int mark_late;
+    lv_obj_t *bubble;           /* large letter beside the finger */
     lv_obj_t *bubble_label;
-    lv_timer_t *timer;          /* starts the fade once scrolling stops */
+    lv_obj_t *scrim;            /* fades the rows */
+    lv_timer_t *timer;          /* ends both after the last touch */
     lv_obj_t *grid;
     lv_obj_t *cells[B_LETTERS];
-    int first[B_LETTERS];       /* first row of each section, -1 = none */
-    int current;                /* section the bubble shows */
-    int open;                   /* the grid covers the list */
+    int open;                   /* the letter page covers the list */
 } LetterIndex;
+
+/* What stands around the rows (page_top.c). */
+typedef struct {
+    lv_obj_t *shuffle;          /* header buttons */
+    lv_obj_t *letters;
+    lv_obj_t *views;            /* By album | A to Z */
+    UiSegmented view;
+    lv_obj_t *bottom;
+    lv_obj_t *collection;       /* cover, facts, Play, Shuffle */
+    lv_obj_t *meta;
+    CoverThumb cover;
+    lv_obj_t *art;              /* the sharp cover, above the thumbnail */
+    uint8_t *art_data;
+    lv_image_dsc_t art_dsc;
+    unsigned art_number;        /* request on its way, 0 = none */
+    int height;                 /* of the collection: the rows start below */
+} PageTop;
+
+/* The text about the album or artist (about.c). */
+typedef struct {
+    UiNfo nfo;                  /* of this page */
+    lv_obj_t *preview;          /* its first lines, below the cover */
+    lv_obj_t *first;
+    lv_obj_t *arrow;
+    lv_obj_t *line;
+    UiShell page;               /* exists while `open` */
+    int open;
+} About;
 
 struct BrowserUI {
     const UiFonts *fonts;
@@ -147,16 +182,21 @@ struct BrowserUI {
     lv_obj_t *back_btn;
     lv_obj_t *host;
     UiList list;                 /* windowed row pool (ui_list.c) */
-    PoolRow pool[B_POOL];
+    UiListRowView pool[B_POOL + 1];  /* the last one is the pinned heading */
+    BrowserRows rows;
+    int row_w;
+    PageTop top;
+    About about;
+    /* All Tracks is sorted by title; 0 = by album. */
+    int tracks_by_title;
+    char playing_path[512];
 
     int visible;
     BrowserPage page;
     BrowserPage stack[B_STACK_MAX];
     int depth;
 
-    /* One extra slot: a leaf page may prepend the random-play row after the
-     * display cap has already filled B_MAX_ITEMS track rows. */
-    BrowserItem items[B_MAX_ITEMS + 1];
+    BrowserItem items[B_MAX_ITEMS];
     int item_count;
     /* All Tracks pages: the last `lazy_rows` rows of the page are library
      * indices in sort_buf; browser_item() turns them into BrowserItems. */
@@ -183,12 +223,10 @@ struct BrowserUI {
     int drawer_open;             /* m3u long-press action sheet */
     int folder_open;             /* directory action/stats sheet */
     uint32_t suppress_click;     /* long-press must not also activate a row */
-    lv_obj_t *drawer;            /* m3u long-press action sheet */
     lv_obj_t *drawer_scrim;
     int drawer_gpu;
     char drawer_path[512];
     char drawer_name[128];
-    lv_obj_t *folder_sheet;
     lv_obj_t *folder_scrim;
     lv_obj_t *folder_body;
     lv_obj_t *folder_confirm;
@@ -219,6 +257,11 @@ void item_add(BrowserUI *b, int type, int index, const char *path,
               const char *arg, const char *icon, const char *title,
               const char *sub, const char *value, int chevron);
 void add_track_item(BrowserUI *b, int idx, const char *sub_override);
+/* `fmt` has one %d; the number gets separators: "24,929 tracks".  These texts
+ * are valid until the fourth next call. */
+const char *browser_count_text(const char *fmt, int n);
+const char *browser_tracks_text(int n);     /* "1 track" */
+const char *browser_albums_text(int n);     /* "3 albums" */
 void browser_items_clear(BrowserUI *b);
 /* Make the page the first `n` entries of sort_buf, one track row each. */
 void browser_items_lazy(BrowserUI *b, int n);
@@ -228,12 +271,51 @@ int browser_lazy_track(const BrowserUI *b, int row);
  * for or the page is rebuilt. */
 BrowserItem *browser_item(BrowserUI *b, int row);
 
-/* ---- scroll letter and A-Z grid (letters.c) ------------------------- */
+/* ---- rows with their places (rows.c) -------------------------------- */
+/* After the page builder: headings, kinds and places of the rows. */
+void browser_rows_build(BrowserUI *b);
+void browser_rows_free(BrowserUI *b);
+UiRowMap browser_row_map(const BrowserUI *b);
+int browser_row_height(const BrowserUI *b, int row);
+/* What the row looks like now. */
+void browser_row_fill(BrowserUI *b, int row, UiListRow *out);
+/* The item of a row, or -1 for a heading. */
+int browser_row_item(const BrowserUI *b, int row);
+/* The letter of a letter heading, or -1. */
+int browser_row_letter(const BrowserUI *b, int row);
+/* First item of the album under a heading and their number, or -1. */
+int browser_row_album(const BrowserUI *b, int row, int *count);
+/* The cover of a track, or `image` when there is one. */
+void browser_row_cover(UiListRow *out, const MfTrackInfo *t, const char *image);
+int browser_page_has_letters(const BrowserUI *b);
+
+/* ---- around the rows (page_top.c) ------------------------------------ */
+void page_top_create(BrowserUI *b);
+void page_top_destroy(BrowserUI *b);
+/* After browser_rows_build(): shows what the page has and places the rows. */
+void page_top_built(BrowserUI *b);
+/* Shows a large cover that was loaded meanwhile. */
+void page_top_tick(BrowserUI *b);
+
+/* ---- texts about an album or artist (about.c) ------------------------ */
+void about_create(BrowserUI *b, lv_obj_t *parent, int y);
+void about_destroy(BrowserUI *b);
+/* Reads the text of the page.  Returns the height of its first lines, or 0. */
+int about_page_built(BrowserUI *b);
+void about_open(BrowserUI *b);
+void about_close(BrowserUI *b);
+
+/* ---- finding a letter (letters.c) ------------------------------------ */
 void letters_create(BrowserUI *b);
 void letters_destroy(BrowserUI *b);
-/* From the scroll event: shows the letter when a finger moved the list. */
+/* After browser_rows_build(). */
+void letters_page_built(BrowserUI *b);
+/* From the scroll event: the circle follows the rows. */
 void letters_scrolled(BrowserUI *b);
-/* Hide the letter and the grid. */
+void letters_tick(BrowserUI *b);
+/* The page with all letters. */
+void letters_open(BrowserUI *b);
+/* Hide the large letter and the letter page. */
 void letters_close(BrowserUI *b);
 
 /* ---- page stack / rows (browser.c) --------------------------------- */
@@ -247,6 +329,10 @@ void build_page(BrowserUI *b);
  * before they draw, so these two cross the file boundary too. */
 void browser_gpu_stop(BrowserUI *b);
 UiQueueOrigin current_origin(BrowserUI *b, int item);
+/* From an album to the artist it is listed under; back leads to the album. */
+void browser_open_album_artist(BrowserUI *b);
+/* Play what the page holds: its tracks, or those of the pages below it. */
+void browser_play_page(BrowserUI *b, int shuffled);
 /* The scroll offset of every page above the queue's page, root first (queue.c).
  * apply() runs on the route that browser_ui_open_origin() has rebuilt. */
 void browser_trail_save(const BrowserUI *b, char *out, size_t n);
@@ -269,8 +355,6 @@ void build_m3u_tracks(BrowserUI *b);
 
 /* ---- library (browser_library.c) ------------------------------------ */
 void set_last_arg2(BrowserUI *b, const char *arg2);
-void browser_build_row(UiList *l, int slot, lv_obj_t *row);
-void browser_bind_row(UiList *l, int slot, int index);
 
 void build_lib_root(BrowserUI *b);
 void build_lib_tracks(BrowserUI *b);
@@ -285,9 +369,22 @@ void build_lib_artist_albums(BrowserUI *b, int hires_only);
 int browser_lib_order(BrowserUI *b, int hires_only);
 /* Albums in a run of library indices that is in display order. */
 int browser_count_albums(const int *idx, int n);
+int browser_same_album(int index_a, int index_b);
+int browser_page_is_all_tracks(const BrowserUI *b);
+int browser_page_is_artist(const BrowserUI *b);
+/* The tracks below an artist or the library menu, in display order. */
+int browser_tracks_below(BrowserUI *b, int *out, int cap);
+int browser_menu_has_tracks(const BrowserUI *b);
+const char *album_name(const MfTrackInfo *t);
 const char *artist_name(const MfTrackInfo *t);
 const char *album_artist_name(const MfTrackInfo *t);
 const char *album_artist_display(const char *name);
+
+/* ---- album, artist, playlist (collection.c) ------------------------- */
+/* Tracks and playing time of the first `n` tracks in sort_buf. */
+void browser_set_facts(BrowserUI *b, int n);
+/* Cover of the page. */
+void browser_collection_cover(BrowserUI *b, UiListRow *out);
 
 /* ---- artist lists (artists.c) ---------------------------------------- */
 /* Grouped as b->page.album_artists says. */
@@ -319,16 +416,14 @@ int browser_item_track(BrowserItem *it);
  * Only albums credited to the artist are searched: the folder of an album they
  * are a guest on holds somebody else's picture. */
 const char *browser_artist_image(BrowserItem *it);
+/* Calls `look` for the folders of the artist's own albums and up to two levels
+ * above each, until it returns 1.  Returns 0 when it never did. */
+typedef int (*BrowserLook)(const char *dir, const char *artist, void *out);
+int browser_artist_dirs(const char *artist, BrowserLook look, void *out);
 
 /* On the All Tracks pages, fill queue_buf with every track in display order,
- * also those past B_MAX_ITEMS, and set *start to the clicked row (`clicked` < 0
- * for shuffle).  Returns the count, or 0 on any other page. */
-int browser_full_track_queue(BrowserUI *b, int clicked, int *start);
-
-/* Prepend the "Shuffle" row to a leaf page (tracks, album/artist detail,
- * m3u tracks, file directory) when it has at least one playable row.  Returns
- * the number of playable rows, or 0 when no row was inserted. */
-int browser_page_add_shuffle(BrowserUI *b);
+ * also those past B_MAX_ITEMS.  Returns the count, or 0 on any other page. */
+int browser_full_track_queue(BrowserUI *b);
 
 /* ---- queue snapshot (browser_queue.c) ------------------------------- */
 /* Copy the playable rows of the current page into `out` in display order.

@@ -4,6 +4,8 @@
  * s->hooks.mf without any daemon headers or provider-specific UI logic.
  */
 #include "frontends/lvgl/settings/internal.h"
+#include "frontends/lvgl/ui/ui_effects.h"
+#include "frontends/lvgl/ui/ui_ticker.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -11,26 +13,6 @@
 
 static const MfDspView *dsp_view(const SettingsUI *s) {
     return (s && s->hooks.mf) ? mf_dsp_view(s->hooks.mf) : NULL;
-}
-
-static const MfDspProviderView *selected_provider(const MfDspView *v) {
-    if (!v || v->provider_count <= 0) return NULL;
-    if (v->selected_provider[0]) {
-        for (int i = 0; i < v->provider_count; i++)
-            if (!strcmp(v->providers[i].id, v->selected_provider))
-                return &v->providers[i];
-    }
-    return &v->providers[0];
-}
-
-static const char *bypass_reason_text(const char *reason) {
-    if (!reason || !reason[0]) return TR(STR_DSP_STATE_BYPASSED);
-    if (!strcmp(reason, "unsupported_format")) return TR(STR_DSP_BYPASS_FORMAT);
-    if (!strcmp(reason, "route_unsupported")) return TR(STR_DSP_BYPASS_ROUTE);
-    if (!strcmp(reason, "calibration_active")) return TR(STR_DSP_BYPASS_CAL);
-    if (!strcmp(reason, "mix_mode")) return TR(STR_DSP_BYPASS_MIX);
-    if (!strcmp(reason, "provider_unavailable")) return TR(STR_DSP_BYPASS_UNAVAIL);
-    return TR(STR_DSP_STATE_BYPASSED);
 }
 
 static void format_rate_khz(char *buf, size_t cap, int32_t hz) {
@@ -50,7 +32,7 @@ static void format_master_sub(const MfDspView *v, char *buf, size_t cap) {
     if (!strcmp(v->state, "idle")) { snprintf(buf, cap, "%s", TR(STR_DSP_STATE_IDLE)); return; }
     if (!strcmp(v->state, "error")) { snprintf(buf, cap, "%s", TR(STR_DSP_STATE_ERROR)); return; }
     if (!strcmp(v->state, "bypassed")) {
-        snprintf(buf, cap, "%s · %s", TR(STR_DSP_STATE_BYPASSED), bypass_reason_text(v->bypass_reason));
+        snprintf(buf, cap, "%s · %s", TR(STR_DSP_STATE_BYPASSED), ui_effects_bypass_text(v->bypass_reason));
         return;
     }
     if (v->in_rate > 0 && v->out_rate > 0) {
@@ -69,7 +51,7 @@ static void format_master_sub(const MfDspView *v, char *buf, size_t cap) {
 static void format_effect_sub(const MfDspEffectView *ef, char *buf, size_t cap) {
     if (!ef) { buf[0] = 0; return; }
     if (!strcmp(ef->effective_state, "active")) snprintf(buf, cap, "%s", TR(STR_DSP_EFF_ACTIVE));
-    else if (!strcmp(ef->effective_state, "bypassed")) snprintf(buf, cap, "%s", bypass_reason_text(ef->bypass_reason));
+    else if (!strcmp(ef->effective_state, "bypassed")) snprintf(buf, cap, "%s", ui_effects_bypass_text(ef->bypass_reason));
     else snprintf(buf, cap, "%s", TR(STR_DSP_EFF_OFF));
 }
 
@@ -121,7 +103,7 @@ static uint32_t compute_struct_sig(const MfDspView *v) {
     h = (h ^ (uint32_t)(!strcmp(v->state, "error") && v->error[0])) * 16777619u;
     h = fnv_str(h, v->selected_provider);
     for (int i = 0; i < v->provider_count; i++) h = fnv_str(h, v->providers[i].id);
-    const MfDspProviderView *p = selected_provider(v);
+    const MfDspProviderView *p = ui_effects_provider_of(v);
     if (p) {
         h = (h ^ (uint32_t)(p->is_addon ? 1 : 0)) * 16777619u;
         h = (h ^ (uint32_t)p->effect_count) * 16777619u;
@@ -145,7 +127,7 @@ void settings_dsp_summary(const SettingsUI *s, char *buf, size_t cap) {
     if (!v || !v->present) { snprintf(buf, cap, "%s", TR(STR_DSP_STATE_OFF)); return; }
     if (!v->available || v->provider_count == 0) { snprintf(buf, cap, "%s", TR(STR_UNAVAILABLE)); return; }
     if (!v->enabled) { snprintf(buf, cap, "%s", TR(STR_DSP_STATE_OFF)); return; }
-    const MfDspProviderView *p = selected_provider(v);
+    const MfDspProviderView *p = ui_effects_provider_of(v);
     snprintf(buf, cap, "%s", (p && p->name[0]) ? p->name : TR(STR_DSP_STATE_ACTIVE));
 }
 
@@ -162,7 +144,7 @@ static int lookup_ctrl(const SettingsUI *s, lv_obj_t *obj, const SettingsDspCtrl
     int ci = (int)(intptr_t)lv_obj_get_user_data(obj);
     if (ci < 0 || ci >= s->pg.dsp.ctrl_count) return -1;
     const SettingsDspCtrl *c = &s->pg.dsp.ctrls[ci];
-    const MfDspProviderView *p = selected_provider(dsp_view(s));
+    const MfDspProviderView *p = ui_effects_provider_of(dsp_view(s));
     if (!p || c->effect_idx >= p->effect_count) return -1;
     const MfDspEffectView *ef = &p->effects[c->effect_idx];
     if (c->param_idx >= ef->param_count) return -1;
@@ -182,17 +164,6 @@ static SettingsDspCtrl *register_ctrl(SettingsUI *s, int ei, int pi, MfDspParamT
     c->val_label = val_label;
     lv_obj_set_user_data(widget, (void *)(intptr_t)ci);
     return c;
-}
-
-static lv_obj_t *make_card(lv_obj_t *parent, int x, int y, int w, int h, int rad, lv_color_t border) {
-    lv_obj_t *card = ui_obj_new(parent, x, y, w, h);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, rad, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, border, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    return card;
 }
 
 /* ---- Callbacks -------------------------------------------------------- */
@@ -227,7 +198,7 @@ static void dsp_effect_sw_cb(lv_event_t *e) {
     lv_obj_t *sw = lv_event_get_target(e);
     if (!s || !s->hooks.mf || !sw || s->pg.dsp.updating) return;
     int ei = (int)(intptr_t)lv_obj_get_user_data(sw);
-    const MfDspProviderView *p = selected_provider(dsp_view(s));
+    const MfDspProviderView *p = ui_effects_provider_of(dsp_view(s));
     if (!p || ei < 0 || ei >= p->effect_count) return;
     bool on = lv_obj_has_state(sw, LV_STATE_CHECKED);
     MfOpId op = 0;
@@ -336,14 +307,14 @@ static void dsp_route_sw_cb(lv_event_t *e) {
 
 static void dsp_uninstall_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
-    const MfDspProviderView *p = selected_provider(dsp_view(s));
+    const MfDspProviderView *p = ui_effects_provider_of(dsp_view(s));
     if (s && p && p->is_addon)
         dsp_uninstall_open(s, p->id, p->name[0] ? p->name : p->id);
 }
 
 static void dsp_reset_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
-    const MfDspProviderView *p = selected_provider(dsp_view(s));
+    const MfDspProviderView *p = ui_effects_provider_of(dsp_view(s));
     if (!s || !s->hooks.mf || !p) return;
     MfOpId op = 0;
     if (mf_cmd_dsp_reset(s->hooks.mf, p->id, NULL, &op) != MF_OK) {
@@ -355,39 +326,23 @@ static void dsp_reset_cb(lv_event_t *e) {
 
 /* ---- Build & Refresh -------------------------------------------------- */
 
-static int add_slider_ctrl(SettingsUI *s, int y, int ei, int pi, const MfDspParamDesc *pm) {
-    lv_obj_t *row = ui_obj_new(s->host, 0, y, UI_SCREEN_W, 96);
-    lv_obj_t *tl = ui_label_new(row, pm->title[0] ? pm->title : pm->key, s->fonts->text_base, C_TEXT, 36, 12);
-    ui_label_dot(tl, 280, 28, LV_TEXT_ALIGN_LEFT);
+#define PARAM_INDENT 12   /* an effect's settings sit under its name */
 
+static int add_slider_ctrl(SettingsUI *s, int y, int ei, int pi, const MfDspParamDesc *pm) {
     char vbuf[32];
     format_param_num(pm, pm->val_num, vbuf, sizeof(vbuf));
-    lv_obj_t *vl = ui_label_new(row, vbuf, s->fonts->text_base, C_ACCENT, 320, 12);
-    ui_label_dot(vl, 136, 28, LV_TEXT_ALIGN_RIGHT);
-
     double step = 1.0;
     int max_ticks = 100;
     param_slider_metrics(pm, &step, &max_ticks);
 
-    lv_obj_t *sl = lv_slider_create(row);
-    lv_obj_set_pos(sl, 36, 56);
-    lv_obj_set_size(sl, UI_SCREEN_W - 72, 12);
-    lv_slider_set_range(sl, 0, max_ticks);
-    lv_slider_set_value(sl, param_val_to_tick(pm->val_num, pm->min_val, step, max_ticks), LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(sl, C_TRACK, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(sl, C_ACCENT, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_color(sl, C_STRONG, LV_PART_KNOB);
-    lv_obj_set_style_bg_opa(sl, LV_OPA_COVER, LV_PART_KNOB);
-    lv_obj_set_style_pad_all(sl, 8, LV_PART_KNOB);
-    ui_mark_interactive(sl);
+    lv_obj_t *sl;
+    SettingsRow r = ui_slider_row(s->host, y, s->fonts,
+                                  pm->title[0] ? pm->title : pm->key, vbuf,
+                                  PARAM_INDENT, 0, max_ticks,
+                                  param_val_to_tick(pm->val_num, pm->min_val, step, max_ticks),
+                                  &sl);
 
-    lv_obj_t *line = ui_obj_new(row, 36, 95, UI_SCREEN_W - 60, 1);
-    lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
-    lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-
-    SettingsDspCtrl *c = register_ctrl(s, ei, pi, pm->type, sl, vl);
+    SettingsDspCtrl *c = register_ctrl(s, ei, pi, pm->type, sl, r.value);
     if (c) {
         c->min_val = pm->min_val;
         c->step_val = step;
@@ -397,7 +352,7 @@ static int add_slider_ctrl(SettingsUI *s, int y, int ei, int pi, const MfDspPara
         lv_obj_add_event_cb(sl, dsp_param_slider_cb, LV_EVENT_RELEASED, s);
         lv_obj_add_event_cb(sl, dsp_param_slider_cb, LV_EVENT_PRESS_LOST, s);
     }
-    return y + 96;
+    return y + r.h;
 }
 
 void build_dsp(SettingsUI *s) {
@@ -406,7 +361,7 @@ void build_dsp(SettingsUI *s) {
     if (s->hooks.mf && (!v || !v->present)) (void)mf_dsp_refresh(s->hooks.mf);
 
     s->pg.dsp.struct_sig = compute_struct_sig(v);
-    int y = 12;
+    int y = 0;
 
     if (!v || !v->present) {
         lv_obj_t *lbl = ui_label_new(s->host, TR(STR_DSP_LOADING), s->fonts->text_base, C_DIM, 24, 36);
@@ -414,7 +369,7 @@ void build_dsp(SettingsUI *s) {
         return;
     }
     if (!v->available || v->provider_count == 0) {
-        lv_obj_t *card = make_card(s->host, 24, 24, UI_SCREEN_W - 48, 160, 12, C_LINE);
+        lv_obj_t *card = ui_card(s->host, UI_MARGIN, UI_GAP, UI_SCREEN_W - 2 * UI_MARGIN, 160);
         ui_label_new(card, TR(STR_DSP_NO_PROVIDERS), s->fonts->text_lg, C_STRONG, 20, 22);
         lv_obj_t *sub = ui_label_new(card, TR(STR_DSP_NO_PROVIDERS_SUB), s->fonts->text_sm, C_DIM, 20, 68);
         lv_obj_set_width(sub, UI_SCREEN_W - 88);
@@ -424,23 +379,21 @@ void build_dsp(SettingsUI *s) {
 
     char msub[96];
     format_master_sub(v, msub, sizeof(msub));
-    SettingsRow mr = add_row(s, y, 96, LV_SYMBOL_AUDIO, TR(STR_DSP_ENABLE), msub, NULL, 0, NULL, NULL);
-    ui_label_dot(mr.title, 290, 34, LV_TEXT_ALIGN_LEFT);
+    SettingsRow mr = add_row(s, &y, NULL, TR(STR_DSP_ENABLE), msub, NULL, 0, NULL, NULL);
     s->pg.dsp.master_sub = mr.sub;
     s->pg.dsp.master_sw = settings_make_switch(s, &mr, v->enabled ? 1 : 0, dsp_master_sw_cb);
-    y += 96;
 
     if (!strcmp(v->state, "error") && v->error[0]) {
-        lv_obj_t *ec = make_card(s->host, 24, y + 12, UI_SCREEN_W - 48, 84, 10, C_WARN);
+        lv_obj_t *ec = ui_card(s->host, UI_MARGIN, y + UI_GAP, UI_SCREEN_W - 2 * UI_MARGIN, 84);
         lv_obj_t *el = ui_label_new(ec, v->error, s->fonts->text_sm, C_WARN, 16, 14);
         lv_obj_set_width(el, UI_SCREEN_W - 80);
         lv_label_set_long_mode(el, LV_LABEL_LONG_WRAP);
         s->pg.dsp.err_label = el;
-        y += 104;
+        y += 84 + UI_GAP;
     }
 
-    y = add_section(s, y + 16, TR(STR_DSP_PROVIDER));
-    const MfDspProviderView *sel = selected_provider(v);
+    y = add_section(s, y, TR(STR_DSP_PROVIDER));
+    const MfDspProviderView *sel = ui_effects_provider_of(v);
     if (sel) snprintf(s->pg.dsp.provider_id, sizeof(s->pg.dsp.provider_id), "%s", sel->id);
 
     for (int i = 0; i < v->provider_count; i++) {
@@ -448,48 +401,44 @@ void build_dsp(SettingsUI *s) {
         char psub[96];
         if (p->vendor[0] && p->version[0]) snprintf(psub, sizeof(psub), "%s · %s", p->vendor, p->version);
         else snprintf(psub, sizeof(psub), "%s", p->vendor[0] ? p->vendor : p->version);
-        SettingsRow pr = add_row(s, y, 92, NULL, p->name[0] ? p->name : p->id,
+        SettingsRow pr = add_row(s, &y, NULL, p->name[0] ? p->name : p->id,
                                  psub[0] ? psub : NULL, NULL, 0,
                                  v->provider_count > 1 ? dsp_provider_pick_cb : NULL, s);
         lv_obj_set_user_data(pr.row, (void *)(intptr_t)i);
-        ui_label_dot(pr.title, 360, 34, LV_TEXT_ALIGN_LEFT);
         if (sel && !strcmp(sel->id, p->id))
-            ui_label_new(pr.row, LV_SYMBOL_OK, s->fonts->icon_lg, C_ACCENT, 424, 30);
-        y += 92;
+            ui_row_mark(&pr);
     }
     if (!sel) return;
 
-    y = add_section(s, y + 16, TR(STR_DSP_EFFECTS));
+    y = add_section(s, y, TR(STR_DSP_EFFECTS));
     for (int ei = 0; ei < sel->effect_count; ei++) {
         const MfDspEffectView *ef = &sel->effects[ei];
         char esub[96];
         format_effect_sub(ef, esub, sizeof(esub));
-        SettingsRow er = add_row(s, y, 92, NULL, ef->title[0] ? ef->title : ef->id,
+        SettingsRow er = add_row(s, &y, NULL, ef->title[0] ? ef->title : ef->id,
                                  esub, NULL, 0, NULL, NULL);
-        ui_label_dot(er.title, 340, 34, LV_TEXT_ALIGN_LEFT);
         lv_obj_t *esw = settings_make_switch(s, &er, ef->enabled ? 1 : 0, dsp_effect_sw_cb);
         lv_obj_set_user_data(esw, (void *)(intptr_t)ei);
         s->pg.dsp.eff_sw[ei] = esw;
         s->pg.dsp.eff_sub[ei] = er.sub;
-        y += 92;
 
         if (!ef->enabled && sel->effect_count > 1) continue;
         for (int pi = 0; pi < ef->param_count; pi++) {
             const MfDspParamDesc *pm = &ef->params[pi];
             const char *ptitle = pm->title[0] ? pm->title : pm->key;
             if (pm->type == MF_DSP_PARAM_BOOL) {
-                SettingsRow br = add_row(s, y, 80, NULL, ptitle, NULL, NULL, 0, NULL, NULL);
-                lv_obj_set_x(br.title, 36);
-                ui_label_dot(br.title, 320, 34, LV_TEXT_ALIGN_LEFT);
+                UiRowParams bp = { .title = ptitle, .indent = PARAM_INDENT };
+                SettingsRow br = ui_row(s->host, y, s->fonts, &bp);
+                y += br.h;
                 lv_obj_t *bsw = settings_make_switch(s, &br, pm->val_num != 0.0 ? 1 : 0, dsp_param_bool_cb);
                 (void)register_ctrl(s, ei, pi, pm->type, bsw, NULL);
-                y += 80;
             } else if (pm->type == MF_DSP_PARAM_ENUM) {
-                SettingsRow cr = add_row(s, y, 80, NULL, ptitle, NULL,
-                                         enum_label_for(pm, pm->val_str), 1, dsp_param_enum_cb, s);
-                lv_obj_set_x(cr.title, 36);
+                UiRowParams cp = { .title = ptitle, .indent = PARAM_INDENT,
+                                   .value = enum_label_for(pm, pm->val_str),
+                                   .chevron = 1, .cb = dsp_param_enum_cb, .user = s };
+                SettingsRow cr = ui_row(s->host, y, s->fonts, &cp);
+                y += cr.h;
                 (void)register_ctrl(s, ei, pi, pm->type, cr.row, cr.value);
-                y += 80;
             } else {
                 y = add_slider_ctrl(s, y, ei, pi, pm);
             }
@@ -499,25 +448,18 @@ void build_dsp(SettingsUI *s) {
     static const UiStrId r_t[3] = { STR_DSP_ROUTE_MIX, STR_DSP_ROUTE_USBDAC, STR_DSP_ROUTE_BTSINK };
     static const UiStrId r_s[3] = { STR_DSP_ROUTE_MIX_SUB, STR_DSP_ROUTE_USBDAC_SUB, STR_DSP_ROUTE_BTSINK_SUB };
     const int r_v[3] = { v->routes.mix, v->routes.usbdac, v->routes.btsink };
-    y = add_section(s, y + 16, TR(STR_DSP_ROUTES_SEC));
+    y = add_section(s, y, TR(STR_DSP_ROUTES_SEC));
     for (int ri = 0; ri < 3; ri++) {
-        SettingsRow rr = add_row(s, y, 92, NULL, TR(r_t[ri]), TR(r_s[ri]), NULL, 0, NULL, NULL);
-        ui_label_dot(rr.title, 340, 34, LV_TEXT_ALIGN_LEFT);
+        SettingsRow rr = add_row(s, &y, NULL, TR(r_t[ri]), TR(r_s[ri]), NULL, 0, NULL, NULL);
         lv_obj_t *rsw = settings_make_switch(s, &rr, r_v[ri] ? 1 : 0, dsp_route_sw_cb);
         lv_obj_set_user_data(rsw, (void *)(intptr_t)ri);
         s->pg.dsp.route_sw[ri] = rsw;
-        y += 92;
     }
 
-    ui_button(s->host, 24, y + 20, UI_SCREEN_W - 48, 56, TR(STR_DSP_RESET),
-              s->fonts->text_base, UI_BTN_OUTLINE, dsp_reset_cb, s);
-    y += 88;
-    if (sel->is_addon) {
-        ui_button(s->host, 24, y, UI_SCREEN_W - 48, 56, TR(STR_DSP_UNINSTALL_BTN),
-                  s->fonts->text_base, UI_BTN_DANGER, dsp_uninstall_cb, s);
-        y += 68;
-    }
-    ui_obj_new(s->host, 0, y + 4, UI_SCREEN_W, 20);
+    y = settings_page_button(s, y + UI_MARGIN, TR(STR_DSP_RESET), UI_BTN_TONAL, dsp_reset_cb);
+    if (sel->is_addon)
+        (void)settings_page_button(s, y, TR(STR_DSP_UNINSTALL_BTN), UI_BTN_DANGER,
+                                   dsp_uninstall_cb);
 }
 
 void refresh_dsp(SettingsUI *s) {
@@ -544,7 +486,7 @@ void refresh_dsp(SettingsUI *s) {
         if (s->pg.dsp.route_sw[ri])
             lv_obj_set_state(s->pg.dsp.route_sw[ri], LV_STATE_CHECKED, r_v[ri] ? 1 : 0);
 
-    const MfDspProviderView *sel = selected_provider(v);
+    const MfDspProviderView *sel = ui_effects_provider_of(v);
     if (sel) {
         for (int ei = 0; ei < sel->effect_count && ei < MF_DSP_MAX_EFFECTS; ei++) {
             const MfDspEffectView *ef = &sel->effects[ei];
@@ -588,6 +530,6 @@ void settings_ui_refresh_dsp(SettingsUI *s) {
     } else if (s->page == PAGE_SOUND && s->pg.sound.dsp_row.value) {
         char buf[48];
         settings_dsp_summary(s, buf, sizeof(buf));
-        ui_label_set_if_changed(s->pg.sound.dsp_row.value, buf);
+        ui_ticker_set_text(s->pg.sound.dsp_row.value, buf);
     }
 }

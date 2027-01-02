@@ -7,7 +7,7 @@
 /* Stored names by tile id; never rename one, saved menus refer to them. */
 static const char *const k_names[HOME_TILE_COUNT] = {
     "playlists", "library", "files", "bluetooth", "visualizer", "settings",
-    "usbdac", "btsink", "power", "eq", "airplay", "sync",
+    "usbdac", "btsink", "power", "eq", "airplay", "apimcp",
     "back", "usbstorage",
 };
 

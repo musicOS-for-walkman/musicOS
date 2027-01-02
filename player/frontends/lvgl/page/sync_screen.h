@@ -9,22 +9,23 @@
 
 #include "lvgl/lvgl.h"
 #include "frontends/lvgl/ui/ui_fonts.h"
+#include "frontends/lvgl/ui/ui_tick_ring.h"
 
 typedef struct SyncScreen SyncScreen;
 
 typedef struct {
     const char *title;
-    int warn;                   /* title and ring in the warning colour */
     const char *from;           /* who syncs */
-    int permille;               /* how far the ring is filled */
+    UiRingKind ring;
+    int percent;                /* how far the ring is filled, -1: not known */
     int moving;                 /* a soft light travels around the ring */
-    const char *big;            /* inside the ring; "" shows the icon */
-    const char *caption;        /* small, under big */
-    const char *icon;           /* LV_SYMBOL_* */
+    int count;                  /* in the ring without a percentage, -1: none */
+    const char *caption;        /* small, under the count */
     const char *file;           /* below the ring; "" shows the note */
     const char *folder;
     const char *note;
-    const char *amount;         /* one quiet line: files and size */
+    const char *files;          /* one quiet line: left and right */
+    const char *size;
     const char *button;
 } SyncScreenText;
 

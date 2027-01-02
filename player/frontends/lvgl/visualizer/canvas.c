@@ -119,19 +119,6 @@ static void hline_raw(VisCanvas *c, int x0, int x1, int y, uint32_t rgb) {
     for (int x = x0; x <= x1; x++) row[x] = v;
 }
 
-static void vline_raw(VisCanvas *c, int x, int y0, int y1, uint32_t rgb) {
-    if (!c || !c->data || x < 0 || x >= c->pw) return;
-    if (y0 > y1) { int t = y0; y0 = y1; y1 = t; }
-    if (y0 < 0) y0 = 0;
-    if (y1 >= c->ph) y1 = c->ph - 1;
-    if (y0 > y1) return;
-    uint32_t v = 0xff000000u | (rgb & 0xffffffu);
-    for (int y = y0; y <= y1; y++) {
-        uint32_t *row = (uint32_t *)(c->data + (size_t)y * (size_t)c->stride);
-        row[x] = v;
-    }
-}
-
 static void fill_rect_raw(VisCanvas *c, int x, int y, int w, int h,
                           uint32_t rgb) {
     if (!c || !c->data || w <= 0 || h <= 0) return;
@@ -149,96 +136,12 @@ static void fill_rect_raw(VisCanvas *c, int x, int y, int w, int h,
     }
 }
 
-static void fill_circle_raw(VisCanvas *c, int cx, int cy, int r, uint32_t rgb) {
-    if (r < 0) return;
-    if (r == 0) { px_raw(c, cx, cy, rgb); return; }
-    for (int dy = -r; dy <= r; dy++) {
-        int dx = (int)(sqrt((double)(r * r - dy * dy)) + 0.5);
-        hline_raw(c, cx - dx, cx + dx, cy + dy, rgb);
-    }
-}
-
-static void line_raw(VisCanvas *c, int x0, int y0, int x1, int y1,
-                     uint32_t rgb) {
-    int dx = x1 > x0 ? x1 - x0 : x0 - x1;
-    int sx = x0 < x1 ? 1 : -1;
-    int dy = y1 > y0 ? y0 - y1 : y1 - y0;
-    int sy = y0 < y1 ? 1 : -1;
-    int err = dx + dy;
-    for (;;) {
-        px_raw(c, x0, y0, rgb);
-        if (x0 == x1 && y0 == y1) break;
-        int e2 = 2 * err;
-        if (e2 >= dy) { err += dy; x0 += sx; }
-        if (e2 <= dx) { err += dx; y0 += sy; }
-    }
-}
-
-/* Public entry points: design units in, physical pixels once. */
-void vis_canvas_px(VisCanvas *c, int x, int y, uint32_t rgb) {
-    px_raw(c, ui_sz(x), ui_sz(y), rgb);
-}
-
 void vis_canvas_px_blend(VisCanvas *c, int x, int y, uint32_t rgb, int alpha) {
     px_blend_raw(c, ui_sz(x), ui_sz(y), rgb, alpha);
 }
 
-void vis_canvas_hline(VisCanvas *c, int x0, int x1, int y, uint32_t rgb) {
-    hline_raw(c, ui_sz(x0), ui_sz(x1), ui_sz(y), rgb);
-}
-
-void vis_canvas_vline(VisCanvas *c, int x, int y0, int y1, uint32_t rgb) {
-    vline_raw(c, ui_sz(x), ui_sz(y0), ui_sz(y1), rgb);
-}
-
-void vis_canvas_line(VisCanvas *c, int x0, int y0, int x1, int y1, uint32_t rgb) {
-    line_raw(c, ui_sz(x0), ui_sz(y0), ui_sz(x1), ui_sz(y1), rgb);
-}
-
-void vis_canvas_line_w(VisCanvas *c, int x0, int y0, int x1, int y1,
-                       uint32_t rgb, int width) {
-    x0 = ui_sz(x0); y0 = ui_sz(y0);
-    x1 = ui_sz(x1); y1 = ui_sz(y1);
-    width = ui_sz(width);
-    if (width <= 1) { line_raw(c, x0, y0, x1, y1, rgb); return; }
-    int r = width / 2;
-    int dx = x1 > x0 ? x1 - x0 : x0 - x1;
-    int sx = x0 < x1 ? 1 : -1;
-    int dy = y1 > y0 ? y0 - y1 : y1 - y0;
-    int sy = y0 < y1 ? 1 : -1;
-    int err = dx + dy;
-    for (;;) {
-        fill_circle_raw(c, x0, y0, r, rgb);
-        if (x0 == x1 && y0 == y1) break;
-        int e2 = 2 * err;
-        if (e2 >= dy) { err += dy; x0 += sx; }
-        if (e2 <= dx) { err += dx; y0 += sy; }
-    }
-}
-
 void vis_canvas_fill_rect(VisCanvas *c, int x, int y, int w, int h, uint32_t rgb) {
     fill_rect_raw(c, ui_sz(x), ui_sz(y), ui_sz(w), ui_sz(h), rgb);
-}
-
-void vis_canvas_fill_rect_blend(VisCanvas *c, int x, int y, int w, int h,
-                                uint32_t rgb, int alpha) {
-    x = ui_sz(x); y = ui_sz(y);
-    w = ui_sz(w); h = ui_sz(h);
-    if (alpha <= 0) return;
-    if (alpha >= 255) { fill_rect_raw(c, x, y, w, h, rgb); return; }
-    for (int yy = y; yy < y + h; yy++)
-        for (int xx = x; xx < x + w; xx++)
-            px_blend_raw(c, xx, yy, rgb, alpha);
-}
-
-void vis_canvas_rect(VisCanvas *c, int x, int y, int w, int h, uint32_t rgb) {
-    x = ui_sz(x); y = ui_sz(y);
-    w = ui_sz(w); h = ui_sz(h);
-    if (w <= 0 || h <= 0) return;
-    hline_raw(c, x, x + w - 1, y, rgb);
-    hline_raw(c, x, x + w - 1, y + h - 1, rgb);
-    vline_raw(c, x, y, y + h - 1, rgb);
-    vline_raw(c, x + w - 1, y, y + h - 1, rgb);
 }
 
 void vis_canvas_fill_round_rect(VisCanvas *c, int x, int y, int w, int h,
@@ -260,87 +163,6 @@ void vis_canvas_fill_round_rect(VisCanvas *c, int x, int y, int w, int h,
             d = r - (int)(sqrt((double)(r * r - dy * dy)) + 0.5);
         }
         hline_raw(c, x + d, x + w - 1 - d, y + yy, rgb);
-    }
-}
-
-void vis_canvas_round_rect(VisCanvas *c, int x, int y, int w, int h,
-                           int radius, uint32_t rgb) {
-    x = ui_sz(x); y = ui_sz(y);
-    w = ui_sz(w); h = ui_sz(h);
-    int r = ui_sz(radius);
-    if (w <= 0 || h <= 0) return;
-    if (r > w / 2) r = w / 2;
-    if (r > h / 2) r = h / 2;
-    if (r <= 0) {
-        hline_raw(c, x, x + w - 1, y, rgb);
-        hline_raw(c, x, x + w - 1, y + h - 1, rgb);
-        vline_raw(c, x, y, y + h - 1, rgb);
-        vline_raw(c, x + w - 1, y, y + h - 1, rgb);
-        return;
-    }
-    hline_raw(c, x + r, x + w - 1 - r, y, rgb);
-    hline_raw(c, x + r, x + w - 1 - r, y + h - 1, rgb);
-    vline_raw(c, x, y + r, y + h - 1 - r, rgb);
-    vline_raw(c, x + w - 1, y + r, y + h - 1 - r, rgb);
-    for (int i = 0; i <= r; i++) {
-        int dy = r - i;
-        int dx = r - (int)(sqrt((double)(r * r - dy * dy)) + 0.5);
-        px_raw(c, x + dx, y + dy, rgb);
-        px_raw(c, x + w - 1 - dx, y + dy, rgb);
-        px_raw(c, x + dx, y + h - 1 - dy, rgb);
-        px_raw(c, x + w - 1 - dx, y + h - 1 - dy, rgb);
-    }
-}
-
-void vis_canvas_fill_circle(VisCanvas *c, int cx, int cy, int r, uint32_t rgb) {
-    fill_circle_raw(c, ui_sz(cx), ui_sz(cy), ui_sz(r), rgb);
-}
-
-void vis_canvas_circle(VisCanvas *c, int cx, int cy, int r, uint32_t rgb) {
-    cx = ui_sz(cx); cy = ui_sz(cy); r = ui_sz(r);
-    if (r <= 0) { px_raw(c, cx, cy, rgb); return; }
-    for (int dy = -r; dy <= r; dy++) {
-        int dx = (int)(sqrt((double)(r * r - dy * dy)) + 0.5);
-        px_raw(c, cx - dx, cy + dy, rgb);
-        px_raw(c, cx + dx, cy + dy, rgb);
-    }
-    for (int dx = -r; dx <= r; dx++) {
-        int dy = (int)(sqrt((double)(r * r - dx * dx)) + 0.5);
-        px_raw(c, cx + dx, cy - dy, rgb);
-        px_raw(c, cx + dx, cy + dy, rgb);
-    }
-}
-
-void vis_canvas_ring(VisCanvas *c, int cx, int cy, int r_out, int r_in,
-                     uint32_t rgb) {
-    cx = ui_sz(cx); cy = ui_sz(cy);
-    r_out = ui_sz(r_out); r_in = ui_sz(r_in);
-    if (r_out <= 0) return;
-    if (r_in < 0) r_in = 0;
-    if (r_in > r_out) { int t = r_in; r_in = r_out; r_out = t; }
-    for (int dy = -r_out; dy <= r_out; dy++) {
-        int xo = (int)(sqrt((double)(r_out * r_out - dy * dy)) + 0.5);
-        int xi = -1;
-        if (dy > -r_in && dy < r_in)
-            xi = (int)(sqrt((double)(r_in * r_in - dy * dy)) + 0.5);
-        if (xi < 0) hline_raw(c, cx - xo, cx + xo, cy + dy, rgb);
-        else {
-            hline_raw(c, cx - xo, cx - xi - 1, cy + dy, rgb);
-            hline_raw(c, cx + xi + 1, cx + xo, cy + dy, rgb);
-        }
-    }
-}
-
-void vis_canvas_fill_vgradient(VisCanvas *c, int x, int y, int w, int h,
-                               uint32_t top, uint32_t bottom) {
-    x = ui_sz(x); y = ui_sz(y);
-    w = ui_sz(w); h = ui_sz(h);
-    if (!c || w <= 0 || h <= 0) return;
-    int y1 = y + h - 1;
-    for (int yy = y; yy <= y1; yy++) {
-        double t = h > 1 ? (double)(yy - y) / (double)(h - 1) : 0.0;
-        uint32_t col = vis_color_lerp(top, bottom, t);
-        hline_raw(c, x, x + w - 1, yy, col);
     }
 }
 
@@ -376,6 +198,13 @@ static int fit_text(const char *s, const lv_font_t *font, int max_w,
     /* Keep room for a trailing ellipsis so truncated rows read as truncated
      * instead of looking like they simply end. */
     int ell_w = lv_font_get_glyph_width(font, 0x2026, 0);
+    int whole = 0;
+    for (const char *q = s; *q && whole <= max_w; ) {
+        uint32_t cp = 0;
+        q += utf8_decode(q, &cp);
+        whole += lv_font_get_glyph_width(font, cp, 0);
+    }
+    int fits = whole <= max_w;
     int w = 0;
     size_t o = 0;
     const char *p = s;
@@ -384,7 +213,7 @@ static int fit_text(const char *s, const lv_font_t *font, int max_w,
         uint32_t cp = 0;
         int n = utf8_decode(p, &cp);
         int cw = lv_font_get_glyph_width(font, cp, 0);
-        int reserve = p[n] ? ell_w : 0;
+        int reserve = p[n] && !fits ? ell_w : 0;
         if (w + cw + reserve > max_w) { truncated = 1; break; }
         if (o + (size_t)n + 1 >= cap) { truncated = 1; break; }
         memcpy(out + o, p, (size_t)n);
@@ -446,27 +275,4 @@ void vis_text_end(VisText *t) {
     lv_draw_dispatch_request();
     lv_canvas_finish_layer(t->c->obj, &t->layer);
     t->active = 0;
-}
-
-void vis_canvas_rotate_90_at(const VisCanvas *src, VisCanvas *dst,
-                             int dx, int dy) {
-    if (!src || !dst || !src->data || !dst->data) return;
-    if (src->ph != dst->pw) return;
-    dx = ui_sz(dx);
-    dy = ui_sz(dy);
-    if (dx < 0 || dy < 0) return;
-    if (dx + src->ph > dst->pw || dy + src->pw > dst->ph) return;
-    for (int sy = 0; sy < src->ph; sy++) {
-        const uint32_t *srow = (const uint32_t *)(src->data +
-                                                  (size_t)sy * (size_t)src->stride);
-        for (int sx = 0; sx < src->pw; sx++)
-            px_raw(dst, dx + dst->pw - 1 - sy, dy + sx,
-                   srow[sx] & 0xffffffu);
-    }
-}
-
-void vis_canvas_rotate_90(const VisCanvas *src, VisCanvas *dst) {
-    if (!src || !dst) return;
-    if (src->pw != dst->ph || src->ph != dst->pw) return;
-    vis_canvas_rotate_90_at(src, dst, 0, 0);
 }

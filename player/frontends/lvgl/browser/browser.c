@@ -58,12 +58,28 @@ static void row_cb(lv_event_t *e);
 static void row_long_cb(lv_event_t *e);
 static void back_cb(lv_event_t *e);
 
+static void build_row(UiList *l, int slot, lv_obj_t *row) {
+    BrowserUI *b = l->p.row_ctx;
+    ui_list_row_create(&b->pool[slot], row, b->fonts);
+}
+
+static void bind_row(UiList *l, int slot, int index) {
+    BrowserUI *b = l->p.row_ctx;
+    /* The GPU scene paints the rows itself; the widgets only take touches. */
+    if (b->gpu_active) return;
+    static UiListRow r;
+    browser_row_fill(b, index, &r);
+    ui_list_row_bind(&b->pool[slot], &r, b->fonts);
+}
+
+static int row_height(UiList *l, int index) {
+    return browser_row_height(l->p.row_ctx, index);
+}
+
 static void make_shell(BrowserUI *b, lv_obj_t *parent) {
     UiShellParams p = {
         .title = "",
-        .title_font = b->fonts->text_lg,
-        .sub_font = b->fonts->text_sm,
-        .icon_font = b->fonts->icon_xl,
+        .fonts = b->fonts,
         .back_cb = back_cb,
         .user = b,
     };
@@ -77,165 +93,34 @@ static void make_shell(BrowserUI *b, lv_obj_t *parent) {
     b->host = sh.host;
 
     UiListParams lp = {
-        .row_h = B_ROW_H,
-        .list_top = B_LIST_TOP,
+        .row_h = UI_ROW_L,
         .pool_size = B_POOL,
+        .pinned = 1,
         .fonts = b->fonts,
         .row_cb = row_cb,
         .row_long_cb = row_long_cb,
         .row_ctx = b,
-        .build_row = browser_build_row,
-        .bind_row = browser_bind_row,
+        .build_row = build_row,
+        .bind_row = bind_row,
+        .row_height = row_height,
     };
     ui_list_create(&b->list, b->host, &lp);
+    page_top_create(b);
     letters_create(b);
 
     ui_set_hidden(b->overlay, 1);
 }
 
-void browser_build_row(UiList *l, int slot, lv_obj_t *row) {
-    BrowserUI *b = l->p.row_ctx;
-    PoolRow *r = &b->pool[slot];
-    r->row = row;
-    if (b->gpu_active) {
-        /* Invisible hit box: LVGL keeps the scroll/hit logic, the GPU scene
-         * paints the row. */
-        lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
-        return;
-    }
-    /* Full-bleed, row-height art.  The text column shifts right by the art
-     * width plus a 16 px gap; non-track rows centre their icon in the slot. */
-    r->lead = ui_obj_new(row, 0, 0, B_ROW_H, B_ROW_H);
-    /* A visible C_ART_BG tile makes the 92 px leading slot explicit for rows
-     * without art (folder/m3u); track rows cover it completely.
-     * Media slots stay dark in both palettes, like the album art itself. */
-    lv_obj_set_style_bg_color(r->lead, C_ART_BG, 0);
-    lv_obj_set_style_bg_opa(r->lead, LV_OPA_COVER, 0);
-    cover_thumb_create(&r->cover, r->lead, 0, 0, B_ROW_H);
-    r->icon = ui_label_new(r->lead, "", b->fonts->icon_3xl, C_ART_INK, 0, 0);
-    /* The folder glyph's ink sits ~1 px above its font box centre. */
-    lv_obj_align(r->icon, LV_ALIGN_CENTER, 0, 1);
-    r->title = ui_label_new(row, "", b->fonts->text_lg, C_STRONG, 108, 16);
-    ui_label_dot(r->title, 208, 34, LV_TEXT_ALIGN_LEFT);
-    r->sub = ui_label_new(row, "", b->fonts->text_base, C_DIM, 108, 52);
-    /* Stop before the right-aligned count so a long album artist cannot run
-     * under "N 首" now that the count is vertically centred. */
-    ui_label_dot(r->sub, 208, 28, LV_TEXT_ALIGN_LEFT);
-    r->value = ui_label_new(row, "", b->fonts->text_base, C_MUTED, 320, 32);
-    ui_label_dot(r->value, 116, 28, LV_TEXT_ALIGN_RIGHT);
-    r->chevron = ui_label_new(row, LV_SYMBOL_RIGHT, ui_icon(24),
-                              C_CHEVRON, 440, 34);
+/* ---- GPU row textures ------------------------------------------------ */
 
-    lv_obj_t *line = ui_obj_new(row, 108, B_ROW_H - 1, 348, 1);
-    lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
-    lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-}
-
-void browser_bind_row(UiList *l, int slot, int index) {
-    BrowserUI *b = l->p.row_ctx;
-    /* Bind real widgets whenever the GPU scene is not the one painting: the
-     * page transitions snapshot the old page and build the new one, and both
-     * need row widgets with content. */
-    if (b->gpu && b->gpu_active) return;
-    PoolRow *r = &b->pool[slot];
-    BrowserItem *it = browser_item(b, index);
-
-    int track_index = browser_item_track(it);
-    const MfTrackInfo *t = track_index >= 0 ? ui_lib_borrow(track_index) : NULL;
-    if (t) {
-        char group[256] = "";
-        if (t->album[0]) {
-            const char *aa = t->album_artist[0] ? t->album_artist : t->artist;
-            cover_thumb_album_key(group, sizeof group, aa, t->album);
-        }
-        cover_thumb_show(&r->cover, 1);
-        const char *image = browser_artist_image(it);
-        cover_thumb_set_track_group(&r->cover, group,
-                                    image[0] ? image : t->cover, t->path);
-        ui_set_hidden(r->icon, 1);
-    } else {
-        cover_thumb_show(&r->cover, 0);
-        const char *old_icon = lv_label_get_text(r->icon);
-        int icon_changed = !old_icon || strcmp(old_icon, it->icon) != 0;
-        ui_label_set_if_changed(r->icon, it->icon);
-        /* Glyph widths differ (folder/audio/list); recentre after the text
-         * change instead of relying on the empty label's first geometry. */
-        if (icon_changed) {
-            lv_obj_update_layout(r->icon);
-            lv_obj_align(r->icon, LV_ALIGN_CENTER, 0, 1);
-        }
-        ui_set_hidden(r->icon, it->icon[0] == 0);
-    }
-
-    ui_label_set_if_changed(r->title, it->title);
-    /* Artist rows (and any other no-subtitle row) centre the title in the
-     * 92 px row instead of leaving the old subtitle gap. */
-    lv_obj_set_y(r->title, it->sub[0] ? 16 : 29);
-    ui_label_set_if_changed(r->sub, it->sub);
-    ui_set_hidden(r->sub, it->sub[0] == 0);
-    ui_label_set_if_changed(r->value, it->value);
-    ui_set_hidden(r->value, it->value[0] == 0);
-    ui_set_hidden(r->chevron, !it->chevron);
-}
-
-/* ---- GPU row textures (library tracks page) ------------------------ */
-
-static void gpu_row_provider(void *ctx, int index, GpuBrowserRow *out)
-{
-    BrowserUI *b = (BrowserUI *)ctx;
-    if (!out || index < 0 || index >= b->item_count) return;
-    BrowserItem *it = browser_item(b, index);
-    snprintf(out->title, sizeof out->title, "%s", it->title);
-    snprintf(out->sub, sizeof out->sub, "%s", it->sub);
-    snprintf(out->value, sizeof out->value, "%s", it->value);
-    snprintf(out->icon, sizeof out->icon, "%s", it->icon);
-    out->chevron = it->chevron;
-
-    int ti = browser_item_track(it);
-    const MfTrackInfo *t = ti >= 0 ? ui_lib_borrow(ti) : NULL;
-    if (getenv("COVER_DEBUG") && (!t || !t->album[0]))
-        LOG_I("row", "idx=%d type=%d ti=%d title=%s album=%.40s\n",
-                index, it->type, ti, it->title, t ? t->album : "(no track)");
-    if (t) {
-        const char *image = browser_artist_image(it);
-        snprintf(out->cover, sizeof out->cover, "%s", image[0] ? image : t->cover);
-        snprintf(out->track, sizeof out->track, "%s", t->path);
-        /* The library does not always record a sibling cover (and a
-         * folder-wide embedded-art key can pick an art-less intro track as
-         * its representative).  Prefer an actual cover.jpg/cover.png when
-         * present. */
-        const char *aa = t->album_artist[0] ? t->album_artist : t->artist;
-        cover_thumb_album_key(out->group, sizeof out->group, aa, t->album);
-        if (!out->cover[0]) {
-            static const char *const names[] = { "cover.jpg", "cover.png" };
-            const char *slash = strrchr(t->path, '/');
-            if (slash) {
-                for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
-                    char cj[600];
-                    snprintf(cj, sizeof cj, "%.*s/%s",
-                             (int)(slash - t->path), t->path, names[i]);
-                    if (access(cj, R_OK) == 0) {
-                        snprintf(out->cover, sizeof out->cover, "%s", cj);
-                        break;
-                    }
-                }
-            }
-        }
-    }
+static void gpu_row(void *ctx, int index, UiListRow *out) {
+    browser_row_fill(ctx, index, out);
 }
 
 /* GPU rows live in an atlas, so LVGL's pressed-style repaint never reaches
- * the screen.  Map the pressed pool row back to its item index; the scene
- * re-renders just that texture (press and release) for immediate feedback. */
-static int gpu_row_pressed(void *ctx, int index)
-{
-    BrowserUI *b = (BrowserUI *)ctx;
-    if (!b || index < 0 || b->list.first < 0) return 0;
-    int slot = index - b->list.first;
-    if (slot < 0 || slot >= b->list.pool_size) return 0;
-    lv_obj_t *row = b->list.rows[slot];
-    if (!row || lv_obj_has_flag(row, LV_OBJ_FLAG_HIDDEN)) return 0;
-    return lv_obj_has_state(row, LV_STATE_PRESSED) ? 1 : 0;
+ * the screen: the scene asks which row is under a finger. */
+static int gpu_pressed(void *ctx) {
+    return ui_list_pressed(&((BrowserUI *)ctx)->list);
 }
 
 /* GPU scene owns the list: hide the row widgets so LVGL stops rasterising
@@ -243,13 +128,13 @@ static int gpu_row_pressed(void *ctx, int index)
  * --dump, LVGL fallback). */
 static void browser_rows_show(BrowserUI *b, int show)
 {
-    for (int i = 0; i < B_POOL; i++) {
-        lv_obj_t *row = b->pool[i].row;
-        if (!row) continue;
+    for (int i = 0; i <= B_POOL; i++) {
+        lv_obj_t *row = b->list.rows[i];
         uint32_t n = lv_obj_get_child_count(row);
         for (uint32_t k = 0; k < n; k++)
             ui_set_hidden(lv_obj_get_child(row, k), !show);
-        lv_obj_set_style_bg_opa(row, LV_OPA_TRANSP, 0);
+        lv_obj_set_style_bg_opa(row, show && i == B_POOL ? LV_OPA_COVER
+                                                         : LV_OPA_TRANSP, 0);
     }
 }
 
@@ -257,9 +142,8 @@ static int browser_gpu_start(BrowserUI *b)
 {
     lv_area_t a;
     lv_obj_get_coords(b->host, &a);
-    /* Strip = status bar + shell header only.  The section-label band above
-     * the rows must stay scrollable, so it cannot be part of a static strip;
-     * the scene draws the section label itself (see `extras`). */
+    /* Strip = status bar, shell header and what stands fixed above the rows.
+     * What scrolls with them is drawn by the scene (`extras`). */
     int hdr_h = a.y1;
     if (hdr_h < 0) hdr_h = 0;
     if (hdr_h > UI_SCREEN_H) hdr_h = UI_SCREEN_H;
@@ -270,16 +154,13 @@ static int browser_gpu_start(BrowserUI *b)
 
     GpuBrowserSrc src = {
         .host = b->host,
-        .row_h = B_ROW_H,
-        .list_top = B_LIST_TOP,
-        .count = b->item_count,
-        .row = gpu_row_provider,
-        .row_pressed = gpu_row_pressed,
+        .list_top = b->top.height,
+        .map = browser_row_map(b),
+        .extras = { b->top.collection, b->letters.rail, b->list.empty },
+        .row = gpu_row,
+        .pressed = gpu_pressed,
         .ctx = b,
     };
-    src.extras[0] = b->list.section;
-    src.extras[1] = b->list.empty;
-    src.extra_count = 2;
     if (gpu_scene_claim(GPU_SCENE_BROWSER) != 0) {
         free(hdr);
         return -1;
@@ -318,11 +199,12 @@ void browser_gpu_stop(BrowserUI *b)
 static void browser_gpu_sync(BrowserUI *b)
 {
     if (!b) return;
-    /* Every browser page is a row list (library root/tracks/albums/artists,
-     * m3u, files), so the GPU row scene applies to all of them. */
+    /* Every browser page is a row list, so the GPU row scene applies to all of
+     * them but the two library menus: those fit on the screen. */
     int want = b->gpu && b->visible && !ui_transition_busy() &&
                !b->modal && !b->drawer_open && !b->folder_open &&
-               !b->letters.open;
+               !b->letters.open && !b->about.open && b->page.type != BP_LIB_ROOT &&
+               b->page.type != BP_LIB_HIRES;
     if (want && !b->gpu_active) {
         if (browser_gpu_start(b) != 0) {
             /* No scene on this target (host / wasm): fall back to LVGL and
@@ -425,7 +307,8 @@ int browser_ui_gpu_frame(BrowserUI *b, double now_ms)
             last_hdr = 0;
         }
     }
-    int chrome_pressed = (b->header && ui_obj_pressed_deep(b->header)) ||
+    int chrome_pressed = ui_obj_pressed_deep(b->header) ||
+                         ui_obj_pressed_deep(b->top.views) ||
                          (sb && ui_obj_pressed_deep(sb));
     if (chrome_pressed != last_chrome_pressed) {
         last_chrome_pressed = chrome_pressed;
@@ -440,7 +323,8 @@ int browser_ui_gpu_frame(BrowserUI *b, double now_ms)
         if (display_lv()) {
             overlay_tex_hide(1);
             if (chrome_dirty) {
-                if (b->header) lv_obj_invalidate(b->header);
+                lv_obj_invalidate(b->header);
+                lv_obj_invalidate(b->top.views);
                 chrome_dirty = 0;
             }
             /* Only the status bar has to be current; repainting the whole
@@ -532,14 +416,25 @@ int browser_ui_gpu_frame(BrowserUI *b, double now_ms)
 
 void refresh_list(BrowserUI *b) {
     if (!b) return;
-    ui_list_set_section(&b->list, b->section_text);
     ui_list_set_empty(&b->list, b->empty_text);
-    ui_list_refresh(&b->list, b->item_count);
+    ui_list_refresh(&b->list, b->rows.count);
+}
+
+/* 1 when another track plays than at the last call. */
+static int playing_changed(BrowserUI *b) {
+    int idx = b->hooks.playing ? b->hooks.playing(b->hooks.ctx) : -1;
+    const MfTrackInfo *t = ui_lib_borrow(idx);
+    const char *path = t ? t->path : "";
+    if (!strcmp(path, b->playing_path)) return 0;
+    snprintf(b->playing_path, sizeof(b->playing_path), "%s", path);
+    return 1;
 }
 
 void browser_ui_tick(BrowserUI *b) {
     if (!b || !b->visible) return;
     browser_gpu_sync(b);
+    page_top_tick(b);
+    letters_tick(b);
     /* Rows made on demand read the library live: rebuild once it changed. */
     if (b->lazy_rows && ui_lib_generation() != b->lib_gen &&
         !ui_lib_scanning() && !ui_transition_busy()) {
@@ -547,10 +442,12 @@ void browser_ui_tick(BrowserUI *b) {
         build_page(b);
     }
     unsigned version = cover_thumbs_version();
-    if (version == b->cover_version) return;
+    int playing = playing_changed(b);
+    if (version == b->cover_version && !playing) return;
     b->cover_version = version;
-    /* A completed thumbnail only changes image sources; rebinding the visible
-     * rows is the cheapest way to apply it through the shared row pool. */
+    /* Only what the rows show changed; rebinding the visible ones is the
+     * cheapest way to apply it. */
+    if (playing && b->gpu_active) gpu_browser_invalidate();
     ui_list_invalidate(&b->list);
     refresh_list(b);
 }
@@ -577,7 +474,7 @@ static const char *page_title(BrowserUI *b) {
         return name;
     }
     case BP_LIB_ROOT: return TR(STR_BR_LIBRARY);
-    case BP_LIB_TRACKS: return TR(STR_BR_ALL_TRACKS);
+    case BP_LIB_TRACKS: return TR(STR_BR_TRACKS);
     case BP_LIB_ALBUMS: return TR(STR_BR_ALBUMS);
     case BP_LIB_ARTISTS:
         return TR(b->page.album_artists ? STR_BR_ALBUM_ARTISTS : STR_BR_ARTISTS);
@@ -602,37 +499,40 @@ static const char *page_title(BrowserUI *b) {
     }
 }
 
+/* Lists say how long they are; a collection says it beside its cover. */
 static const char *page_sub(BrowserUI *b) {
     switch (b->page.type) {
     case BP_FILES_DIR: return b->page.arg;
     case BP_LIB_ALBUM:
     case BP_LIB_HIRES_ALBUM:   /* whose tracks the page is limited to */
-        return b->page.credit[0] ? album_artist_display(b->page.credit) : "";
+        return album_artist_display(b->page.credit[0] ? b->page.credit
+                                                      : b->page.arg2);
+    case BP_M3U:
+    case BP_LIB_TRACKS:
+    case BP_LIB_ALBUMS:
+    case BP_LIB_ARTISTS:
+    case BP_LIB_HIRES_TRACKS:
+    case BP_LIB_HIRES_ALBUMS:
+    case BP_LIB_HIRES_ARTISTS:
+        return b->section_text;
+    case BP_LIB_ARTIST_TRACKS:
+    case BP_LIB_HIRES_ARTIST_TRACKS:
+        return TR(STR_BR_ALL_TRACKS);
     default: return "";
     }
 }
 
 void build_page(BrowserUI *b) {
     if (!b) return;
+    /* The scene borrows the places of the rows. */
+    browser_gpu_stop(b);
     b->lib_gen = ui_lib_generation();
     letters_close(b);
+    about_close(b);
+    playing_changed(b);
     browser_items_clear(b);
     b->section_text[0] = 0;
     b->empty_text[0] = 0;
-    /* Forget the window so the new page always rebinds. */
-    b->list.first = -1;
-    b->list.last_count = -1;
-
-    const char *sub = page_sub(b);
-    int no_sub = (!sub || !sub[0]);
-    lv_label_set_text(b->title, page_title(b));
-    lv_label_set_text(b->subtitle, no_sub ? "" : sub);
-    lv_obj_set_x(b->title, 60);
-    lv_obj_set_x(b->subtitle, 60);
-    lv_obj_set_y(b->title, no_sub ? 26 : 10);
-    ui_set_hidden(b->subtitle, no_sub);
-    ui_set_hidden(b->back_btn, 0);
-
     switch (b->page.type) {
     case BP_M3U_TRACKS: build_m3u_tracks(b); break;
     case BP_M3U: {
@@ -654,7 +554,7 @@ void build_page(BrowserUI *b) {
         for (int i = 0; i < b->m3u_count; i++) {
             M3UEntry *e = &b->m3u[i];
             char count[48];
-            snprintf(count, sizeof(count), TR(STR_BR_COUNT_TRACKS), e->count);
+            snprintf(count, sizeof(count), "%s", browser_count_text("%d", e->count));
             const char *src = music_path_is_sd(e->path)
                                   ? TR(STR_BR_M3U_SD) : TR(STR_BR_M3U_INTERNAL);
             item_add(b, IT_M3U, 0, e->path, NULL, LV_SYMBOL_LIST,
@@ -682,9 +582,11 @@ void build_page(BrowserUI *b) {
     default: set_empty(b, TR(STR_BR_EMPTY_NO_CONTENT)); break;
     }
 
-    /* Leaf pages get a fixed "Shuffle" first row: it plays every track in the
-     * page's scope (album/artist/playlist/folder) in random order. */
-    browser_page_add_shuffle(b);
+    ui_header_set(b->title, b->subtitle, page_title(b), page_sub(b));
+    browser_rows_build(b);
+    page_top_built(b);
+    UiRowMap map = browser_row_map(b);
+    ui_list_set_rows(&b->list, b->top.height, &map);
 
     lv_obj_update_layout(b->host);
     /* The spacer still has the previous page's height.  Refresh once to give
@@ -702,6 +604,7 @@ void build_page(BrowserUI *b) {
     LOG_I("browser", "restore page=%d target=%d actual=%d\n",
             b->page.type, b->page.scroll_y,
             (int)lv_obj_get_scroll_y(b->host));
+    letters_page_built(b);
     b->cover_version = cover_thumbs_version();
 }
 
@@ -718,6 +621,7 @@ static void browser_close_now(void *ctx) {
     if (!b || !b->visible) return;
     folder_sheet_close(b);
     letters_close(b);
+    about_close(b);
     /* Tear the scene down before hiding the page, then repaint the page
      * underneath in the same call: hiding first leaves the last GPU frame on
      * the scanout until the next poll. */
@@ -731,8 +635,8 @@ static void browser_close_now(void *ctx) {
 
 static void browser_transition(BrowserUI *b, int direction) {
     letters_close(b);
-    /* The slide snapshots the current page and rebuilds the next one with
-     * LVGL; stop the GPU scene first so both have real row widgets. */
+    /* The slide snapshots the current page, or the text about it, and
+     * rebuilds the next one with LVGL; stop the GPU scene first so both have real row widgets. */
     browser_gpu_stop(b);
     if (!ui_transition_page(b->overlay, b->host, direction,
                             browser_build_cb, b, NULL, NULL))
@@ -783,6 +687,24 @@ static void page_push(BrowserUI *b, int type, const char *arg) {
     page_push2(b, type, arg, NULL);
 }
 
+void browser_open_album_artist(BrowserUI *b) {
+    if (ui_transition_busy() || browser_lib_stale(b)) return;
+    const int type = b->page.type == BP_LIB_HIRES_ALBUM ? BP_LIB_HIRES_ARTIST : BP_LIB_ARTIST;
+    const BrowserPage *below = b->depth > 0 ? &b->stack[b->depth - 1] : NULL;
+    char name[128];
+    snprintf(name, sizeof(name), "%s", b->page.arg2);
+    if (below && below->type == type && !strcmp(below->arg, name)) {
+        b->page = b->stack[--b->depth];     /* the album was opened there */
+        browser_transition(b, -1);
+        return;
+    }
+    const int depth = b->depth;
+    page_push(b, type, name);
+    if (b->depth == depth) return;
+    b->page.album_artists = 1;
+    browser_transition(b, +1);
+}
+
 static const char *page_queue_label(BrowserUI *b) {
     switch (b->page.type) {
     case BP_LIB_ALBUM:
@@ -809,6 +731,9 @@ static const char *page_queue_label(BrowserUI *b) {
     }
 }
 
+/* arg2 of an All Tracks origin; without it the list was sorted by title. */
+#define BY_ALBUM "albums"
+
 UiQueueOrigin current_origin(BrowserUI *b, int item) {
     UiQueueOrigin o;
     memset(&o, 0, sizeof(o));
@@ -817,13 +742,20 @@ UiQueueOrigin current_origin(BrowserUI *b, int item) {
     browser_trail_save(b, o.trail, sizeof(o.trail));
     o.focus = item;
     int parent = b->depth > 0 ? b->stack[b->depth - 1].type : BP_LIB_ROOT;
-    if (parent == BP_LIB_ARTIST || parent == BP_LIB_HIRES_ARTIST) {
+    if (parent == BP_LIB_ARTIST || parent == BP_LIB_HIRES_ARTIST ||
+        parent == BP_LIB_ARTIST_TRACKS || parent == BP_LIB_HIRES_ARTIST_TRACKS) {
         browser_origin_pack_artist(b, &o);
         return o;
+    }
+    /* An album opened from All Tracks is reopened below the album list. */
+    if (parent == BP_LIB_TRACKS || parent == BP_LIB_HIRES_TRACKS) {
+        o.parent_scroll_y = 0;
+        o.trail[0] = 0;
     }
     switch (b->page.type) {
     case BP_LIB_TRACKS:
         o.kind = UI_QUEUE_ORIGIN_LIB_TRACKS;
+        if (!b->tracks_by_title) snprintf(o.arg2, sizeof(o.arg2), BY_ALBUM);
         break;
     case BP_LIB_ALBUM:
         o.kind = UI_QUEUE_ORIGIN_LIB_ALBUM;
@@ -832,6 +764,7 @@ UiQueueOrigin current_origin(BrowserUI *b, int item) {
         break;
     case BP_LIB_HIRES_TRACKS:
         o.kind = UI_QUEUE_ORIGIN_LIB_HIRES_TRACKS;
+        if (!b->tracks_by_title) snprintf(o.arg2, sizeof(o.arg2), BY_ALBUM);
         break;
     case BP_LIB_HIRES_ALBUM:
         o.kind = UI_QUEUE_ORIGIN_LIB_HIRES_ALBUM;
@@ -866,8 +799,8 @@ int browser_lib_stale(BrowserUI *b) {
 
 static int play_page_queue(BrowserUI *b, int clicked, int from_paths) {
     if (!b->hooks.set_queue || browser_lib_stale(b)) return 0;
-    int start = 0;
-    int n = browser_full_track_queue(b, clicked, &start);
+    int start = clicked;
+    int n = browser_full_track_queue(b);
     if (n <= 0 && !b->lazy_rows)
         n = browser_queue_from_items(b->items, b->item_count, clicked,
                                      from_paths, b->queue_buf,
@@ -878,19 +811,108 @@ static int play_page_queue(BrowserUI *b, int clicked, int from_paths) {
                               page_queue_label(b), &origin) > 0;
 }
 
-/* The "Shuffle" row: the whole page becomes the queue, the player picks the
- * first track and switches to random mode. */
-static int shuffle_page_queue(BrowserUI *b) {
-    if (!b || !b->hooks.set_queue_shuffled || browser_lib_stale(b)) return 0;
-    int from_paths = b->page.type == BP_FILES_DIR;
-    int n = browser_full_track_queue(b, -1, NULL);
-    if (n <= 0 && !b->lazy_rows)
-        n = browser_queue_all_from_items(b->items, b->item_count, from_paths,
-                                         b->queue_buf, UI_LIB_MAX_TRACKS);
-    if (n <= 0) return 0;
+static int start_queue(BrowserUI *b, int n, int shuffled) {
     UiQueueOrigin origin = current_origin(b, 0);
-    return b->hooks.set_queue_shuffled(b->hooks.ctx, b->queue_buf, n,
-                                       page_queue_label(b), &origin) > 0;
+    origin.scroll_y = b->page.scroll_y;
+    const char *label = page_queue_label(b);
+    if (n <= 0) return 0;
+    if (shuffled)
+        return b->hooks.set_queue_shuffled &&
+               b->hooks.set_queue_shuffled(b->hooks.ctx, b->queue_buf, n, label,
+                                           &origin) > 0;
+    return b->hooks.set_queue &&
+           b->hooks.set_queue(b->hooks.ctx, b->queue_buf, n, 0, label,
+                              &origin) > 0;
+}
+
+/* The queue belongs to another page than the one on screen: the track list
+ * below the library menu or an artist, or one album of a longer list. */
+static int play_as(BrowserUI *b, BrowserPage page, int below, int n,
+                   int shuffled) {
+    BrowserPage here = b->page;
+    if (below && b->depth >= B_STACK_MAX) return 0;
+    if (below) {
+        b->page.scroll_y = (int)lv_obj_get_scroll_y(b->host);
+        b->stack[b->depth++] = b->page;
+    }
+    page.scroll_y = 0;
+    b->page = page;
+    int ok = start_queue(b, n, shuffled);
+    if (below) b->depth--;
+    b->page = here;
+    return ok;
+}
+
+static int play_whole_page(BrowserUI *b, int shuffled) {
+    BrowserPage page = b->page;
+    int type = page.type;
+    if (type == BP_LIB_ROOT || type == BP_LIB_HIRES || browser_page_is_artist(b)) {
+        int n = browser_tracks_below(b, b->queue_buf, UI_LIB_MAX_TRACKS);
+        page.type = type == BP_LIB_ROOT    ? BP_LIB_TRACKS
+                    : type == BP_LIB_HIRES ? BP_LIB_HIRES_TRACKS
+                    : type == BP_LIB_ARTIST ? BP_LIB_ARTIST_TRACKS
+                                            : BP_LIB_HIRES_ARTIST_TRACKS;
+        return play_as(b, page, 1, n, shuffled);
+    }
+    int n = browser_full_track_queue(b);
+    if (n <= 0 && !b->lazy_rows)
+        n = browser_queue_all_from_items(b->items, b->item_count,
+                                         type == BP_FILES_DIR, b->queue_buf,
+                                         UI_LIB_MAX_TRACKS);
+    b->page.scroll_y = (int)lv_obj_get_scroll_y(b->host);
+    return start_queue(b, n, shuffled);
+}
+
+void browser_play_page(BrowserUI *b, int shuffled) {
+    if (ui_transition_busy() || browser_lib_stale(b)) return;
+    if (play_whole_page(b, shuffled)) browser_ui_close(b);
+    else browser_toast(b, TR(STR_BR_TOAST_NO_PLAYABLE));
+}
+
+/* ---- the album above a group of tracks ------------------------------- */
+
+static BrowserPage album_page(BrowserUI *b, const MfTrackInfo *t) {
+    int type = b->page.type;
+    int hires = type == BP_LIB_HIRES_TRACKS || type == BP_LIB_HIRES_ARTIST_TRACKS;
+    BrowserPage p = { .type = hires ? BP_LIB_HIRES_ALBUM : BP_LIB_ALBUM,
+                      .album_artists = b->page.album_artists };
+    snprintf(p.arg, sizeof(p.arg), "%s", album_name(t));
+    snprintf(p.arg2, sizeof(p.arg2), "%s", album_artist_name(t));
+    if (!browser_page_is_all_tracks(b) && !p.album_artists)
+        snprintf(p.credit, sizeof(p.credit), "%.127s", b->page.arg);
+    return p;
+}
+
+static int pressed_play(lv_event_t *e) {
+    lv_indev_t *dev = lv_indev_active();
+    lv_point_t p;
+    lv_area_t a;
+    if (!dev) return 0;
+    lv_indev_get_point(dev, &p);
+    lv_obj_get_coords(lv_event_get_current_target_obj(e), &a);
+    BrowserUI *b = lv_event_get_user_data(e);
+    return p.x >= a.x1 + ui_sz(b->row_w - UI_LROW_PLAY_W);
+}
+
+static void album_tapped(BrowserUI *b, lv_event_t *e, int item, int count) {
+    if (browser_lib_stale(b)) return;
+    int idx = browser_item(b, item)->index;
+    const MfTrackInfo *t = ui_lib_borrow(idx);
+    if (!t) return;
+    BrowserPage page = album_page(b, t);
+    if (!pressed_play(e)) {
+        page_push2(b, page.type, page.arg, page.arg2);
+        snprintf(b->page.credit, sizeof(b->page.credit), "%s", page.credit);
+        browser_transition(b, +1);
+        return;
+    }
+    int n = 0;
+    while (n < count) {
+        b->queue_buf[n] = browser_item(b, item + n)->index;
+        n++;
+    }
+    if (play_as(b, page, 0, n, 0)) browser_ui_close(b);
+    else browser_toast(b, TR(STR_BR_TOAST_CANNOT_PLAY));
 }
 
 /* ---- m3u long-press drawer ----------------------------------------- */
@@ -903,13 +925,22 @@ static void row_cb(lv_event_t *e) {
         return;
     }
     b->suppress_click = 0;
-    int item = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_current_target_obj(e));
-    if (item < 0 || item >= b->item_count) return;
+    if (ui_transition_busy()) return;
+    int row = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_current_target_obj(e));
+    int count, album = browser_row_album(b, row, &count);
+    if (album >= 0) {
+        album_tapped(b, e, album, count);
+        return;
+    }
+    if (browser_row_letter(b, row) >= 0) {
+        letters_open(b);
+        return;
+    }
+    int item = browser_row_item(b, row);
+    if (item < 0) return;
     BrowserItem *it = browser_item(b, item);
     LOG_I("browser", "row page=%d item=%d type=%d idx=%d\n",
             b->page.type, item, it->type, it->index);
-
-    if (ui_transition_busy()) return;
 
     /* The library root's rows reuse IT_DIR as a page selector. */
     if (b->page.type == BP_LIB_ROOT) {
@@ -934,12 +965,6 @@ static void row_cb(lv_event_t *e) {
     }
 
     switch (it->type) {
-    case IT_SHUFFLE:
-        if (shuffle_page_queue(b))
-            browser_ui_close(b);
-        else
-            browser_toast(b, TR(STR_BR_TOAST_NO_PLAYABLE));
-        break;
     case IT_PLAY_INDEX:
         if (play_page_queue(b, item, 0))
             browser_ui_close(b);
@@ -1001,8 +1026,9 @@ static void row_long_cb(lv_event_t *e) {
     BrowserUI *b = (BrowserUI *)lv_event_get_user_data(e);
     if (!b) return;
     b->suppress_click = lv_tick_get();
-    int item = (int)(intptr_t)lv_obj_get_user_data(lv_event_get_current_target_obj(e));
-    if (item < 0 || item >= b->item_count) return;
+    int item = browser_row_item(b, (int)(intptr_t)lv_obj_get_user_data(
+                                       lv_event_get_current_target_obj(e)));
+    if (item < 0) return;
     BrowserItem *it = browser_item(b, item);
     if (it->type == IT_M3U) {
         m3u_menu_open(b, it->path, it->title);
@@ -1152,6 +1178,7 @@ int browser_ui_open_origin(BrowserUI *b, const UiQueueOrigin *origin) {
     switch (origin->kind) {
     case UI_QUEUE_ORIGIN_LIB_TRACKS:
         b->page.type = BP_LIB_TRACKS;
+        b->tracks_by_title = strcmp(origin->arg2, BY_ALBUM) != 0;
         b->stack[b->depth++] = (BrowserPage){BP_LIB_ROOT, "", 0};
         break;
     case UI_QUEUE_ORIGIN_LIB_ALBUM:
@@ -1168,6 +1195,7 @@ int browser_ui_open_origin(BrowserUI *b, const UiQueueOrigin *origin) {
         break;
     case UI_QUEUE_ORIGIN_LIB_HIRES_TRACKS:
         b->page.type = BP_LIB_HIRES_TRACKS;
+        b->tracks_by_title = strcmp(origin->arg2, BY_ALBUM) != 0;
         b->stack[b->depth++] = (BrowserPage){BP_LIB_ROOT, "", 0};
         b->stack[b->depth++] = (BrowserPage){BP_LIB_HIRES, "", 0};
         break;
@@ -1255,11 +1283,16 @@ void browser_ui_close(BrowserUI *b) {
     folder_sheet_close(b);
     m3u_menu_close(b);
     letters_close(b);
+    about_close(b);
     browser_gpu_stop(b);
     b->visible = 0;
     ui_set_hidden(b->overlay, 1);
     LOG_I("browser", "close\n");
     if (b->hooks.on_close) b->hooks.on_close(b->hooks.ctx);
+}
+
+void browser_ui_set_tracks_view(BrowserUI *b, int by_title) {
+    if (b) b->tracks_by_title = by_title;
 }
 
 int browser_ui_is_open(const BrowserUI *b) {
@@ -1276,7 +1309,9 @@ void browser_ui_destroy(BrowserUI *b) {
         ui_textpad_destroy(b->textpad);
         b->textpad = NULL;
     }
-    for (int i = 0; i < B_POOL; i++) cover_thumb_clear(&b->pool[i].cover);
+    for (int i = 0; i <= B_POOL; i++) cover_thumb_clear(&b->pool[i].cover);
+    page_top_destroy(b);
+    browser_rows_free(b);
     if (b->overlay) lv_obj_delete(b->overlay);
     free(b);
 }

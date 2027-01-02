@@ -19,6 +19,7 @@
 #include "shared/platform.h"
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
+#include "frontends/lvgl/ui/ui_effects.h"
 #include "frontends/lvgl/ui/ui_shell.h"
 #include "frontends/lvgl/ui/ui_transition.h"
 #include "frontends/lvgl/page/volume.h"
@@ -74,10 +75,9 @@ void ui_refresh_status(PlayerUI *ui) {
         v->playback.song >= 0 ? ui_lib_borrow(v->playback.song) : NULL;
     const char *track_title = v->playback.title[0] ? v->playback.title
                                                    : (t ? t->title : "");
-    /* Mini, secondary pages, and lock screen (when a track is loaded) show the
-     * current track title; the main player shows the transport state. */
-    int secondary = pull_value(ui->pull) <= -0.5 || ui->page_depth > 0 ||
-                    (lockscreen_is_open(ui->lockscreen) && track_title[0]);
+    /* Secondary pages show the current track title; the player and the lock
+     * screen, which have it on the page, show the transport state. */
+    int secondary = ui->page_depth > 0 && !lockscreen_is_open(ui->lockscreen);
     const char *title = secondary ? track_title : NULL;
     if (statusbar_set_transport(ui->statusbar, v->playback.playing != 0,
                                 secondary, title))
@@ -127,12 +127,10 @@ void ui_refresh_progress(PlayerUI *ui) {
     int pct = (int)((int64_t)elapsed * 1000 / duration);
     if (pct < 0) pct = 0;
     if (pct > 1000) pct = 1000;
-    mini_player_set_progress(ui->mini, pct);
     nowplaying_set_progress(ui->nowplaying, elapsed, duration);
     /* Throttled to 1 Hz by the caller, so this costs one small re-raster per
-     * second; without it the mini bar and the amber fill lag a whole track
-     * behind the progress thumb (2026-11-26 GPU-home report).  Skip repeats:
-     * a paused page would otherwise re-raster the folded mini bar every tick. */
+     * second; without it the fill lags behind the thumb.  Skip repeats: a
+     * paused page would otherwise re-raster it every tick. */
     if (ui->home_seen_pct != pct || ui->home_seen_elapsed != elapsed) {
         ui->home_seen_pct = pct;
         ui->home_seen_elapsed = elapsed;
@@ -261,10 +259,6 @@ static void mini_toggle_cb(void *ctx) {
     player_ui_toggle_play((PlayerUI *)ctx);
 }
 
-static void mini_prev_cb(void *ctx) {
-    player_ui_next((PlayerUI *)ctx, -1);
-}
-
 static void mini_next_cb(void *ctx) {
     player_ui_next((PlayerUI *)ctx, 1);
 }
@@ -306,6 +300,11 @@ static void open_usb_storage(PlayerUI *ui) {
     }
     player_ui_open_settings(ui, "usb");
     settings_ui_ums_from_home(ui->settings);
+}
+
+static void quick_handle_cb(void *ctx) {
+    PlayerUI *ui = (PlayerUI *)ctx;
+    if (ui && !pull_take_suppress_click(ui->pull)) pull_step(ui->pull);
 }
 
 static void quick_tile_cb(void *ctx, int idx) {
@@ -385,54 +384,6 @@ static void quick_tile_cb(void *ctx, int idx) {
 }
 
 /* Visualizer hooks: the page is a pure view of the current player state. */
-static void visualizer_get_playback_cb(void *ctx, VisPlayback *out) {
-    PlayerUI *ui = (PlayerUI *)ctx;
-    if (!out) return;
-    memset(out, 0, sizeof(*out));
-    const MfView *v = ui ? ui_view(ui) : NULL;
-    if (!v) return;
-    const MfTrackInfo *t =
-        v->playback.song >= 0 ? ui_lib_borrow(v->playback.song) : NULL;
-    if (t) {
-        snprintf(out->title, sizeof(out->title), "%s", t->title);
-        i18n_localize(t->artist, out->artist, sizeof(out->artist));
-        out->sample_rate = t->sample_rate;
-    }
-    out->elapsed = (int)(v->playback.position_ms / 1000);
-    out->duration = (int)(v->playback.duration_ms / 1000);
-    if (out->duration <= 0 && t) out->duration = (int)(t->duration_ms / 1000);
-    out->playing = v->playback.playing ? 1 : 0;
-}
-
-static int visualizer_display_paused_cb(void *ctx) {
-    (void)ctx;
-    return display_is_paused();
-}
-
-static void visualizer_get_options_cb(void *ctx, VisOptions *out) {
-    PlayerUI *ui = (PlayerUI *)ctx;
-    if (!out) return;
-    memset(out, 0, sizeof(*out));
-    out->keep_screen_on = 1;
-    if (ui && ui->power_get_config) {
-        PowerConfig cfg;
-        memset(&cfg, 0, sizeof(cfg));
-        ui->power_get_config(ui->power_config_ctx, &cfg);
-        out->high_fps = cfg.vis_high_fps ? 1 : 0;
-        out->keep_screen_on = cfg.vis_keep_awake ? 1 : 0;
-    }
-}
-
-static void visualizer_enter_cb(void *ctx, int mode) {
-    (void)ctx;
-    (void)mode;
-}
-
-static void visualizer_exit_cb(void *ctx, int mode) {
-    (void)ctx;
-    (void)mode;
-}
-
 /* Now-playing view hooks: the view renders, these keep the player state. */
 static void nowplaying_toggle_cb(void *ctx) {
     player_ui_toggle_play((PlayerUI *)ctx);
@@ -452,8 +403,7 @@ static void nowplaying_list_cb(void *ctx) {
     else playlist_view_close(ui->playlist);
 }
 
-static void nowplaying_mode_cb(void *ctx) {
-    PlayerUI *ui = (PlayerUI *)ctx;
+void ui_cycle_mode(PlayerUI *ui) {
     if (!ui) return;
     /* The order/repeat state machine lives in the daemon core; this shell only
      * renders the result through the mode event. */
@@ -467,6 +417,8 @@ static void nowplaying_mode_cb(void *ctx) {
         return;
     }
 }
+
+static void nowplaying_mode_cb(void *ctx) { ui_cycle_mode(ctx); }
 
 static void nowplaying_seek_preview_cb(void *ctx, int x, int w) {
     PlayerUI *ui = (PlayerUI *)ctx;
@@ -546,10 +498,7 @@ static void cover_long_press_cb(lv_event_t *e) {
     if (fabs(pull - ui->cover_press_pull) > 0.01) return;
     /* pull_is_moving() is true for the whole press (polling), so it cannot be
      * used here; the pull delta and breakpoint checks already reject drags. */
-    const MfView *v = ui_view(ui);
-    const MfTrackInfo *t =
-        v && v->playback.song >= 0 ? ui_lib_borrow(v->playback.song) : NULL;
-    if (t) track_info_open(ui->trackinfo, t);
+    player_ui_open_trackinfo(ui);
 }
 
 /* ------------------------------------------------------------------ */
@@ -561,8 +510,6 @@ static void cover_long_press_cb(lv_event_t *e) {
 /* ------------------------------------------------------------------ */
 
 /* mini player                                                         */
-/* ------------------------------------------------------------------ */
-
 /* ------------------------------------------------------------------ */
 /* pull / gesture                                                      */
 /* ------------------------------------------------------------------ */
@@ -605,14 +552,15 @@ static void quick_tiles_refresh(PlayerUI *ui) {
                 break;
             }
         if (name) snprintf(sub, sizeof(sub), "%s", name);
-        else if (b->codec[0]) snprintf(sub, sizeof(sub), TR(STR_HOME_STATUS_CONN_FMT), b->codec);
         else snprintf(sub, sizeof(sub), "%s", TR(STR_CONNECTED));
     } else if (!strcmp(b->state, "error")) {
-        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_CONN_ERR));
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_ERR));
     } else {
-        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_ON_DISCONN));
+        snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_ON));
     }
     quick_menu_set_tile_sub(ui->quick, 3, sub);
+    quick_menu_set_tile_on(ui->quick, 3, b->powered && b->state[0] &&
+                                             strcmp(b->state, "off") != 0);
 
     /* Tile 6: USB DAC mode owner. */
     const MfUsbDacView *u = &v->usbdac;
@@ -624,7 +572,7 @@ static void quick_tiles_refresh(PlayerUI *ui) {
         snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_READY));
     } else if (!strcmp(u->state, "streaming")) {
         if (u->rate > 0)
-            snprintf(sub, sizeof(sub), TR(STR_HOME_STATUS_PLAY_KHZ_FMT), (u->rate + 500) / 1000);
+            snprintf(sub, sizeof(sub), "%d kHz", (u->rate + 500) / 1000);
         else
             snprintf(sub, sizeof(sub), "%s", TR(STR_PAGE_PLAYING));
     } else if (!strcmp(u->state, "disconnected")) {
@@ -635,18 +583,21 @@ static void quick_tiles_refresh(PlayerUI *ui) {
         snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_NOT_ENABLED));
     }
     quick_menu_set_tile_sub(ui->quick, 6, sub);
+    quick_menu_set_tile_on(ui->quick, 6, !strcmp(u->state, "ready") ||
+                                             !strcmp(u->state, "streaming"));
 
     /* Tile 7: A2DP sink receiver. */
     const MfBtSinkView *k = &v->btsink;
     if (!strcmp(k->state, "waiting")) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_WAITING));
     else if (!strcmp(k->state, "connecting")) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_CONNECTING));
-    else if (!strcmp(k->state, "streaming")) {
-        if (k->codec[0]) snprintf(sub, sizeof(sub), TR(STR_HOME_STATUS_RX_FMT), k->codec);
-        else snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_RX));
-    } else if (!strcmp(k->state, "disconnected")) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_DISC));
+    else if (!strcmp(k->state, "streaming")) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_RX));
+    else if (!strcmp(k->state, "disconnected")) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_DISC));
     else if (!strcmp(k->state, "error")) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_ERR));
     else snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_OFF));
     quick_menu_set_tile_sub(ui->quick, 7, sub);
+    quick_menu_set_tile_on(ui->quick, 7, !strcmp(k->state, "waiting") ||
+                                             !strcmp(k->state, "connecting") ||
+                                             !strcmp(k->state, "streaming"));
 
     /* Tile 10: AirPlay 2 Sender. */
     const MfAirplayView *a = &v->airplay;
@@ -659,13 +610,13 @@ static void quick_tiles_refresh(PlayerUI *ui) {
         snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_STARTING));
     else if (a->connected) {
         if (a->current_name[0]) snprintf(sub, sizeof(sub), "%s", a->current_name);
-        else if (a->codec[0]) snprintf(sub, sizeof(sub), TR(STR_HOME_STATUS_CONN_FMT), a->codec);
         else snprintf(sub, sizeof(sub), "%s", TR(STR_CONNECTED));
-    } else if (!strcmp(a->state, "error")) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_CONN_ERR));
-    else if (a->enabled) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_ON_DISCONN));
+    } else if (!strcmp(a->state, "error")) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_ERR));
+    else if (a->enabled) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_ON));
     else if (!v->wifi.connected) snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_NO_WIFI));
     else snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_OFF));
     quick_menu_set_tile_sub(ui->quick, 10, sub);
+    quick_menu_set_tile_on(ui->quick, 10, a->available && (a->enabled || a->connected));
 
     /* Tile 11: Sync (Web / REST / MCP service). */
     const MfWebView *w = &v->web;
@@ -684,10 +635,14 @@ static void quick_tiles_refresh(PlayerUI *ui) {
     else
         snprintf(sub, sizeof(sub), "%s", TR(STR_HOME_STATUS_OFF));
     quick_menu_set_tile_sub(ui->quick, 11, sub);
+    quick_menu_set_tile_on(ui->quick, 11, w->available && v->wifi.connected && w->running);
 
     quick_menu_set_tile_sub(ui->quick, QUICK_TILE_UMS,
                             TR(v->storage.ums_active ? STR_HOME_STATUS_ON
                                                      : STR_HOME_STATUS_OFF));
+    quick_menu_set_tile_on(ui->quick, QUICK_TILE_UMS, v->storage.ums_active);
+    ui_effects_names(sub, sizeof(sub));
+    quick_menu_set_tile_on(ui->quick, 9, sub[0] || ui_eq_shapes(&v->eq));
 }
 
 static void tick_cb(lv_timer_t *t) {
@@ -784,7 +739,7 @@ int player_ui_init(PlayerUI *ui, const char *font_path) {
     lv_obj_add_flag(ui->content, LV_OBJ_FLAG_CLICKABLE);
 
     ui->player_layer = ui_obj_new(ui->content, 0, 0, UI_SCREEN_W, UI_CONTENT_H);
-    ui->cover = cover_art_create(ui->player_layer, 16, 16, 168);
+    ui->cover = cover_art_create(ui->player_layer, UI_MARGIN, 8, UI_COVER_COMPACT);
 
     NowPlayingHooks nphooks = {
         .on_toggle = nowplaying_toggle_cb,
@@ -794,6 +749,7 @@ int player_ui_init(PlayerUI *ui, const char *font_path) {
         .on_mode = nowplaying_mode_cb,
         .on_seek_preview = nowplaying_seek_preview_cb,
         .on_seek_commit = nowplaying_seek_commit_cb,
+        .on_format = player_ui_open_path,
         .ctx = ui,
     };
     ui->nowplaying = nowplaying_create(ui->player_layer, &ui->fonts, &nphooks);
@@ -804,6 +760,7 @@ int player_ui_init(PlayerUI *ui, const char *font_path) {
          * highlight must not hand the surface back to LVGL (ADR-0058). */
         .on_tile_press = NULL,
         .tile_press_ctx = NULL,
+        .on_handle = quick_handle_cb,
         .ctx = ui,
     };
     ui->quick = quick_menu_create(ui->content, &ui->fonts, &qhooks);
@@ -811,7 +768,6 @@ int player_ui_init(PlayerUI *ui, const char *font_path) {
     if (ui_lib_count() > 0)
         quick_menu_set_track_count(ui->quick, ui_lib_visible_count());
     MiniPlayerHooks mhooks = {
-        .on_prev = mini_prev_cb,
         .on_toggle = mini_toggle_cb,
         .on_next = mini_next_cb,
         .ctx = ui,
@@ -842,6 +798,7 @@ int player_ui_init(PlayerUI *ui, const char *font_path) {
         .mix_active = volume_mix_active_cb,
         .trim_db_x100 = volume_trim_cb,
         .ext_trim_db_x100 = volume_ext_trim_cb,
+        .loudness_on = volume_loudness_on_cb,
         .toggle_loudness = volume_toggle_loudness_cb,
         .get_level = volume_level_cb,
         .clip_take = volume_clip_cb,
@@ -894,15 +851,7 @@ int player_ui_init(PlayerUI *ui, const char *font_path) {
     ui->toast = toast_create(ui->root, &ui->fonts);
     if (ui->toast) overlay_tex_register(toast_obj(ui->toast));
 
-    VisualizerHooks vishooks = {
-        .get_playback = visualizer_get_playback_cb,
-        .on_enter = visualizer_enter_cb,
-        .on_exit = visualizer_exit_cb,
-        .display_paused = visualizer_display_paused_cb,
-        .get_options = visualizer_get_options_cb,
-        .ctx = ui,
-    };
-    ui->visualizer = visualizer_ui_create(ui->root, &ui->fonts, &vishooks);
+    ui_visualizer_create(ui);
 
     update_mode_ui(ui);
     ui_volume_refresh(ui);
@@ -1031,31 +980,6 @@ void player_ui_debug_scan_indicator(PlayerUI *ui, int x) {
 
 int player_ui_visualizer_keep_screen_on(const PlayerUI *ui) {
     return ui && visualizer_ui_keep_screen_on(ui->visualizer);
-}
-
-void player_ui_open_visualizer(PlayerUI *ui) {
-    if (!ui || !ui->visualizer) return;
-    /* Exclusive USB DAC / BT sink owns the output, so the local tap carries
-     * silence.  In a mix session the local stream is still mixed in and its
-     * tap is live, so the fullscreen visualizer stays available
-     * (2026-11-24 review AUD-06). */
-    if (ui_audio_external_output_active() && !ui_mix_is_open()) {
-        ui_show_toast(ui, TR(STR_UI_VIS_EXT_BUSY));
-        return;
-    }
-    if (ui->eq && eq_ui_is_open(ui->eq)) eq_ui_close(ui->eq);
-    visualizer_ui_open_chooser(ui->visualizer);
-}
-
-void player_ui_debug_visualizer(PlayerUI *ui, const char *state) {
-    if (!ui || !ui->visualizer) return;
-    visualizer_ui_set_demo(ui->visualizer, state);
-}
-
-void player_ui_debug_visualizer_fps(PlayerUI *ui, const char *state, int high_fps) {
-    if (!ui || !ui->visualizer) return;
-    visualizer_ui_set_demo(ui->visualizer, state);
-    visualizer_ui_set_bench_fps(ui->visualizer, high_fps);
 }
 
 /* The song-info sheet clears its open flag as soon as the close animation

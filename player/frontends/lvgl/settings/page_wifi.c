@@ -95,13 +95,6 @@ static void wifi_sheet_close_cb(lv_event_t *e) {
     s->wifi_sheet = NULL;
 }
 
-static void wifi_sheet_shade_cb(lv_event_t *e) {
-    SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
-    if (!s || lv_event_get_target(e) != s->wifi_sheet) return;
-    lv_obj_delete(s->wifi_sheet);
-    s->wifi_sheet = NULL;
-}
-
 static void wifi_disconnect_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s) return;
@@ -142,55 +135,28 @@ static void wifi_show_sheet(SettingsUI *s, const char *ssid, int connected,
     wifi_close_modals(s);
     snprintf(s->wifi_target_ssid, sizeof(s->wifi_target_ssid), "%s", ssid);
 
-    lv_obj_t *ov = ui_obj_new(s->overlay, 0, 0, UI_SCREEN_W, UI_CONTENT_H);
-    lv_obj_set_style_bg_color(ov, C_SCRIM, 0);
-    lv_obj_set_style_bg_opa(ov, LV_OPA_70, 0);
-    lv_obj_add_flag(ov, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(ov, wifi_sheet_shade_cb, LV_EVENT_CLICKED, s);
-    s->wifi_sheet = ov;
-
-    const int cw = 412;
-    const int ch = connected ? 376 : 292;
-    lv_obj_t *card = ui_obj_new(ov, (UI_SCREEN_W - cw) / 2,
-                                UI_CENTER_Y(ch), cw, ch);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 8, 0);
-
-    lv_obj_t *t = ui_label_new(card, ssid, s->fonts->text_lg, C_STRONG, 24, 20);
-    ui_label_dot(t, cw - 48, 34, LV_TEXT_ALIGN_LEFT);
-
-    int y = 66;
+    char info[192];
+    UiChoice choices[3];
+    int n = 0;
     if (connected) {
-        char info[192];
-        snprintf(info, sizeof(info),
-                 TR(STR_WIFI_INFO_FMT),
+        snprintf(info, sizeof(info), TR(STR_WIFI_INFO_FMT),
                  s->wifi.ip[0] ? s->wifi.ip : TR(STR_WIFI_OBTAINING),
                  s->wifi.mac[0] ? s->wifi.mac : "--",
                  s->wifi.rssi, s->wifi.link_speed_mbps);
-        lv_obj_t *lbl = ui_label_new(card, info, s->fonts->text_sm, C_DIM, 24, y);
-        lv_obj_set_width(lbl, cw - 48);
-        lv_label_set_long_mode(lbl, LV_LABEL_LONG_WRAP);
-        lv_obj_set_style_text_line_space(lbl, 6, 0);
-        y += 96;
-        ui_button(card, 24, y, cw - 48, 56, TR(STR_WIFI_DISCONNECT_BTN),
-                  s->fonts->text_base, UI_BTN_OUTLINE, wifi_disconnect_cb, s);
-        y += 68;
+        choices[n++] = (UiChoice){ TR(STR_WIFI_DISCONNECT_BTN), UI_BTN_OUTLINE,
+                                   wifi_disconnect_cb, NULL };
     } else if (saved) {
-        ui_button(card, 24, y, cw - 48, 56, TR(STR_WIFI_CONNECT_NET),
-                  s->fonts->text_base, UI_BTN_ACCENT, wifi_connect_saved_cb, s);
-        y += 68;
+        choices[n++] = (UiChoice){ TR(STR_WIFI_CONNECT_NET), UI_BTN_ACCENT,
+                                   wifi_connect_saved_cb, NULL };
     }
-    if (saved || connected) {
-        ui_button(card, 24, y, cw - 48, 56, TR(STR_WIFI_FORGET_NET),
-                  s->fonts->text_base, UI_BTN_DANGER, wifi_forget_cb, s);
-        y += 68;
-    }
-    ui_button(card, 24, y, cw - 48, 52, TR(STR_CANCEL),
-              s->fonts->text_base, UI_BTN_OUTLINE, wifi_sheet_close_cb, s);
+    if (saved || connected)
+        choices[n++] = (UiChoice){ TR(STR_WIFI_FORGET_NET), UI_BTN_DANGER,
+                                   wifi_forget_cb, NULL };
+    choices[n++] = (UiChoice){ TR(STR_CANCEL), UI_BTN_OUTLINE,
+                               wifi_sheet_close_cb, NULL };
+    s->wifi_sheet = ui_choice_open(s->overlay, s->fonts, ssid,
+                                   connected ? info : NULL, choices, n,
+                                   wifi_sheet_close_cb, s);
 }
 
 static int wifi_pwd_validate(void *ctx, const char *text, char *err,
@@ -221,12 +187,8 @@ static int wifi_pwd_confirm(void *ctx, const char *text, char *err,
 
 static void wifi_open_pwd_pad(SettingsUI *s, const char *ssid) {
     if (!s || !ssid || !ssid[0]) return;
-    if (!s->wifi_pwd_pad) {
-        lv_obj_t *layer = ui_obj_new(s->overlay, 0, UI_HEADER_H,
-                                     UI_SCREEN_W, UI_BODY_H);
-        lv_obj_clear_flag(layer, LV_OBJ_FLAG_CLICKABLE);
-        s->wifi_pwd_pad = ui_textpad_create(layer, s->fonts);
-    }
+    if (!s->wifi_pwd_pad)
+        s->wifi_pwd_pad = ui_textpad_create(s->overlay, s->fonts);
     if (!s->wifi_pwd_pad) return;
     snprintf(s->wifi_target_ssid, sizeof(s->wifi_target_ssid), "%s", ssid);
     UiTextPadConfig cfg;
@@ -327,18 +289,15 @@ int wifi_add_quick_rows(SettingsUI *s, int y) {
                           ? w->ssid : state_label(w, buf, sizeof(buf));
     /* A failed start leaves the radio off: say why, not just "Off". */
     if (!w->powered && w->available && w->error[0]) sub = w->error;
-    SettingsRow r = add_row(s, y, 92, LV_SYMBOL_WIFI, "Wi-Fi", sub, NULL, 0,
+    SettingsRow r = add_row(s, &y, NULL, "Wi-Fi", sub, NULL, 0,
                             NULL, NULL);
-    ui_label_dot(r.sub, 300, 26, LV_TEXT_ALIGN_LEFT);
     lv_obj_t *sw = settings_make_switch(s, &r, w->powered, wifi_power_sw_cb);
     settings_switch_whole_row(&r, sw);
     if (!w->available) lv_obj_add_state(sw, LV_STATE_DISABLED);
-    y += 92;
     if (w->powered) {
-        r = add_row(s, y, 80, NULL, TR(STR_WIFI_CHOOSE), NULL, NULL, 1,
+        r = add_row(s, &y, NULL, TR(STR_WIFI_CHOOSE), NULL, NULL, 1,
                     nav_row_cb, s);
         lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_WIFI);
-        y += 80;
     }
     return y;
 }
@@ -354,7 +313,7 @@ int wifi_quick_changed(const SettingsUI *s) {
 void build_wifi(SettingsUI *s) {
     const SettingsWifiStatus *w = &s->wifi;
     s->wifi_rendered = *w;
-    int y = 12;
+    int y = 0;
 
     y = add_section(s, y, TR(STR_WIFI_SEC_HEADER));
     char sub[96], st_buf[128];
@@ -365,31 +324,24 @@ void build_wifi(SettingsUI *s) {
     else
         snprintf(sub, sizeof(sub), "%s", state_label(w, st_buf, sizeof(st_buf)));
 
-    SettingsRow pwr = add_row(s, y, 96, LV_SYMBOL_WIFI, "Wi-Fi", sub, NULL, 0,
+    SettingsRow pwr = add_row(s, &y, NULL, "Wi-Fi", sub, NULL, 0,
                               NULL, NULL);
-    ui_label_dot(pwr.title, 260, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(pwr.sub, 300, 26, LV_TEXT_ALIGN_LEFT);
     s->pg.wifi.power_sw = settings_make_switch(s, &pwr, w->powered,
                                                wifi_power_sw_cb);
     if (!w->available) lv_obj_add_state(s->pg.wifi.power_sw, LV_STATE_DISABLED);
     settings_switch_whole_row(&pwr, s->pg.wifi.power_sw);
-    y += 96;
 
-    SettingsRow ka = add_row(s, y, 108, LV_SYMBOL_POWER, TR(STR_WIFI_KEEP_AWAKE),
+    SettingsRow ka = add_row(s, &y, NULL, TR(STR_WIFI_KEEP_AWAKE),
                              TR(STR_WIFI_KEEP_AWAKE_SUB), NULL, 0,
                              NULL, NULL);
-    ui_label_dot(ka.title, 260, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(ka.sub, 300, 26, LV_TEXT_ALIGN_LEFT);
     s->pg.wifi.keep_awake_sw = settings_make_switch(s, &ka, w->keep_awake,
                                                     wifi_keep_awake_sw_cb);
-    y += 116;
 
     if (w->error[0]) {
         char err_buf[256];
-        add_row(s, y, 88, LV_SYMBOL_WARNING, TR(STR_WIFI_CONN_NOTICE),
+        add_row(s, &y, LV_SYMBOL_WARNING, TR(STR_WIFI_CONN_NOTICE),
                 i18n_localize(w->error, err_buf, sizeof(err_buf)), NULL, 0,
                 NULL, NULL);
-        y += 96;
     }
 
     if (w->powered && w->connected && w->ssid[0]) {
@@ -397,20 +349,18 @@ void build_wifi(SettingsUI *s) {
         char csub[128];
         snprintf(csub, sizeof(csub), "%s · %d dBm · %d Mbps",
                  w->ip[0] ? w->ip : TR(STR_WIFI_GETTING_IP), w->rssi, w->link_speed_mbps);
-        add_row(s, y, 96, LV_SYMBOL_OK, w->ssid, csub, TR(STR_WIFI_DETAILS), 1,
+        add_row(s, &y, LV_SYMBOL_OK, w->ssid, csub, TR(STR_WIFI_DETAILS), 1,
                 wifi_cur_cb, s);
-        y += 104;
     }
 
     if (w->powered) {
         y = add_section(s, y, TR(STR_WIFI_NEARBY_SEC));
-        add_row(s, y, 80, LV_SYMBOL_REFRESH,
+        add_row(s, &y, LV_SYMBOL_REFRESH,
                 w->scanning ? TR(STR_WIFI_SCANNING) : TR(STR_WIFI_RESCAN),
                 NULL, NULL, 0, wifi_scan_cb, s);
-        y += 88;
 
         if (w->network_count == 0) {
-            add_row(s, y, 80, NULL, TR(STR_WIFI_NO_NETWORKS),
+            add_row(s, &y, NULL, TR(STR_WIFI_NO_NETWORKS),
                     NULL, NULL, 0,
                     NULL, NULL);
         } else {
@@ -425,14 +375,10 @@ void build_wifi(SettingsUI *s) {
                 const char *ico = n->connected ? LV_SYMBOL_OK
                                 : !n->supported ? LV_SYMBOL_CLOSE
                                 : LV_SYMBOL_WIFI;
-                SettingsRow nr = add_row(s, y, 88, ico, n->ssid, nsub, val,
+                SettingsRow nr = add_row(s, &y, ico, n->ssid, nsub, val,
                                          n->supported ? 1 : 0, wifi_net_cb, s);
                 lv_obj_set_user_data(nr.row, (void *)(intptr_t)i);
-                if (!n->supported) {
-                    lv_obj_set_style_text_color(nr.title, C_DIM, 0);
-                    lv_obj_set_style_text_color(nr.icon, C_DIM, 0);
-                }
-                y += 88;
+                ui_row_set_dim(&nr, !n->supported);
             }
         }
     }

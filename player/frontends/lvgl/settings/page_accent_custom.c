@@ -176,11 +176,7 @@ void build_accent_custom(SettingsUI *s) {
     }
     p->hue_mark = marker(p->hue, 16, HUE_H - 2, 6);
 
-    lv_obj_t *card = box(s->host, PICK_X, 344, PICK_W, 136, C_ELEV);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 8, 0);
+    lv_obj_t *card = ui_card(s->host, PICK_X, 344, PICK_W, 136);
     p->swatch = box(card, 20, 20, 64, 64, C_ACCENT);
     lv_obj_set_style_radius(p->swatch, LV_RADIUS_CIRCLE, 0);
     p->hex = ui_label_new(card, "", s->fonts->text_lg, C_ACCENT, 104, 20);
@@ -193,10 +189,10 @@ void build_accent_custom(SettingsUI *s) {
     lv_obj_t *track = box(card, 20, 106, PICK_W - 42, 8, C_TRACK);
     p->bar = box(track, 0, 0, (PICK_W - 42) * 3 / 5, 8, C_ACCENT);
 
-    p->apply = ui_button(s->host, PICK_X, 500, PICK_W, 60, TR(STR_APPLY),
+    p->apply = ui_button(s->host, PICK_X, 496, PICK_W, UI_BUTTON_H, TR(STR_APPLY),
                          s->fonts->text_lg, UI_BTN_ACCENT, apply_cb, s);
     lv_obj_t *note = ui_label_new(s->host, TR(STR_SET_ACCENT_NOTE),
-                                  s->fonts->text_xs, C_DIM, PICK_X, 576);
+                                  s->fonts->text_xs, C_DIM, PICK_X, 496 + UI_BUTTON_H + UI_GAP);
     lv_obj_set_width(note, PICK_W);
     lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
     picker_show(s);

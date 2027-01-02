@@ -16,7 +16,6 @@ int dir_entry_cmp(const void *a, const void *b) {
 }
 
 void build_files_root(BrowserUI *b) {
-    set_section(b, TR(STR_BR_STORAGE));
     const char *roots[2] = {music_root(), music_sd_root()};
     const char *names[2] = {TR(STR_INTERNAL_STORAGE), TR(STR_SD_CARD)};
     const char *icons[2] = {LV_SYMBOL_DRIVE, LV_SYMBOL_SD_CARD};
@@ -73,10 +72,8 @@ void build_files_dir(BrowserUI *b) {
         item_add(b, ents[i].is_dir ? IT_DIR : IT_PLAY_PATH, 0, path, NULL,
                  ents[i].is_dir ? LV_SYMBOL_DIRECTORY : LV_SYMBOL_AUDIO,
                  ents[i].name,
-                 ents[i].is_dir
-                     ? (ignored ? TR(STR_BR_FOLDER_IGNORED) : TR(STR_BR_FOLDER))
-                     : TR(STR_BR_AUDIO_FILE),
-                 ents[i].is_dir ? NULL : sizebuf, 0);
+                 ignored ? TR(STR_BR_FOLDER_IGNORED) : NULL,
+                 ents[i].is_dir ? NULL : sizebuf, ents[i].is_dir);
     }
     free(ents);
 }

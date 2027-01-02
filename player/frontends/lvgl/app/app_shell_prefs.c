@@ -1,5 +1,5 @@
 /* app_shell_prefs.c - the shell's own preferences: lock screen, battery
- * percentage and main-menu arrangement.  Declared in app_peripherals.h.
+ * percentage, main-menu arrangement and the order of All Tracks.  Declared in app_peripherals.h.
  */
 #include "frontends/lvgl/app/app_peripherals.h"
 
@@ -9,6 +9,7 @@
 #include "musicos_frontend/mf.h"
 #include "musicos_frontend/mf_commands.h"
 #include "musicos_frontend/mf_prefs.h"
+#include "frontends/lvgl/browser/browser.h"
 #include "frontends/lvgl/page/quick.h"
 #include "frontends/lvgl/page/statusbar.h"
 #include "frontends/lvgl/ui/gpu_home.h"
@@ -18,7 +19,7 @@
 
 void periph_shell_prefs_register(PlayerUI *ui) {
     if (!ui || !ui->mf) return;
-    MfPrefItemDesc items[3];
+    MfPrefItemDesc items[4];
     memset(items, 0, sizeof(items));
     items[0].key = "lockscreen";
     items[0].title = "Lock Screen on Wake";
@@ -39,9 +40,13 @@ void periph_shell_prefs_register(PlayerUI *ui) {
     items[2].group = "Display";
     items[2].type = MF_PREF_STRING;
     items[2].def_str = tiles_def;
+    items[3].key = "tracks_by_title";
+    items[3].title = "All Tracks From A to Z";
+    items[3].group = "Library";
+    items[3].type = MF_PREF_BOOL;
     MfOpId op = 0;
     (void)mf_cmd_frontend_settings_register(ui->mf, SHELL_PREFS_NS,
-                                            "musicOS Shell", items, 3, &op);
+                                            "musicOS Shell", items, 4, &op);
 }
 
 void periph_shell_prefs_sync(PlayerUI *ui) {
@@ -53,6 +58,8 @@ void periph_shell_prefs_sync(PlayerUI *ui) {
     statusbar_set_battery_pct_visible(ui->statusbar, ui->battery_pct_visible);
     home_tiles_parse(&ui->home_tiles, mf_pref_get_str(snap, "home_tiles", ""));
     quick_menu_set_layout(ui->quick, &ui->home_tiles);
+    ui->tracks_by_title = mf_pref_get_bool(snap, "tracks_by_title", false) ? 1 : 0;
+    browser_ui_set_tracks_view(ui->browser, ui->tracks_by_title);
     gpu_home_mark_dirty(GPU_HOME_DIRTY_STATUS);
     player_ui_statusbar_dirty();
 }
@@ -86,6 +93,12 @@ static int shell_pref_set_bool(PlayerUI *ui, const char *key, int on) {
     MfOpId op = 0;
     return mf_cmd_frontend_prefs_set(ui->mf, SHELL_PREFS_NS, &e, 1, &op) == MF_OK
                ? 1 : -1;
+}
+
+void periph_tracks_view_set(void *ctx, int by_title) {
+    PlayerUI *ui = (PlayerUI *)ctx;
+    ui->tracks_by_title = by_title;
+    (void)shell_pref_set_bool(ui, "tracks_by_title", by_title);
 }
 
 int periph_lockscreen_get(PlayerUI *ui) {

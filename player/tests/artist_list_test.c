@@ -4,9 +4,11 @@
 #include "frontends/lvgl/browser/internal.h"
 #include "musicos_frontend/mf_commands.h"
 #include "daemon/core/session_path.h"
+#include "frontends/lvgl/ui/ui_sortname.h"
 #include "shared/fsutil.h"
 
-static MfTrackInfo g_lib[16];
+#define LIB_MAX 4000
+static MfTrackInfo g_lib[LIB_MAX];
 static int g_count;
 static BrowserUI g_b;
 static int g_failed;
@@ -33,8 +35,8 @@ const MfTrackInfo *mf_lib_row_at(const MfClient *mf, int i) {
 /* ---- library ---------------------------------------------------------- */
 static MfTrackInfo *add(const char *album_artist, const char *album,
                         const char *artist, const char *a0, const char *a1) {
-    static const char *names[16][2];
-    static char paths[16][32];
+    static const char *names[LIB_MAX][2];
+    static char paths[LIB_MAX][32];
     char *path = paths[g_count];
     const char **n = names[g_count];
     MfTrackInfo *t = &g_lib[g_count++];
@@ -48,7 +50,8 @@ static MfTrackInfo *add(const char *album_artist, const char *album,
     return t;
 }
 
-/* Page contents as "title=value|title=value|". */
+/* Page contents as "title=value|title=value|", with the second line of rows
+ * that have no value. */
 static void expect(const char *what, void (*build)(BrowserUI *),
                    int album_artists, const char *page, const char *want) {
     char got[1024] = "";
@@ -60,7 +63,8 @@ static void expect(const char *what, void (*build)(BrowserUI *),
     for (int i = 0; i < g_b.item_count; i++) {
         size_t n = strlen(got);
         const BrowserItem *it = browser_item(&g_b, i);
-        snprintf(got + n, sizeof(got) - n, "%s=%s|", it->title, it->value);
+        snprintf(got + n, sizeof(got) - n, "%s=%s|", it->title,
+                 it->value[0] ? it->value : it->sub);
     }
     if (!strcmp(got, want)) return;
     printf("FAIL %s\n  want %s\n  got  %s\n", what, want, got);
@@ -137,6 +141,84 @@ static void expect_reopen(const char *what, BrowserPage artist, BrowserPage p) {
     g_failed = 1;
 }
 
+/* ---- headings and letters --------------------------------------------- */
+
+static int section_of_name(const char *name) {
+    char c = strstr(name, "@i18n:") ? '#' : ui_name_section(name);
+    return c == '#' ? 0 : c - 'A' + 1;
+}
+
+/* The name that decides under which letter item `i` of the page is. */
+static const char *list_name(int i, int by_album) {
+    const BrowserItem *it = browser_item(&g_b, i);
+    if (it->type != IT_PLAY_INDEX) return it->arg;
+    return by_album ? album_name(ui_lib_borrow(it->index)) : it->title;
+}
+
+/* Every letter must lead to the first row of its names, every row must be
+ * below the one before it, and every item must have exactly one row. */
+static void expect_letters(const char *what, int type, int by_title) {
+    int first[B_LETTERS], items = 0, bad = 0;
+    for (int i = 0; i < B_LETTERS; i++) first[i] = -1;
+    browser_items_clear(&g_b);
+    g_b.tracks_by_title = by_title;
+    g_b.page = page(type, "", "", "", 0, 0);
+    if (type == BP_LIB_TRACKS) build_lib_tracks(&g_b);
+    else if (type == BP_LIB_ALBUMS) build_lib_albums(&g_b);
+    else build_lib_artists(&g_b, 0);
+    browser_rows_build(&g_b);
+    int by_album = type == BP_LIB_TRACKS && !by_title;
+    UiRowMap m = browser_row_map(&g_b);
+    for (int row = 0; row < m.count; row++) {
+        int item = browser_row_item(&g_b, row);
+        bad += m.y[row] + browser_row_height(&g_b, row) > m.y[row + 1];
+        if (item < 0) continue;
+        bad += item != items++;
+        int s = section_of_name(list_name(item, by_album));
+        if (first[s] < 0) first[s] = row - 1;     /* its heading */
+    }
+    bad += items != g_b.item_count;
+    int letters = 0;
+    for (int i = 0; i < B_LETTERS; i++) {
+        bad += g_b.letters.first[i] != first[i];
+        letters += first[i] >= 0;
+        if (first[i] < 0) continue;
+        /* Jumping there puts that heading at the top of the view. */
+        int head = ui_rowmap_head(&m, ui_rowmap_y(&m, first[i]));
+        bad += head != first[i];
+        if (by_album) bad += browser_row_album(&g_b, head, NULL) < 0;
+        else bad += browser_row_letter(&g_b, head) != i;
+    }
+    if (!bad && letters > 20 && g_b.letters.on) return;
+    printf("FAIL letters, %s: %d problems, %d letters, %d items\n", what, bad,
+           letters, items);
+    g_failed = 1;
+}
+
+static void letters_test(void) {
+    static const char *const start[] = {
+        "The ", "", "É", "ö", "7 ", "¡", "\xe5\x91\xa8", "a", "An ", "(" };
+    static char text[LIB_MAX][3][24];
+    srand(3);
+    g_count = 0;
+    while (g_count < LIB_MAX) {
+        int n = g_count, same = n && rand() % 8;
+        for (int k = 0; k < 3; k++) {
+            if (k && same) strcpy(text[n][k], text[n - 1][k]);
+            else snprintf(text[n][k], sizeof(text[n][k]), "%s%c%c%d",
+                          start[rand() % 3 ? 1 : rand() % 10],
+                          'A' + rand() % 26, 'a' + rand() % 26, rand() % 50);
+        }
+        add(text[n][1], rand() % 40 ? text[n][2] : "", text[n][1], text[n][1],
+            NULL)->title = text[n][0];
+    }
+    expect_letters("tracks by title", BP_LIB_TRACKS, 1);
+    expect_letters("tracks by album", BP_LIB_TRACKS, 0);
+    expect_letters("albums", BP_LIB_ALBUMS, 0);
+    expect_letters("artists", BP_LIB_ARTISTS, 0);
+    browser_rows_free(&g_b);
+}
+
 int main(void) {
     static struct MfClient mf;
     ui_lib_bind(&mf);
@@ -160,44 +242,48 @@ int main(void) {
     add("Hidden", "Hidden", "Hidden", "Hidden", NULL)->ignored = true;
 
     expect("album artists", artists, 1, NULL,
-           "ABBA=2 albums|Abba=1 albums|Eminem=1 albums|Rihanna=1 albums|"
-           "Various Artists=1 albums|Unknown Artist=1 albums|");
+           "ABBA=2 albums · 2 tracks|Abba=1 album · 1 track|"
+           "Eminem=1 album · 2 tracks|Rihanna=1 album · 1 track|"
+           "Various Artists=1 album · 2 tracks|"
+           "Unknown Artist=1 album · 1 track|");
     expect("artists", artists, 0, NULL,
-           "ABBA=2 albums|Abba=1 albums|Drake=1 albums|Eminem=1 albums|"
-           "Rihanna=3 albums|Unknown Artist=1 albums|");
+           "ABBA=2 albums · 2 tracks|Abba=1 album · 1 track|"
+           "Drake=1 album · 1 track|Eminem=1 album · 2 tracks|"
+           "Rihanna=3 albums · 3 tracks|Unknown Artist=1 album · 1 track|");
     if (g_b.items[3].index != 2 || strcmp(g_b.section_text, "6 artists")) {
         printf("FAIL cover row %d, heading %s\n", g_b.items[3].index,
                g_b.section_text);
         g_failed = 1;
     }
-    expect("Hi-Res album artists", hires_artists, 1, NULL, "Eminem=1 albums|");
+    expect("Hi-Res album artists", hires_artists, 1, NULL,
+           "Eminem=1 album · 1 track|");
     expect("Hi-Res artists", hires_artists, 0, NULL,
-           "Eminem=1 albums|Rihanna=1 albums|");
+           "Eminem=1 album · 1 track|Rihanna=1 album · 1 track|");
     expect("library menu", build_lib_root, 0, NULL,
-           "All Tracks=9|Albums=7|Artists=6|Album Artists=6|Hi-Res=1|");
+           "Albums=7|Artists=6|Album Artists=6|Tracks=9|Hi-Res=1|");
     expect("Hi-Res menu", build_lib_hires_root, 0, NULL,
-           "All Tracks=1|Albums=1|Artists=2|Album Artists=1|");
+           "Albums=1|Artists=2|Album Artists=1|Tracks=1|");
 
     expect("own albums only", artist_page, 1, "Rihanna",
-           "All Tracks=1 tracks|Loud=1 tracks|");
+           "All Tracks=1|Loud=1 track|");
     expect("albums with a guest track", artist_page, 0, "Rihanna",
-           "All Tracks=3 tracks|Recovery=1 tracks|Loud=1 tracks|Hits=1 tracks|");
+           "All Tracks=3|Recovery=Eminem · 1 track|Loud=1 track|"
+           "Hits=Various Artists · 1 track|");
     expect("Hi-Res guest track", hires_artist_page, 0, "Rihanna",
-           "All Tracks=1 tracks|Recovery=1 tracks|");
+           "All Tracks=1|Recovery=Eminem · 1 track|");
     expect("whole album of an album artist", artist_page, 1, "Eminem",
-           "All Tracks=2 tracks|Recovery=2 tracks|");
+           "All Tracks=2|Recovery=2 tracks|");
     expect("untagged files", artist_page, 0, UI_LIB_UNKNOWN_ARTIST,
-           "All Tracks=1 tracks|Unknown Album=1 tracks|");
+           "All Tracks=1|Unknown Album=1 track|");
     /* Only an album artist, but opened under Artists (song info). */
     expect("compilation from song info", artist_page, 0, "Various Artists",
-           "All Tracks=2 tracks|Hits=2 tracks|");
+           "All Tracks=2|Hits=2 tracks|");
     if (!g_b.page.album_artists) {
         puts("FAIL compilation page still limits its albums");
         g_failed = 1;
     }
 
-    /* What an album opens matches the count on its row (plus "Shuffle", which
-     * the page adds later). */
+    /* What an album opens matches the count on its row. */
     expect_album("guest album", "Recovery", "Eminem", "Rihanna", 0, 1);
     expect_album("whole album", "Recovery", "Eminem", "", 0, 2);
     expect_album("Hi-Res guest album", "Recovery", "Eminem", "Rihanna", 1, 1);
@@ -226,17 +312,32 @@ int main(void) {
     add("Eels", "The Eels", "Eels", "Eels", NULL)->title = "Cat";
     add("ABBA", "Zed", "ABBA", "ABBA", NULL)->title = "Fox";
     expect("artists by name", artists, 0, NULL,
-           "ABBA=1 albums|The Beatles=1 albums|Beck=1 albums|"
-           "Édith Piaf=2 albums|Eels=1 albums|");
+           "ABBA=1 album · 1 track|The Beatles=1 album · 1 track|"
+           "Beck=1 album · 1 track|Édith Piaf=2 albums · 2 tracks|"
+           "Eels=1 album · 1 track|");
     expect("album artists by name", artists, 1, NULL,
-           "ABBA=1 albums|The Beatles=1 albums|Beck=1 albums|"
-           "Édith Piaf=1 albums|Eels=1 albums|");
+           "ABBA=1 album · 1 track|The Beatles=1 album · 1 track|"
+           "Beck=1 album · 1 track|Édith Piaf=1 album · 1 track|"
+           "Eels=1 album · 1 track|");
     expect("albums by name", build_lib_albums, 0, NULL,
-           "An Album=1 tracks|The Eels=1 tracks|Help!=1 tracks|"
-           "Odelay=1 tracks|Zed=1 tracks|");
+           "An Album=Édith Piaf · 1 track|The Eels=Eels · 1 track|"
+           "Help!=The Beatles · 1 track|Odelay=Beck · 1 track|"
+           "Zed=ABBA · 1 track|");
+    expect("tracks by album", build_lib_tracks, 0, NULL,
+           "Été=0:00|Cat=0:00|Yes=0:00|The Bird=0:00|Fox=0:00|");
+    g_b.tracks_by_title = 1;
     expect("tracks by title", build_lib_tracks, 0, NULL,
            "The Bird=0:00|Cat=0:00|Été=0:00|Fox=0:00|Yes=0:00|");
 
+    if (strcmp(browser_tracks_text(1), "1 track") ||
+        strcmp(browser_tracks_text(999), "999 tracks") ||
+        strcmp(browser_tracks_text(24018), "24,018 tracks") ||
+        strcmp(browser_tracks_text(1234567), "1,234,567 tracks")) {
+        puts("FAIL numbers");
+        g_failed = 1;
+    }
+
+    letters_test();
     puts(g_failed ? "artist-list-test: FAILED" : "artist-list-test: OK");
     return g_failed;
 }

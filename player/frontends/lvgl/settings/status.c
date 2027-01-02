@@ -284,7 +284,8 @@ void load_status(SettingsUI *s) {
     memset(&s->status, 0, sizeof(s->status));
     snprintf(s->status.db_path, sizeof(s->status.db_path), "%s", music_db_path());
     if (s->hooks.get_status) s->hooks.get_status(s->hooks.ctx, &s->status);
-    if (page_shows_bt(s->page) || s->page == PAGE_CONNECTIVITY) {
+    if (page_shows_bt(s->page) || s->page == PAGE_CONNECTIVITY ||
+        s->page == PAGE_ROOT) {
         memset(&s->bt, 0, sizeof(s->bt));
         if (s->hooks.get_bt) s->hooks.get_bt(s->hooks.ctx, &s->bt);
 #if defined(MUSICOS_HOST) && !defined(MUSICOS_SIM)
@@ -294,7 +295,8 @@ void load_status(SettingsUI *s) {
         if (s->bt_preview) bt_preview_status(s, &s->bt);
 #endif
     }
-    if (s->page == PAGE_CONNECTIVITY || s->page == PAGE_WIFI ||
+    if (s->page == PAGE_ROOT || s->page == PAGE_CONNECTIVITY ||
+        s->page == PAGE_WIFI ||
         s->page == PAGE_AIRPLAY || s->page == PAGE_WEB ||
         s->page == PAGE_ADVANCED) {
         memset(&s->wifi, 0, sizeof(s->wifi));

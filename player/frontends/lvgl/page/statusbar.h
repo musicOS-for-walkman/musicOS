@@ -32,6 +32,9 @@ typedef struct {
 StatusBar *statusbar_create(lv_obj_t *root, const UiFonts *fonts,
                             const StatusBarHooks *hooks);
 
+/* The time as the bar writes it: 24 or 12 hours as chosen. */
+void statusbar_clock_text(char *buf, size_t cap);
+
 /* A mode page owns the left cluster (icon + text).  "" takes ownership with an
  * empty line; NULL releases it back to the transport line.  Re-renders only
  * when the text actually changed. */
@@ -48,6 +51,10 @@ void statusbar_set_aux(StatusBar *bar, const char *text);
  * write would invalidate the label 60 times a second). */
 int statusbar_set_transport(StatusBar *bar, int playing, int secondary,
                             const char *title);
+
+/* 1 when a tap on the volume would reach it: the bar is on screen and no lock
+ * screen, dialog or sheet covers it. */
+int statusbar_volume_reachable(const StatusBar *bar);
 
 /* Volume readout + mute glyph. */
 void statusbar_set_volume(StatusBar *bar, int value);

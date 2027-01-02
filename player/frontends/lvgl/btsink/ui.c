@@ -8,19 +8,6 @@
 
 static void btsink_scope_timer_cb(lv_timer_t *t);
 
-void btsink_label_wrap(lv_obj_t *l, int w, int h, lv_text_align_t align) {
-    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
-    lv_obj_set_size(l, w, h);
-    lv_obj_set_style_text_align(l, align, 0);
-    lv_obj_set_style_text_line_space(l, 6, 0);
-}
-
-void btsink_add_line(lv_obj_t *parent, int y) {
-    lv_obj_t *line = ui_obj_new(parent, 24, y, 432, 1);
-    lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
-    lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-}
-
 void btsink_set_status(BtSinkUI *u, BtSinkState state) {
     if (!u) return;
     u->status.state = state;
@@ -93,10 +80,9 @@ void btsink_ui_status_line(const BtSinkUI *u, char *buf, size_t size) {
 /* ------------------------------------------------------------------ */
 
 void btsink_update_header(BtSinkUI *u) {
-    lv_label_set_text(u->title, TR(STR_BTSINK_TITLE));
-    ui_set_hidden(u->subtitle, 1);
-    if (u->view == SINK_VIEW_DETAILS)
-        lv_label_set_text(u->title, TR(STR_BTSINK_DETAILS));
+    ui_header_set(u->title, u->subtitle,
+                  u->view == SINK_VIEW_DETAILS ? TR(STR_BTSINK_DETAILS)
+                                               : TR(STR_BTSINK_TITLE), NULL);
 }
 
 void btsink_clear_dynamic(BtSinkUI *u) {

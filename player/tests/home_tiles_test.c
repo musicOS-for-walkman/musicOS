@@ -71,10 +71,12 @@ int main(void) {
 
     /* A menu saved before a tile existed keeps its order; the new one is last. */
     home_tiles_parse(&u, "back,library,playlists,-files,bluetooth,visualizer,"
-                         "settings,usbdac,btsink,power,eq,airplay");
+                         "settings,usbdac,btsink,power,eq,airplay,sync");
     CHECK(is_full(&u) && u.order[1] == 1 && u.hidden[2]);
     CHECK(u.order[12] == 11 && !u.hidden[11]);
     CHECK(u.order[13] == QUICK_TILE_UMS && !u.hidden[QUICK_TILE_UMS]);
+    home_tiles_format(&u, buf, sizeof(buf));
+    CHECK(strstr(buf, "apimcp") != NULL && strstr(buf, ",sync") == NULL);
 
     printf("home_tiles_test: %s\n", g_fail ? "FAILED" : "ok");
     return g_fail ? 1 : 0;

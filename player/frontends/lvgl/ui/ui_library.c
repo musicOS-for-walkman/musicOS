@@ -134,6 +134,7 @@ typedef struct {
     /* what the rows were sorted from */
     const MfClient *mf;
     uint32_t gen;
+    UiSortCjkPref cjk_pref;
     char inst[MF_MAX_DAEMON_INSTANCE];
 } Order;
 
@@ -146,7 +147,9 @@ static const int *cached_order(Order *o, int by_title, int *count) {
     MfCommitPoint now;
     memset(&now, 0, sizeof(now));
     if (g_mf) now = mf_commit_point(g_mf);
+    UiSortCjkPref pref = ui_name_cjk_pref();
     if (o->mf != g_mf || o->n != total || o->gen != gen ||
+        o->cjk_pref != pref ||
         strcmp(o->inst, now.daemon_instance) != 0) {
         SortRow *rows = total > 0 ? malloc((size_t)total * sizeof(*rows)) : NULL;
         if (total > 0 && !rows) {
@@ -170,6 +173,7 @@ static const int *cached_order(Order *o, int by_title, int *count) {
         o->n = total;
         o->mf = g_mf;
         o->gen = gen;
+        o->cjk_pref = pref;
         snprintf(o->inst, sizeof(o->inst), "%s", now.daemon_instance);
         LOG_I("library", "sorted %d tracks by %s\n", total,
               by_title ? "title" : "album artist");

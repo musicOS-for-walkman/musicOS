@@ -94,19 +94,8 @@ static void ldac_pick_cb(lv_event_t *e) {
     settings_build_page(s);
 }
 
-static lv_obj_t *codec_card(lv_obj_t *parent, int y, int h) {
-    lv_obj_t *card = ui_obj_new(parent, 24, y, 432, h);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 6, 0);
-    return card;
-}
-
 void build_bt_codec(SettingsUI *s) {
-    int y = 12;
+    int y = 0;
     SettingsBtAddonCaps caps;
     read_bt_addon_caps(&caps);
 
@@ -116,7 +105,7 @@ void build_bt_codec(SettingsUI *s) {
     const char *ldac = s->bt.ldac_quality[0] ? s->bt.ldac_quality : "abr";
 
     if (s->bt.connected) {
-        lv_obj_t *card = codec_card(s->host, y, 124);
+        lv_obj_t *card = ui_card(s->host, UI_MARGIN, y + UI_GAP, UI_SCREEN_W - 2 * UI_MARGIN, 124);
         ui_label_new(card,
                      s->bt.current_name[0] ? s->bt.current_name : s->bt.current,
                      s->fonts->text_lg, C_STRONG, 20, 14);
@@ -140,44 +129,23 @@ void build_bt_codec(SettingsUI *s) {
         if (!codec_option_available(&caps, k_codec_values[i])) continue;
         int active = !strcmp(pref, k_codec_values[i]);
         const char *sub = (i == 0) ? auto_sub : NULL;
-        int rh = sub ? 92 : 80;
         const char *title = (i == 0) ? TR(STR_AUTO) : k_codec_labels[i];
-        SettingsRow r = add_row(s, y, rh, NULL, title,
+        SettingsRow r = add_row(s, &y, NULL, title,
                                 sub, NULL, 0, codec_pick_cb, s);
         lv_obj_set_user_data(r.row, (void *)(intptr_t)i);
-        ui_label_dot(r.title, 360, 34, LV_TEXT_ALIGN_LEFT);
-        if (r.sub) ui_label_dot(r.sub, 360, 28, LV_TEXT_ALIGN_LEFT);
-        if (active) {
-            lv_obj_set_style_text_color(r.title, C_ACCENT, 0);
-            ui_label_new(r.row, LV_SYMBOL_OK, s->fonts->icon_lg, C_ACCENT,
-                         424, (rh - 32) / 2);
-        }
-        y += rh;
+        if (active) ui_row_mark(&r);
     }
 
     if (caps.has_ldac_enc) {
-        y = add_section(s, y + 16, TR(STR_BT_LDAC_SEC));
+        y = add_section(s, y, TR(STR_BT_LDAC_SEC));
         for (int i = 0; i < LDAC_QUALITY_COUNT; i++) {
             int active = !strcmp(ldac, k_ldac_values[i]);
-            int rh = 80;
-            SettingsRow r = add_row(s, y, rh, NULL, TR(k_ldac_title_ids[i]),
+            SettingsRow r = add_row(s, &y, NULL, TR(k_ldac_title_ids[i]),
                                     k_ldac_subs[i], NULL, 0, ldac_pick_cb, s);
             lv_obj_set_user_data(r.row, (void *)(intptr_t)i);
-            ui_label_dot(r.title, 360, 34, LV_TEXT_ALIGN_LEFT);
-            if (r.sub) ui_label_dot(r.sub, 360, 28, LV_TEXT_ALIGN_LEFT);
-            if (active) {
-                lv_obj_set_style_text_color(r.title, C_ACCENT, 0);
-                ui_label_new(r.row, LV_SYMBOL_OK, s->fonts->icon_lg, C_ACCENT,
-                             424, (rh - 32) / 2);
-            }
-            y += rh;
+            if (active) ui_row_mark(&r);
         }
 
-        lv_obj_t *note = ui_label_new(
-            s->host,
-            TR(STR_BT_LDAC_NOTE),
-            s->fonts->text_xs, C_DIM, 24, y + 12);
-        lv_obj_set_width(note, UI_SCREEN_W - 48);
-        lv_label_set_long_mode(note, LV_LABEL_LONG_WRAP);
+        (void)ui_note(s->host, y, s->fonts, TR(STR_BT_LDAC_NOTE), C_DIM);
     }
 }

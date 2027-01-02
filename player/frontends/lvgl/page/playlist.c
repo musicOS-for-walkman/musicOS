@@ -5,6 +5,7 @@
 #include "frontends/lvgl/ui/ui_scale.h"
 #include "frontends/lvgl/ui/cover_thumbs.h"
 #include "frontends/lvgl/ui/ui_list.h"
+#include "frontends/lvgl/ui/ui_list_row.h"
 #include "frontends/lvgl/ui/ui_transition.h"
 #include "frontends/lvgl/ui/ui_library.h"
 #include "frontends/lvgl/ui/ui_shell.h"
@@ -19,23 +20,18 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define ROW_H 84
+#define ROW_H UI_ROW_M
 
 struct PlaylistView {
     lv_obj_t *overlay;
     lv_obj_t *list;
+    lv_obj_t *title;
     lv_obj_t *sub;
     lv_obj_t *close_btn;
     lv_obj_t *origin_btn;
     UiList list_pool;   /* windowed rows (ui_list.c) */
 
-    lv_obj_t *pool[PLAYLIST_POOL];
-    lv_obj_t *pool_bar[PLAYLIST_POOL];
-    lv_obj_t *pool_num[PLAYLIST_POOL];
-    lv_obj_t *pool_title[PLAYLIST_POOL];
-    lv_obj_t *pool_artist[PLAYLIST_POOL];
-    lv_obj_t *pool_dur[PLAYLIST_POOL];
-    CoverThumb thumbs[PLAYLIST_POOL];
+    UiListRowView pool[PLAYLIST_POOL];
     char pool_path[PLAYLIST_POOL][512];   /* path shown when the row bound */
     int pool_row[PLAYLIST_POOL];          /* queue position bound to the row */
 
@@ -68,59 +64,60 @@ static void update_sub(PlaylistView *v) {
                     ? TR(STR_PAGE_QUEUE) : TR(STR_PAGE_LIBRARY);
     else
         label = i18n_localize(label, lloc, sizeof(lloc));
-    lv_label_set_text_fmt(v->sub, TR(STR_PAGE_PLAYLIST_SUB_FMT), label, n);
+    char sub[256];
+    snprintf(sub, sizeof(sub), TR(STR_PAGE_PLAYLIST_SUB_FMT), label, n);
+    ui_header_set(v->title, v->sub, TR(STR_PAGE_NOW_PLAYING), sub);
     if (v->origin_btn) {
         int has = v->hooks.has_origin && v->hooks.has_origin(v->hooks.ctx);
         ui_set_hidden(v->origin_btn, !has);
     }
 }
 
-static void thumb_dot(lv_obj_t *l, int w, int h) {
-    ui_label_dot_overflow(l, w, h, LV_TEXT_ALIGN_LEFT);
-}
-
 static void playlist_build_row(UiList *l, int slot, lv_obj_t *row) {
     PlaylistView *v = l->p.row_ctx;
-    /* Art-first 84 px row: the cover fills the lead tile, the text starts at
-     * x=100, and the right edge carries a two-line metadata column:
-     * duration on top, track number below, both right-aligned.  The number
-     * used to sit in a badge over the cover; with 3-digit queues that badge
-     * clipped the art and the digits, so it moved here. */
-    cover_thumb_create(&v->thumbs[slot], row, 0, 0, ROW_H);
+    ui_list_row_create(&v->pool[slot], row, v->fonts);
+}
 
-    v->pool_bar[slot] = ui_obj_new(row, 0, 14, 3, 56);
-    lv_obj_set_style_bg_color(v->pool_bar[slot], C_ACCENT, 0);
-    lv_obj_set_style_bg_opa(v->pool_bar[slot], LV_OPA_COVER, 0);
+static const MfTrackInfo *track_at(PlaylistView *v, int j) {
+    return ui_lib_borrow(v->hooks.track_at ? v->hooks.track_at(v->hooks.ctx, j)
+                                           : -1);
+}
 
-    v->pool_title[slot] = ui_label_new_overflow(row, "", v->fonts->text_lg, C_TEXT, 100, 12);
-    thumb_dot(v->pool_title[slot], 282, 36);
-    v->pool_artist[slot] = ui_label_new_overflow(row, "", v->fonts->text_base, C_DIM, 100, 49);
-    thumb_dot(v->pool_artist[slot], 282, 30);
-    v->pool_dur[slot] = ui_label_new_overflow(row, "", v->fonts->text_sm, C_DIM, 398, 18);
-    lv_obj_set_size(v->pool_dur[slot], 60, 26);
-    lv_obj_set_style_text_align(v->pool_dur[slot], LV_TEXT_ALIGN_RIGHT, 0);
-    v->pool_num[slot] = ui_label_new_overflow(row, "", v->fonts->text_sm, C_DIM, 398, 46);
-    lv_obj_set_size(v->pool_num[slot], 60, 26);
-    lv_obj_set_style_text_align(v->pool_num[slot], LV_TEXT_ALIGN_RIGHT, 0);
-
-    lv_obj_t *line = ui_obj_new(row, 100, 83, 356, 1);
-    lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
-    lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-    v->pool[slot] = row;
+/* What queue row `j` looks like, for LVGL and for the GPU scene. */
+static void playlist_row(void *ctx, int j, UiListRow *out) {
+    PlaylistView *v = (PlaylistView *)ctx;
+    const MfTrackInfo *t = track_at(v, j);
+    int cur = v->hooks.position ? v->hooks.position(v->hooks.ctx) : 0;
+    memset(out, 0, sizeof(*out));
+    out->kind = UI_LROW_MEDIA_S;
+    out->w = UI_SCREEN_W;
+    out->playing = j == cur;
+    out->passed = j < cur;
+    if (!t) return;
+    char artist[128];
+    snprintf(out->title, sizeof(out->title), "%s", ui_lib_title(t));
+    snprintf(out->sub, sizeof(out->sub), "%s",
+             i18n_localize(t->artist, artist, sizeof(artist)));
+    int dur = (int)(t->duration_ms / 1000);
+    snprintf(out->value, sizeof(out->value), "%d:%02d", dur / 60, dur % 60);
+    snprintf(out->cover, sizeof(out->cover), "%s", t->cover);
+    snprintf(out->track, sizeof(out->track), "%s", t->path);
+    if (t->album[0])
+        cover_thumb_album_key(out->group, sizeof(out->group),
+                              t->album_artist[0] ? t->album_artist : t->artist,
+                              t->album);
 }
 
 static void playlist_bind_row(UiList *l, int slot, int j) {
     PlaylistView *v = l->p.row_ctx;
-    int track_index = v->hooks.track_at ? v->hooks.track_at(v->hooks.ctx, j) : -1;
-    const MfTrackInfo *t = track_index >= 0 ? ui_lib_borrow(track_index) : NULL;
-    lv_obj_t *row = v->pool[slot];
+    const MfTrackInfo *t = track_at(v, j);
+    lv_obj_t *row = l->rows[slot];
     if (!t) {
-        cover_thumb_clear(&v->thumbs[slot]);
+        cover_thumb_clear(&v->pool[slot].cover);
         ui_set_hidden(row, 1);
         lv_obj_set_user_data(row, (void *)(intptr_t)-1);
         return;
     }
-    ui_set_hidden(row, 0);
     snprintf(v->pool_path[slot], sizeof(v->pool_path[slot]), "%s", t->path);
     v->pool_row[slot] = j;
     lv_obj_set_user_data(row, (void *)(intptr_t)slot);
@@ -128,35 +125,9 @@ static void playlist_bind_row(UiList *l, int slot, int j) {
      * carries the visuals, so only the hit box has to stay correct.  This is
      * what lets scroll_cb rebind the window cheaply. */
     if (v->gpu_active) return;
-    char group[256] = "";
-    if (t->album[0]) {
-        const char *aa = t->album_artist[0] ? t->album_artist : t->artist;
-        cover_thumb_album_key(group, sizeof group, aa, t->album);
-    }
-    cover_thumb_set_track_group(&v->thumbs[slot], group, t->cover, t->path);
-
-    int cur = v->hooks.position ? v->hooks.position(v->hooks.ctx) : 0;
-    int is_cur = (j == cur);
-    lv_obj_set_style_bg_color(row, C_HOVER, 0);
-    lv_obj_set_style_bg_opa(row, is_cur ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-    ui_set_hidden(v->pool_bar[slot], !is_cur);
-
-    lv_color_t col = is_cur ? C_ACCENT : (j < cur ? C_PASSED : C_TEXT);
-    lv_color_t sub = is_cur ? C_MUTED : (j < cur ? C_PASSED : C_DIM);
-    char buf[16];
-    snprintf(buf, sizeof(buf), "%02d", j + 1);
-    ui_label_set_if_changed(v->pool_num[slot], buf);
-    lv_obj_set_style_text_color(v->pool_num[slot], sub, 0);
-    ui_label_set_if_changed(v->pool_title[slot], t->title);
-    lv_obj_set_style_text_color(v->pool_title[slot], col, 0);
-    char aloc[128];
-    ui_label_set_if_changed(v->pool_artist[slot],
-                            i18n_localize(t->artist, aloc, sizeof(aloc)));
-    lv_obj_set_style_text_color(v->pool_artist[slot], sub, 0);
-    int dur = (int)(t->duration_ms / 1000);
-    snprintf(buf, sizeof(buf), "%d:%02d", dur / 60, dur % 60);
-    ui_label_set_if_changed(v->pool_dur[slot], buf);
-    lv_obj_set_style_text_color(v->pool_dur[slot], sub, 0);
+    static UiListRow r;
+    playlist_row(v, j, &r);
+    ui_list_row_bind(&v->pool[slot], &r, v->fonts);
 }
 
 static void refresh_view(PlaylistView *v, int force) {
@@ -173,43 +144,14 @@ static void refresh_view(PlaylistView *v, int force) {
 
 /* ---- GPU row textures -------------------------------------------------- */
 
-static void playlist_gpu_row(void *ctx, int index, GpuBrowserRow *out) {
-    PlaylistView *v = (PlaylistView *)ctx;
-    if (!v || !out) return;
-    int ti = v->hooks.track_at ? v->hooks.track_at(v->hooks.ctx, index) : -1;
-    const MfTrackInfo *t = ti >= 0 ? ui_lib_borrow(ti) : NULL;
-    int cur = v->hooks.position ? v->hooks.position(v->hooks.ctx) : 0;
-    out->number = index + 1;
-    out->current = (index == cur);
-    out->passed = (index < cur);
-    if (!t) return;
-    snprintf(out->title, sizeof out->title, "%s", t->title);
-    i18n_localize(t->artist, out->sub, sizeof out->sub);
-    snprintf(out->cover, sizeof out->cover, "%s", t->cover);
-    snprintf(out->track, sizeof out->track, "%s", t->path);
-    int dur = (int)(t->duration_ms / 1000);
-    snprintf(out->duration, sizeof out->duration, "%d:%02d",
-             dur / 60, dur % 60);
-    if (t->album[0]) {
-        const char *aa = t->album_artist[0] ? t->album_artist : t->artist;
-        cover_thumb_album_key(out->group, sizeof out->group, aa, t->album);
-    }
-}
-
-static int playlist_gpu_pressed(void *ctx, int index) {
-    PlaylistView *v = (PlaylistView *)ctx;
-    if (!v || index < 0) return 0;
-    int slot = index - v->list_pool.first;
-    if (slot < 0 || slot >= PLAYLIST_POOL) return 0;
-    lv_obj_t *row = v->pool[slot];
-    return row && lv_obj_has_state(row, LV_STATE_PRESSED);
+static int playlist_gpu_pressed(void *ctx) {
+    return ui_list_pressed(&((PlaylistView *)ctx)->list_pool);
 }
 
 static void playlist_gpu_rows_show(PlaylistView *v, int show) {
     if (!v) return;
     for (int i = 0; i < PLAYLIST_POOL; i++) {
-        lv_obj_t *row = v->pool[i];
-        if (!row) continue;
+        lv_obj_t *row = v->list_pool.rows[i];
         uint32_t n = lv_obj_get_child_count(row);
         for (uint32_t k = 0; k < n; k++)
             ui_set_hidden(lv_obj_get_child(row, k), !show);
@@ -235,12 +177,9 @@ static void playlist_gpu_start(PlaylistView *v) {
 
     GpuBrowserSrc src = {
         .host = v->list,
-        .row_h = ROW_H,
-        .list_top = 0,
-        .style = GPU_ROW_PLAYLIST,
-        .count = n,
-        .row = playlist_gpu_row,
-        .row_pressed = playlist_gpu_pressed,
+        .map = { .count = n, .row_h = ROW_H },
+        .row = playlist_row,
+        .pressed = playlist_gpu_pressed,
         .ctx = v,
     };
     if (gpu_scene_claim(GPU_SCENE_PLAYLIST) != 0) {
@@ -323,7 +262,12 @@ int playlist_view_gpu_frame(PlaylistView *v, double now_ms) {
         last_hdr = now_ms;
         if (display_lv()) {
             overlay_tex_hide(1);
-            lv_obj_invalidate(lv_screen_active());
+            /* Only the strip: the rows below are the scene's. */
+            lv_area_t a;
+            lv_obj_get_coords(v->list, &a);
+            a.y2 = a.y1 - 1;
+            a.y1 = 0;
+            lv_obj_invalidate_area(lv_screen_active(), &a);
             lv_refr_now(display_lv());
             gpu_browser_refresh_header(display_fb());
             overlay_tex_hide(0);
@@ -422,36 +366,20 @@ PlaylistView *playlist_view_create(lv_obj_t *parent, const UiFonts *fonts,
     ui_mark_interactive(ov);
     v->overlay = ov;
 
-    lv_obj_t *title = ui_label_new_overflow(ov, TR(STR_PAGE_NOW_PLAYING), fonts->text_lg,
-                                            C_TEXT_STRONG, 60, 10);
-    (void)title;
-    /* Same text column as the title; x=24 put this under the back button. */
-    v->sub = ui_label_new_overflow(ov, "", fonts->text_sm, C_MUTED, 60, 52);
-    /* Leave the right 48 px header button clear. */
-    thumb_dot(v->sub, 344, 24);
-
-    /* iOS-style back target: the title/subtitle block returns as well. */
-    (void)ui_back_hit_area(ov, 54, 0, 412 - 54, UI_HEADER_H, close_cb, v);
-
-    v->close_btn = ui_obj_new(ov, 6, 18, UI_HIT, UI_HIT);
-    lv_obj_add_flag(v->close_btn, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(v->close_btn);
-    lv_obj_set_style_radius(v->close_btn, LV_RADIUS_CIRCLE, 0);
-    ui_style_pressed(v->close_btn, C_HOVER);
-    lv_obj_add_event_cb(v->close_btn, close_cb, LV_EVENT_CLICKED, v);
-    lv_obj_t *x = ui_label_new_overflow(v->close_btn, LV_SYMBOL_LEFT,
-                                        fonts->icon_xl, C_MUTED, 0, 0);
-    lv_obj_center(x);
-
-    v->origin_btn = ui_obj_new(ov, 420, 18, UI_HIT, UI_HIT);
-    lv_obj_add_flag(v->origin_btn, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(v->origin_btn);
-    lv_obj_set_style_radius(v->origin_btn, LV_RADIUS_CIRCLE, 0);
-    ui_style_pressed(v->origin_btn, C_HOVER);
-    lv_obj_add_event_cb(v->origin_btn, origin_cb, LV_EVENT_CLICKED, v);
-    lv_obj_t *gps = ui_label_new_overflow(v->origin_btn, LV_SYMBOL_GPS,
-                                          fonts->icon_xl, C_MUTED, 0, 0);
-    lv_obj_center(gps);
+    UiShellParams hp = {
+        .title = TR(STR_PAGE_NOW_PLAYING),
+        .fonts = fonts,
+        .right_symbol = LV_SYMBOL_GPS,
+        .back_cb = close_cb,
+        .right_cb = origin_cb,
+        .user = v,
+    };
+    UiHeader head;
+    ui_header(&head, ov, &hp);
+    v->title = head.title;
+    v->sub = head.sub;
+    v->close_btn = head.back;
+    v->origin_btn = head.right;
     ui_set_hidden(v->origin_btn, 1);
 
     v->list = ui_obj_new(ov, 0, UI_HEADER_H, UI_SCREEN_W, UI_CONTENT_H - UI_HEADER_H);
@@ -465,7 +393,6 @@ PlaylistView *playlist_view_create(lv_obj_t *parent, const UiFonts *fonts,
      * exists to give the scroll container the full library height. */
     UiListParams lp = {
         .row_h = ROW_H,
-        .list_top = 0,
         .pool_size = PLAYLIST_POOL,
         .fonts = fonts,
         .row_cb = row_cb,
@@ -570,7 +497,7 @@ void playlist_view_poll_library(PlaylistView *v) {
 void playlist_view_destroy(PlaylistView *v) {
     if (!v) return;
     playlist_gpu_stop(v);
-    for (int i = 0; i < PLAYLIST_POOL; i++) cover_thumb_clear(&v->thumbs[i]);
+    for (int i = 0; i < PLAYLIST_POOL; i++) cover_thumb_clear(&v->pool[i].cover);
     /* The overlay is a child of the content layer, which ui.c deletes. */
     free(v);
 }

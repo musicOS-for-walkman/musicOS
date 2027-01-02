@@ -10,6 +10,7 @@
 #include "frontends/lvgl/page/trackinfo.h"
 
 #include "frontends/lvgl/app/app_ports_internal.h"
+#include "frontends/lvgl/app/app_peripherals.h"
 #include "frontends/lvgl/app/app_runtime.h"
 #include "frontends/lvgl/browser/browser.h"
 #include "frontends/lvgl/ui/ui.h"
@@ -84,6 +85,11 @@ static void browser_rescan_test_cb(void *ctx) {
     player_ui_rescan_test();
 }
 
+static int browser_playing_cb(void *ctx) {
+    const MfView *v = ui_view((PlayerUI *)ctx);
+    return v ? v->playback.song : -1;
+}
+
 static int ensure_browser(PlayerUI *ui) {
     if (!ui) return 0;
     if (ui->browser) return 1;
@@ -94,6 +100,8 @@ static int ensure_browser(PlayerUI *ui) {
         .set_queue = browser_set_queue_cb,
         .set_queue_shuffled = browser_set_queue_shuffled_cb,
         .on_track_info = browser_track_info_cb,
+        .playing = browser_playing_cb,
+        .on_tracks_view = periph_tracks_view_set,
         .statusbar_obj = browser_statusbar_cb,
         .statusbar_version = browser_statusbar_version_cb,
         .status_animating = browser_status_animating_cb,
@@ -108,6 +116,7 @@ static int ensure_browser(PlayerUI *ui) {
      * exists, including the first open through a library detail page (which
      * does not go through player_ui_open_browser). */
     if (ui->browser) player_ui_apply_display_config(ui);
+    browser_ui_set_tracks_view(ui->browser, ui->tracks_by_title);
     return ui->browser != NULL;
 }
 

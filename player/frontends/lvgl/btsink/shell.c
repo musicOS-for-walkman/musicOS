@@ -60,17 +60,8 @@ void btsink_dialog_ok_cb(lv_event_t *e) {
 void btsink_make_shell(BtSinkUI *u, lv_obj_t *parent) {
     UiShellParams p = {
         .title = TR(STR_BTSINK_TITLE),
-        .title_font = u->fonts->text_lg,
-        .sub_font = u->fonts->text_sm,
-        .icon_font = u->fonts->icon_xl,
-        /* Same left-aligned header as Settings/Browser; no utility button. */
-        .title_center = 0,
-        .subtitle_x = 60,
-        .subtitle_hidden = 1,
-        .right_symbol = NULL,
-        .right_x = 0,
+        .fonts = u->fonts,
         .back_cb = btsink_left_cb,
-        .right_cb = NULL,
         .user = u,
     };
     UiShell sh;

@@ -99,6 +99,7 @@ typedef struct {
     /* Pull-up main menu (page_quick.c). */
     struct QuickMenu *quick;
     HomeTiles home_tiles;        /* saved tile order and visibility */
+    int tracks_by_title;         /* saved order of All Tracks */
 
     /* Full-screen queue list (page_playlist.c).  The queue itself
      * (order[]/order_pos/order_custom) lives in core/ (PlayerCore.queue). */
@@ -268,7 +269,10 @@ void player_ui_queue_origin_name(PlayerUI *ui, char *out, size_t n);
 void player_ui_open_queue_origin(PlayerUI *ui);
 void player_ui_open_usbdac(PlayerUI *ui);
 /* Main-menu 均衡器.  Opens the full-content EQ page (通用/专业). */
-void player_ui_open_eq(PlayerUI *ui);
+/* Signal path: from the file to the output. */
+void player_ui_open_path(void *player_ui);
+void player_ui_open_eq(PlayerUI *ui);        /* Sound */
+void player_ui_open_eq_full(PlayerUI *ui);   /* its five bands */
 /* Deterministic --dump entry: eq|eq-simple|eq-pro|eq-pro-detail|-pro-preamp. */
 void player_ui_debug_eq(PlayerUI *ui, const char *state);
 /* Follows MfView; shows, updates or closes the sync screen. */
@@ -357,6 +361,9 @@ void player_ui_set_power_config_hooks(PlayerUI *ui,
                                       void *ctx);
 void player_ui_next(PlayerUI *ui, int delta);
 void player_ui_key(PlayerUI *ui, int keycode);
+/* A volume key is being held: opens the volume page where a tap on the volume
+ * in the status bar would.  Returns 1 when it did. */
+int player_ui_volume_key_held(PlayerUI *ui);
 void player_ui_destroy(PlayerUI *ui);
 
 #endif

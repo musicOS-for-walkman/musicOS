@@ -2,9 +2,8 @@
  *
  * Sixth per-page slice.  It owned 9 PlayerUI fields (layer, header, label, two
  * grip widgets, tiles container and four 9-slot arrays) plus the tile grid
- * content and the scroll-enable rule for the mini state.  The 2026-10-28
- * visualizer entry made the grid ten tiles; the first six fill the
- * compact viewport (返回 / 播放列表 / 音乐库 / 文件 / 蓝牙 / 可视化).
+ * content and the scroll-enable rule for the mini state.  Three columns; the
+ * compact viewport shows the Back row and the first six tiles.
  *
  * The user arranges and hides tiles (home_tiles.h).  Hidden ones move to a
  * second grid behind a More tile; both grids share the same container, so the
@@ -31,6 +30,8 @@ typedef struct {
     /* Press handler attached to every tile; owned by ui.c's gesture code. */
     lv_event_cb_t on_tile_press;
     void *tile_press_ctx;
+    /* The handle at the top of the sheet was tapped. */
+    void (*on_handle)(void *ctx);
     void *ctx;
 } QuickMenuHooks;
 
@@ -56,7 +57,7 @@ void quick_menu_set_scrollable(QuickMenu *m, int on);
 lv_obj_t *quick_menu_layer(QuickMenu *m);
 lv_obj_t *quick_menu_tiles(QuickMenu *m);
 
-/* "音乐库" tile subtitle: number of tracks. */
+/* Library tile subtitle: number of tracks. */
 void quick_menu_set_track_count(QuickMenu *m, int count);
 
 /* Live status line under a tile (Bluetooth source, USB DAC, receiver).  The
@@ -65,12 +66,19 @@ void quick_menu_set_track_count(QuickMenu *m, int count);
  * not invalidate the label every tick. */
 void quick_menu_set_tile_sub(QuickMenu *m, int index, const char *text);
 
+/* The icon takes the accent color while the thing behind the tile is on. */
+void quick_menu_set_tile_on(QuickMenu *m, int index, int on);
+
+/* Cover of the Back row, borrowed until the next call; NULL: an arrow. */
+void quick_menu_set_cover(QuickMenu *m, const lv_image_dsc_t *dsc);
+
 /* Tile title and icon (UI_ICON_AIRPLAY or a font symbol). */
 const char *quick_menu_tile_name(int index);
 const char *quick_menu_tile_symbol(int index);
 
-/* Header strip and individual tiles, for GPU scenes. */
-lv_obj_t *quick_menu_header(QuickMenu *m);
+/* The two looks of the handle and the individual tiles, for GPU scenes. */
+lv_obj_t *quick_menu_grip(QuickMenu *m);
+lv_obj_t *quick_menu_word(QuickMenu *m);
 int quick_menu_tile_count(const QuickMenu *m);
 lv_obj_t *quick_menu_tile(QuickMenu *m, int index);
 

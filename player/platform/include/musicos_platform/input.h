@@ -64,6 +64,11 @@ int  mp_input_poll(MpInputEvent *out);
  * and queues MP_IN_HOLD when it moved while the keys were not ours. */
 void mp_input_set_key_grab(bool on);
 
+/* True while a hardware key is down.  The side keys of the handheld send one
+ * press and no repeats, so this is how a frontend tells a long press.  False
+ * when the keys are not ours (see above) and in the browser. */
+bool mp_input_key_down(int keycode);
+
 /* Pollable file descriptors for event-driven loops (-1 when unavailable). */
 int  mp_input_fd(void);
 int  mp_input_key_fd(void);

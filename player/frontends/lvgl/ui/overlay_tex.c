@@ -38,10 +38,13 @@ typedef struct {
     double last;
     int was_hidden;
     int hide_owned;
+    int stale;          /* parts only */
 } Entry;
 
 static Entry g_e[OVERLAY_TEX_MAX];
 static int g_n;
+static Entry g_part[OVERLAY_TEX_MAX];   /* obj NULL: free */
+static int g_moving, g_listening;
 static unsigned g_prog, g_vbo;
 static int g_a_pos = -1, g_a_uv = -1, g_u_mvp = -1, g_u_tex = -1, g_u_uvr = -1;
 
@@ -63,6 +66,60 @@ void overlay_tex_register(lv_obj_t *obj) {
     Entry *e = &g_e[g_n++];
     memset(e, 0, sizeof *e);
     e->obj = obj;
+}
+
+/* LVGL says which area of the screen has to be drawn again. */
+static void invalidated_cb(lv_event_t *ev) {
+    const lv_area_t *a = lv_event_get_param(ev);
+    if (g_moving || !a) return;
+    for (int i = 0; i < OVERLAY_TEX_MAX; i++) {
+        Entry *e = &g_part[i];
+        if (!e->obj || e->stale) continue;
+        lv_area_t o;
+        lv_obj_get_coords(e->obj, &o);
+        if (a->x1 <= o.x2 && a->x2 >= o.x1 && a->y1 <= o.y2 && a->y2 >= o.y1)
+            e->stale = 1;
+    }
+}
+
+void overlay_tex_add_part(lv_obj_t *obj) {
+    if (!obj) return;
+    if (!g_listening) {
+        lv_display_add_event_cb(lv_obj_get_display(obj), invalidated_cb,
+                                LV_EVENT_INVALIDATE_AREA, NULL);
+        g_listening = 1;
+    }
+    for (int i = 0; i < OVERLAY_TEX_MAX; i++) {
+        Entry *e = &g_part[i];
+        if (e->obj) continue;
+        free(e->buf);
+        e->buf = NULL;
+        e->obj = obj;
+        e->stale = 1;
+        return;
+    }
+}
+
+void overlay_tex_drop(lv_obj_t *obj) {
+    for (int i = 0; obj && i < OVERLAY_TEX_MAX; i++) {
+        Entry *e = &g_part[i];
+        if (e->obj != obj) continue;
+        e->obj = NULL;      /* the texture waits for the next part */
+        free(e->buf);
+        e->buf = NULL;
+    }
+}
+
+void overlay_tex_moving(int on) { g_moving = on; }
+
+static int shown(const Entry *e) {
+    return e->obj && !lv_obj_has_flag(e->obj, LV_OBJ_FLAG_HIDDEN);
+}
+
+int overlay_tex_parts_stale(void) {
+    for (int i = 0; i < OVERLAY_TEX_MAX; i++)
+        if (shown(&g_part[i]) && g_part[i].stale) return 1;
+    return 0;
 }
 
 static void snapshot(Entry *e) {
@@ -89,6 +146,14 @@ static void snapshot(Entry *e) {
 }
 
 void overlay_tex_update(double now_ms) {
+    for (int i = 0; i < OVERLAY_TEX_MAX; i++) {
+        Entry *e = &g_part[i];
+        /* Nothing reports a change inside a hidden widget. */
+        if (e->obj && !shown(e)) e->stale = 1;
+        if (!shown(e) || !e->stale) continue;
+        e->stale = 0;
+        snapshot(e);
+    }
     for (int i = 0; i < g_n; i++) {
         Entry *e = &g_e[i];
         if (!e->obj) continue;
@@ -166,12 +231,13 @@ static void draw_entry(Entry *e) {
 }
 
 void overlay_tex_draw(void) {
+    for (int i = 0; i < OVERLAY_TEX_MAX; i++) draw_entry(&g_part[i]);
     for (int i = 0; i < g_n; i++) draw_entry(&g_e[i]);
 }
 
 void overlay_tex_release_gl(void) {
-    for (int i = 0; i < g_n; i++) {
-        Entry *e = &g_e[i];
+    for (int i = 0; i < g_n + OVERLAY_TEX_MAX; i++) {
+        Entry *e = i < g_n ? &g_e[i] : &g_part[i - g_n];
         glBindTexture(GL_TEXTURE_2D, 0);
         if (e->tex) glDeleteTextures(1, &e->tex);
         e->tex = 0;
@@ -188,8 +254,8 @@ void overlay_tex_forget_gl(void) {
     /* Only the bookkeeping: the caller reaches this after the EGL context was
      * destroyed, where any gl* call is undefined (P1-03).  The program/VBO are
      * re-bound by the next scene through overlay_tex_bind_gl(). */
-    for (int i = 0; i < g_n; i++) {
-        Entry *e = &g_e[i];
+    for (int i = 0; i < g_n + OVERLAY_TEX_MAX; i++) {
+        Entry *e = i < g_n ? &g_e[i] : &g_part[i - g_n];
         e->tex = 0;
         e->tex_w = e->tex_h = 0;
         e->dirty = 0;
@@ -199,8 +265,8 @@ void overlay_tex_forget_gl(void) {
 }
 
 void overlay_tex_shutdown(void) {
-    for (int i = 0; i < g_n; i++) {
-        Entry *e = &g_e[i];
+    for (int i = 0; i < g_n + OVERLAY_TEX_MAX; i++) {
+        Entry *e = i < g_n ? &g_e[i] : &g_part[i - g_n];
         glBindTexture(GL_TEXTURE_2D, 0);
         if (e->tex) glDeleteTextures(1, &e->tex);
         free(e->buf);

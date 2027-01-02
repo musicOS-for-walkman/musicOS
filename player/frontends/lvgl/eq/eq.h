@@ -1,9 +1,8 @@
-/* eq.h - native 5-band PEQ page and backend worker hooks.
+/* eq.h - the Sound and Equalizer pages and backend worker hooks.
  *
- * LVGL port of ../eq-prototype: a 通用 view with three macro knobs and a 专业
- * view with draggable response nodes, a scrollable six-row slot list (five
- * bands + Preamp), numeric/text pads, and per-headphone named profiles
- * (ADR-0066).  Applying validates via eq_model.c and submits to the eq_backend
+ * Sound has the curve with bass, mid and treble and the sound effects;
+ * Equalizer has the five bands and the preamp, one at a time, and the named
+ * profile per headphone (ADR-0066).  Applying validates via eq_model.c and submits to the eq_backend
  * worker, which writes /proc/icx_audio_cxd3778gf_data/tct_sg + tone_apply on
  * device (gated by apply_gate) or a simulated proc dir on host (docs/eq.md).
  */
@@ -28,17 +27,22 @@ typedef struct {
      * compensation in dB.  Returns the value the volume layer could actually
      * apply (0 when no compensation is available).  Optional. */
     double (*on_compensation)(void *ctx, double want_db);
+    /* Opens a settings page: "sound" or "dsp". */
+    void (*on_settings)(void *ctx, const char *page);
     void *ctx;
 } EqHooks;
 
 EqUI *eq_ui_create(lv_obj_t *parent, const UiFonts *fonts,
                    const EqHooks *hooks);
-void  eq_ui_open(EqUI *ui);
+/* `full`: the Equalizer page with its five bands, else Sound. */
+void  eq_ui_open(EqUI *ui, int full);
 void  eq_ui_close(EqUI *ui);
 int   eq_ui_is_open(const EqUI *ui);
-/* Deterministic --dump states: eq, eq-pro, eq-pro-detail, eq-pro-preamp,
- * eq-pro-numpad, eq-pro-preamp-numpad, eq-profiles, eq-profiles-empty,
- * eq-profile-name, eq-profile-delete. */
+/* The named profile in use, "" when none. */
+const char *eq_ui_profile_name(const EqUI *ui);
+/* MF_EXT_DSP arrived. */
+void  eq_ui_effects_changed(EqUI *ui);
+/* Deterministic --dump states: see eq_debug.c. */
 void  eq_ui_debug(EqUI *ui, const char *state);
 void  eq_ui_destroy(EqUI *ui);
 /* Adopt the output clock family (44.1 kHz / 48 kHz) on an output-rate change:

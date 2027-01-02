@@ -34,6 +34,7 @@ typedef struct {
      * player (and the integer maths must stay identical). */
     void (*on_seek_preview)(void *ctx, int x, int w);
     void (*on_seek_commit)(void *ctx);
+    void (*on_format)(void *ctx);   /* the line with the file's format */
     void *ctx;
 } NowPlayingHooks;
 
@@ -41,14 +42,17 @@ typedef struct {
 NowPlaying *nowplaying_create(lv_obj_t *parent, const UiFonts *fonts,
                               const NowPlayingHooks *hooks);
 
-/* Metadata rows and marquee titles.  `format_recolor` is the already formatted
- * recolor string ("#d9ac78 FLAC# #aca79f · 44.1 kHz / 16 bit#").
- * `duration_s` seeds the total-time label. */
+/* Metadata rows and marquee titles: codec "FLAC", format "44.1 kHz / 16 bit".
+ * `duration_s` seeds the remaining time. */
 void nowplaying_set_track(NowPlaying *v, const char *album, const char *title,
-                          const char *artist, const char *format_recolor,
-                          int duration_s);
+                          const char *artist, const char *codec,
+                          const char *format, int duration_s);
 
-/* Back to an empty player: blank metadata, "--:--" times. */
+/* "Artist · Album"; also for the lock screen. */
+void nowplaying_credit(char *buf, size_t cap, const char *artist,
+                       const char *album);
+
+/* Back to an empty player: blank metadata, "-:--" times. */
 void nowplaying_clear(NowPlaying *v);
 
 /* Play/pause glyph.  A long title only scrolls while playing. */
@@ -57,16 +61,17 @@ void nowplaying_set_playing(NowPlaying *v, int playing);
 /* Screen dimmed or off: a long title stops scrolling until it is lit again. */
 void nowplaying_set_dimmed(NowPlaying *v, int dimmed);
 
-/* Progress bar, thumb, elapsed and total labels. */
+/* Progress bar, thumb, elapsed and remaining time. */
 void nowplaying_set_progress(NowPlaying *v, int elapsed_s, int duration_s);
 
 /* Repeat icon/badge for the current play mode (MODE_* from ui.c). */
 void nowplaying_set_mode(NowPlaying *v, int play_mode);
 
-/* Layout for the pull gesture: 0 = compact player, 1 = expanded sheet,
- * negative = folded into the mini row (nothing has to move here, but the
- * opacity maths handles it).  `cover_size` is the size page_cover.c applied. */
-void nowplaying_set_pull(NowPlaying *v, double pull, int cover_size);
+/* Layout for the pull gesture: 0 = compact player, 1 = expanded sheet, -1 = the
+ * mini row, where only title, artist and the bar stay.  `cover_size` and
+ * `cover_y` are what page/pull.c gave the cover. */
+void nowplaying_set_pull(NowPlaying *v, double pull, int cover_size,
+                         int cover_y);
 
 /* Top-level blocks, for GPU scenes that snapshot the player. */
 lv_obj_t *nowplaying_compact_obj(const NowPlaying *v);
@@ -74,9 +79,8 @@ lv_obj_t *nowplaying_expanded_obj(const NowPlaying *v);
 lv_obj_t *nowplaying_transport_obj(const NowPlaying *v);
 
 /* The transport's sub-widgets.  A GPU scene draws them separately at their
- * live coordinates: the progress row moves 18 px inside the transport while
- * the pull animates, so compositing one transport snapshot makes the bar and
- * the format line jump when the snapshot is finally retaken. */
+ * live coordinates: they move and fade on their own while the pull animates, so
+ * one transport snapshot would jump when it is finally retaken. */
 typedef struct {
     lv_obj_t *controls;
     lv_obj_t *elapsed;
@@ -87,8 +91,7 @@ typedef struct {
     lv_obj_t *compact_album;
     lv_obj_t *compact_artist;
     lv_obj_t *compact_format;
-    lv_obj_t *expanded_album;
-    lv_obj_t *expanded_artist;
+    lv_obj_t *expanded_sub;
 } NowPlayingGpuParts;
 
 /* One marquee strip.  `label` and `dup` show the same text; a GPU scene

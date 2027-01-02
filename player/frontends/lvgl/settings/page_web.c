@@ -15,17 +15,6 @@
 #include <stdio.h>
 #include <string.h>
 
-static lv_obj_t *web_card(lv_obj_t *parent, int x, int y, int w, int h) {
-    lv_obj_t *o = ui_obj_new(parent, x, y, w, h);
-    lv_obj_set_style_bg_color(o, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(o, 12, 0);
-    lv_obj_set_style_border_width(o, 1, 0);
-    lv_obj_set_style_border_color(o, C_LINE, 0);
-    lv_obj_set_style_border_opa(o, LV_OPA_COVER, 0);
-    return o;
-}
-
 static void format_pair_code(const char *raw, char *out, size_t cap) {
     if (!raw || !raw[0]) {
         snprintf(out, cap, "----");
@@ -177,28 +166,22 @@ static void web_revoke_open_cb(lv_event_t *e) {
 static void add_mode_row(SettingsUI *s, int *y, const char *mode_id,
                          const char *title, const char *sub) {
     int active = !strcmp(s->web.mode, mode_id);
-    SettingsRow r = add_row(s, *y, 88, NULL, title, sub,
-                            active ? TR(STR_WEB_CURRENT) : "", 0, web_mode_cb, s);
+    SettingsRow r = add_row(s, y, NULL, title, sub,
+                            NULL, 0, web_mode_cb, s);
     lv_obj_set_user_data(r.row, (void *)mode_id);
-    if (active && r.value) lv_obj_set_style_text_color(r.value, C_ACCENT, 0);
-    *y += 88;
+    if (active) ui_row_mark(&r);
 }
 
 void build_web(SettingsUI *s) {
     if (!s) return;
     const SettingsWebStatus *w = &s->web;
     s->web_rendered = *w;
-    int y = 12;
+    int y = 0;
 
-    y = wifi_add_quick_rows(s, y) + 12;
+    y = wifi_add_quick_rows(s, y);
 
     if (!w->available) {
-        lv_obj_t *c = web_card(s->host, 24, y, UI_SCREEN_W - 48, 84);
-        lv_obj_t *l = ui_label_new(c, TR(STR_WEB_WEBD_MISSING),
-                                   s->fonts->text_sm, C_WARN, 18, 18);
-        lv_obj_set_width(l, UI_SCREEN_W - 84);
-        lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
-        y += 98;
+        y = ui_note(s->host, y, s->fonts, TR(STR_WEB_WEBD_MISSING), C_WARN) - UI_MARGIN;
     }
 
     y = add_section(s, y, TR(STR_WEB_SEC_MODE));
@@ -207,10 +190,10 @@ void build_web(SettingsUI *s) {
     add_mode_row(s, &y, "tunnel", TR(STR_WEB_MODE_TUNNEL), TR(STR_WEB_MODE_TUNNEL_SUB));
 
     if (strcmp(w->mode, "off") != 0) {
-        y = add_section(s, y + 12, TR(STR_WEB_SEC_STATUS));
+        y = add_section(s, y, TR(STR_WEB_SEC_STATUS));
         int card_h = !strcmp(w->mode, "lan") ? 184 : 156;
         if (w->error[0]) card_h += 32;
-        lv_obj_t *card = web_card(s->host, 24, y, UI_SCREEN_W - 48, card_h);
+        lv_obj_t *card = ui_card(s->host, UI_MARGIN, y, UI_SCREEN_W - 2 * UI_MARGIN, card_h);
         int cy = 16;
 
         const char *st = w->quiescing ? TR(STR_WEB_ST_QUIESCING)
@@ -264,7 +247,7 @@ void build_web(SettingsUI *s) {
 
         y = add_section(s, y, TR(STR_WEB_SEC_PAIR));
         if (w->pair_active && w->pair_code[0]) {
-            lv_obj_t *pc = web_card(s->host, 24, y, UI_SCREEN_W - 48, 396);
+            lv_obj_t *pc = ui_card(s->host, UI_MARGIN, y, UI_SCREEN_W - 2 * UI_MARGIN, 420);
             char code_fmt[32], cd[40];
             format_pair_code(w->pair_code, code_fmt, sizeof(code_fmt));
             format_countdown(w->pair_remaining_s, cd, sizeof(cd));
@@ -286,7 +269,7 @@ void build_web(SettingsUI *s) {
                                             84, 208, 208);
                 lv_obj_set_style_bg_color(qbox, lv_color_white(), 0);
                 lv_obj_set_style_bg_opa(qbox, LV_OPA_COVER, 0);
-                lv_obj_set_style_radius(qbox, 8, 0);
+                lv_obj_set_style_radius(qbox, UI_RADIUS_M, 0);
 
                 lv_obj_t *qr = lv_qrcode_create(qbox);
                 lv_qrcode_set_size(qr, ui_sz(192));
@@ -302,33 +285,30 @@ void build_web(SettingsUI *s) {
                                             C_DIM, 16, 300);
                 ui_label_dot(ul, UI_SCREEN_W - 80, 26, LV_TEXT_ALIGN_CENTER);
             }
-            ui_button(pc, 24, 334, UI_SCREEN_W - 96, 48, TR(STR_WEB_PAIR_STOP),
-                      s->fonts->text_base, UI_BTN_OUTLINE, web_pair_stop_cb, s);
-            y += 410;
+            ui_button(pc, UI_MARGIN, 330, UI_SCREEN_W - 4 * UI_MARGIN, UI_TOUCH,
+                      TR(STR_WEB_PAIR_STOP), s->fonts->text_base, UI_BTN_OUTLINE,
+                      web_pair_stop_cb, s);
+            y += 420;
         } else {
-            ui_button(s->host, 24, y, UI_SCREEN_W - 48, 56,
-                      w->running ? TR(STR_WEB_PAIR_START)
-                                 : TR(STR_WEB_PAIR_DISABLED),
-                      s->fonts->text_base,
-                      w->running ? UI_BTN_ACCENT : UI_BTN_OUTLINE,
-                      w->running ? web_pair_start_cb : NULL, s);
-            y += 72;
+            lv_obj_t *b = ui_button(
+                s->host, UI_MARGIN, y, UI_SCREEN_W - 2 * UI_MARGIN, UI_BUTTON_H,
+                TR(w->running ? STR_WEB_PAIR_START : STR_WEB_PAIR_DISABLED),
+                s->fonts->text_md, UI_BTN_ACCENT, web_pair_start_cb, s);
+            if (!w->running) ui_button_set(b, NULL, UI_BTN_ACCENT, 1);
+            y += UI_BUTTON_H;
         }
     }
 
-    y = add_section(s, y + 8, TR(STR_WEB_SEC_SECURITY));
-    SettingsRow hs = add_row(s, y, 92, NULL, TR(STR_WEB_HIGH_SEC),
+    y = add_section(s, y, TR(STR_WEB_SEC_SECURITY));
+    SettingsRow hs = add_row(s, &y, NULL, TR(STR_WEB_HIGH_SEC),
                              w->high_security ? TR(STR_WEB_HIGH_SEC_SUB_ON)
                                               : TR(STR_WEB_HIGH_SEC_SUB_OFF),
                              NULL, 0, NULL, NULL);
     s->pg.web.high_sec_sw = settings_make_switch(s, &hs, w->high_security,
                                                  web_high_sec_cb);
-    y += 108;
 
-    ui_button(s->host, 24, y, UI_SCREEN_W - 48, 56, TR(STR_WEB_REVOKE_ALL_BTN),
-              s->fonts->text_base, UI_BTN_DANGER, web_revoke_open_cb, s);
-    y += 80;
-    ui_obj_new(s->host, 0, y, 1, 24);
+    (void)settings_page_button(s, y + UI_MARGIN, TR(STR_WEB_REVOKE_ALL_BTN),
+                               UI_BTN_DANGER, web_revoke_open_cb);
 }
 
 void refresh_web(SettingsUI *s) {

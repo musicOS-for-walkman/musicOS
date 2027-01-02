@@ -42,16 +42,30 @@ void ui_label_set_if_changed(lv_obj_t *label, const char *text) {
     if (!cur || strcmp(cur, text) != 0) lv_label_set_text(label, text);
 }
 
+int ui_text_width(const lv_obj_t *label, const char *text) {
+    lv_point_t size;
+    lv_text_get_size(&size, text, lv_obj_get_style_text_font(label, LV_PART_MAIN),
+                     0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    return ui_un((int)size.x + ui_scale() - 1) + 1;
+}
+
+/* A box lower than one line of its font cuts off the descenders. */
+static int one_line_at_least(lv_obj_t *label, int h) {
+    const lv_font_t *font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+    int line = ui_un(lv_font_get_line_height(font) + ui_scale() - 1);
+    return h < line ? line : h;
+}
+
 void ui_label_dot(lv_obj_t *label, int w, int h, lv_text_align_t align) {
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-    lv_obj_set_size(label, w, h);
+    lv_obj_set_size(label, w, one_line_at_least(label, h));
     lv_obj_set_style_text_align(label, align, 0);
     lv_obj_clear_flag(label, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
 }
 
 void ui_label_dot_overflow(lv_obj_t *label, int w, int h, lv_text_align_t align) {
     lv_label_set_long_mode(label, LV_LABEL_LONG_DOT);
-    lv_obj_set_size(label, w, h);
+    lv_obj_set_size(label, w, one_line_at_least(label, h));
     lv_obj_set_style_text_align(label, align, 0);
 }
 
@@ -86,31 +100,3 @@ static int obj_pressed_deep(lv_obj_t *obj, int depth) {
 }
 
 int ui_obj_pressed_deep(lv_obj_t *obj) { return obj_pressed_deep(obj, 0); }
-
-lv_obj_t *ui_button(lv_obj_t *parent, int x, int y, int w, int h,
-                    const char *text, const lv_font_t *font, UiButtonKind kind,
-                    lv_event_cb_t cb, void *user) {
-    lv_obj_t *btn = ui_obj_new(parent, x, y, w, h);
-    lv_obj_add_flag(btn, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(btn);
-    lv_obj_set_style_radius(btn, 4, 0);
-
-    lv_color_t label_color;
-    if (kind == UI_BTN_OUTLINE) {
-        lv_obj_set_style_border_width(btn, 1, 0);
-        lv_obj_set_style_border_color(btn, C_LINE, 0);
-        lv_obj_set_style_border_opa(btn, LV_OPA_COVER, 0);
-        ui_style_pressed(btn, C_HOVER);
-        label_color = C_TEXT;
-    } else {
-        lv_obj_set_style_bg_color(btn, kind == UI_BTN_ACCENT ? C_ACCENT : C_WARN, 0);
-        lv_obj_set_style_bg_opa(btn, LV_OPA_COVER, 0);
-        ui_style_pressed(btn, kind == UI_BTN_ACCENT ? C_ACCENT_HI : C_PRESS);
-        label_color = C_BG;
-    }
-
-    if (cb) lv_obj_add_event_cb(btn, cb, LV_EVENT_CLICKED, user);
-    lv_obj_t *l = ui_label_new(btn, text, font, label_color, 0, 0);
-    lv_obj_center(l);
-    return btn;
-}

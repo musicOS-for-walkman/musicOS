@@ -25,6 +25,8 @@ queue_order_test
 artist_list_test
 theme_test
 sortname_test
+nfo_test
+rowmap_test
 home_tiles_test
 volume_cal_test
 tone_test

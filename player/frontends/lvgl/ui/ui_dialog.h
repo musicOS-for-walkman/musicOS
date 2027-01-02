@@ -7,23 +7,19 @@
  * not clip, the other pinned a 64 px body and clipped it; one click-through the
  * scrim closed the dialog, another did not.
  *
- * The geometry below is the shared one (400 px card, 352 px text column,
- * 168x48 buttons), which is what both pages ended up with after their last
- * tune-up.  Pages keep their own state: the helper only owns the widgets.
+ * The geometry is the shared ui_modal() card: as wide as the page margins, the
+ * text wrapped in between, the buttons side by side, or below each other when
+ * a text needs the room.  Pages keep their own state: the helper only owns the
+ * widgets.
  *
- * Layout produced:
- *
- *   shade  (0, 0, UI_SCREEN_W x UI_CONTENT_H)  C_SCRIM 70%, clickable
- *     card (x, y, 400 x auto|card_h)           C_ELEV, 1 px C_LINE, r6
- *       title (24, 24, 352)                    text_lg, C_STRONG
- *       body  (24, 70, 352 x auto|body_h)      text_sm, C_MUTED, wrapped
- *       cancel (24, y, 168x48)                 UI_BTN_OUTLINE
- *       ok     (208, y, 168x48)                UI_BTN_ACCENT / UI_BTN_DANGER
+ * ui_choice_open() is the same card for any number of answers, made when it is
+ * needed and deleted to close it.
  */
 #ifndef PLAYER_UI_UI_DIALOG_H
 #define PLAYER_UI_UI_DIALOG_H
 
 #include "lvgl/lvgl.h"
+#include "frontends/lvgl/ui/ui_controls.h"
 #include "frontends/lvgl/ui/ui_fonts.h"
 
 typedef struct {
@@ -40,10 +36,6 @@ typedef struct {
     lv_event_cb_t cancel_cb;
     lv_event_cb_t ok_cb;
     void *user;
-
-    int card_y;      /* design units; 0 = vertically centred on the content area */
-    int card_h;      /* 0 = grow around the wrapped body */
-    int body_h;      /* 0 = size to the wrapped text */
 } UiDialogParams;
 
 typedef struct {
@@ -73,5 +65,20 @@ void ui_dialog_set_buttons(UiDialog *d, const char *cancel_text,
  * hidden subtrees and the body height is measured from the wrapped text, then
  * re-centres the card and raises it above the page. */
 void ui_dialog_show(UiDialog *d, const char *title, const char *body);
+
+#define UI_CHOICE_MAX 7
+
+typedef struct {
+    const char *text;
+    UiButtonKind kind;
+    lv_event_cb_t cb;
+    void *data;          /* user data of the button object */
+} UiChoice;
+
+/* Returns the scrim.  `body` and `scrim_cb` may be NULL. */
+lv_obj_t *ui_choice_open(lv_obj_t *parent, const UiFonts *fonts,
+                         const char *title, const char *body,
+                         const UiChoice *choices, int count,
+                         lv_event_cb_t scrim_cb, void *user);
 
 #endif /* PLAYER_UI_UI_DIALOG_H */

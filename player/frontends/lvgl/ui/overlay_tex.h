@@ -9,6 +9,15 @@
 /* Register a floating widget (popover, toast, ...).  Draw order follows the
  * registration order; later registrations sit on top. */
 void overlay_tex_register(lv_obj_t *obj);
+/* A widget that belongs to the scene itself: drawn below every floating one,
+ * and captured again only after something in it changed, not 30 times a
+ * second.  Take it out with overlay_tex_drop() before deleting it. */
+void overlay_tex_add_part(lv_obj_t *obj);
+void overlay_tex_drop(lv_obj_t *obj);
+/* Between 1 and 0 the caller only moves parts: their pictures stay valid. */
+void overlay_tex_moving(int on);
+/* 1 when a visible part changed since it was captured. */
+int overlay_tex_parts_stale(void);
 /* Share the scene's textured-quad program (created once in gpu_browser). */
 void overlay_tex_bind_gl(unsigned prog, unsigned vbo, int a_pos, int a_uv,
                          int u_mvp, int u_tex, int u_uvr);

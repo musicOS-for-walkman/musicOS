@@ -41,6 +41,7 @@ musicOS/
 ├── AGENTS.md        # Engineering guardrails, verification gates & contribution invariants
 └── docs/
     ├── frontend-protocol.md  # Authoritative IPC protocol v2 spec (verified by arch-check.py)
+    ├── ui-design.md          # Design language of the touch UI: principles, tokens, elements
     └── rfcs/                 # Lightweight design RFCs for protocol & core architecture changes
 ```
 

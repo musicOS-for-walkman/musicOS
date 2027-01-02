@@ -34,7 +34,7 @@ void gpu_scene_release(GpuScene scene);
 /* Render one frame through the shared envelope (ui/gl_common.h): the owner
  * check, present_gpu_begin/end and the floating-layer composite live here so a
  * scene cannot forget one of them.  Returns 1 when a frame was presented.
- * Adopting scenes: gpu_fft (done).  gpu_home/gpu_browser/gpu_panel still open
+ * gpu_home/gpu_browser/gpu_panel and the visualizer open
  * their own surface because they interleave scene-specific uploads with the
  * draw; arch-check.py reports them until they are migrated. */
 int gpu_scene_render_frame(GpuScene scene, double now_ms,

@@ -24,6 +24,8 @@ int  mp_input_poll(MpInputEvent *out) {
 void mp_input_set_key_grab(bool on) { (void)on; }
 int  mp_input_fd(void) { return -1; }
 int  mp_input_key_fd(void) { return -1; }
+static int g_key_down;
+bool mp_input_key_down(int code) { return code == g_key_down; }
 void mp_input_idle(int ms) { (void)ms; }
 bool mp_input_should_quit(void) { return false; }
 
@@ -40,6 +42,8 @@ static void on_hold(void *ctx, int on, int moved) {
     else g_off++;
 }
 static void on_key(int code, void *ctx) { (void)code; (void)ctx; g_keys++; }
+static int g_long, g_long_used;
+static int on_long(int code, void *ctx) { (void)ctx; g_long += code == 115; return g_long_used; }
 static void on_click(lv_event_t *e) { (void)e; g_clicks++; }
 static void flush(lv_display_t *d, const lv_area_t *a, uint8_t *px) {
     (void)a; (void)px;
@@ -60,6 +64,10 @@ static void send(MpInputKind kind, int pressed) {
     ev.keycode = 115;
     ev.x = ev.y = 100;
     g_q[g_tail++] = ev;
+    run(10);
+}
+static void repeat(void) {
+    g_q[g_tail++] = (MpInputEvent){ .kind = MP_IN_KEY, .keycode = 115, .repeat = true };
     run(10);
 }
 static void hold(int on) { send(MP_IN_HOLD, on); }
@@ -157,6 +165,49 @@ int main(void) {
     run(400);
     up();
     CHECK(g_clicks == 0 && g_on == 1);
+
+    /* Volume key: a short press is one step and nothing else. */
+    hold(0);
+    run(400);
+    indev_lvgl_set_long_key_cb(on_long, NULL);
+    clear();
+    g_key_down = 115;
+    send(MP_IN_KEY, 1);
+    run(INDEV_LONG_KEY_MS - 100);
+    g_key_down = 0;
+    run(1000);
+    CHECK(g_keys == 1 && g_long == 0);
+    /* Held: one step, reported once, and repeats stay quiet when it is used. */
+    clear();
+    g_long_used = 1;
+    g_key_down = 115;
+    send(MP_IN_KEY, 1);
+    repeat();
+    CHECK(g_keys == 1);
+    run(INDEV_LONG_KEY_MS + 200);
+    repeat();
+    CHECK(g_keys == 1 && g_long == 1);
+    g_key_down = 0;
+    run(50);
+    /* Not used (the page is open already): repeats go on as before. */
+    clear();
+    g_long = g_long_used = 0;
+    g_key_down = 115;
+    send(MP_IN_KEY, 1);
+    run(INDEV_LONG_KEY_MS + 50);
+    repeat();
+    CHECK(g_keys == 2 && g_long == 1);
+    g_key_down = 0;
+    run(50);
+    /* HOLD on: the key still works, the long press does not. */
+    hold(1);
+    run(400);
+    clear();
+    g_long = 0;
+    g_key_down = 115;
+    send(MP_IN_KEY, 1);
+    run(INDEV_LONG_KEY_MS + 200);
+    CHECK(g_keys == 1 && g_long == 0);
 
     indev_lvgl_close();
     if (g_fail) printf("hold_test: %d failure(s)\n", g_fail);

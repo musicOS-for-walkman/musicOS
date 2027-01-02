@@ -338,6 +338,13 @@ int mp_input_poll(MpInputEvent *out) {
     return mp__iq_pop(&g_queue, out) ? 1 : 0;
 }
 
+bool mp_input_key_down(int keycode) {
+    unsigned long down[KEY_BITS_LONGS] = {0};
+    if (g_key_fd < 0 || keycode < 0 || keycode > KEY_MAX) return false;
+    if (ioctl(g_key_fd, EVIOCGKEY(sizeof(down)), down) < 0) return false;
+    return bits_isset(down, keycode);
+}
+
 int mp_input_fd(void) { return g_touch.fd; }
 int mp_input_key_fd(void) { return g_key_fd; }
 

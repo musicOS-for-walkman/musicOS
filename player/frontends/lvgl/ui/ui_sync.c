@@ -2,7 +2,7 @@
  *
  * copying -> looking for new songs -> finished, or -> stopped.  It opens by
  * itself at the start of a sync, stays closed for the rest of that sync when
- * the user closes it, and the Sync tile opens it again.  The end stays until
+ * the user closes it, and the API & MCP tile opens it again.  The end stays until
  * the user closes it or another sync copies something.
  */
 #include "frontends/lvgl/app/display_lvgl.h"
@@ -59,15 +59,21 @@ static void render(PlayerUI *ui, const MfWebView *w,
     /* An app may also send small files of its own that its total leaves out. */
     int copied = p->files_total > 0 && p->files > p->files_total ? p->files_total
                                                                  : p->files;
-    char from[160] = "", big[32] = "", files[64], amount[160];
-    char size[24], total[24], sizes[64];
+    char from[160] = "", files[64], size[24], total[24], sizes[64];
     if (p->name[0]) snprintf(from, sizeof(from), TR(STR_SYNCSCR_FROM_FMT), p->name);
     size_text(p->bytes, size, sizeof(size));
     snprintf(sizes, sizeof(sizes), "%s", size);
     snprintf(files, sizeof(files), TR(STR_SYNCSCR_FILES_FMT), copied);
+    if (p->files_total > 0 && stage != SYNC_DONE)
+        snprintf(files, sizeof(files), TR(STR_SYNCSCR_FILES_OF_FMT), copied,
+                 p->files_total);
+    if (p->bytes_total > 0 && stage != SYNC_DONE) {
+        size_text(p->bytes_total, total, sizeof(total));
+        snprintf(sizes, sizeof(sizes), TR(STR_SYNCSCR_SIZE_OF_FMT), size, total);
+    }
     SyncScreenText t = {
-        .from = from, .big = big, .caption = "", .icon = LV_SYMBOL_REFRESH,
-        .file = "", .folder = "", .note = "", .amount = amount,
+        .from = from, .percent = -1, .count = -1, .caption = "", .file = "",
+        .folder = "", .note = "", .files = files, .size = sizes,
         .button = TR(STR_SYNCSCR_HIDE),
     };
     /* Nobody sees it on a dark or locked screen. */
@@ -78,18 +84,12 @@ static void render(PlayerUI *ui, const MfWebView *w,
         t.title = TR(p->quiet ? STR_SYNCSCR_QUIET : STR_SYNCSCR_SYNCING);
         t.moving = seen && !p->quiet;
         if (part >= 0) {
-            t.permille = part;
-            snprintf(big, sizeof(big), "%d%%", part / 10);
+            t.percent = part / 10;
         } else {
-            snprintf(big, sizeof(big), "%d", copied);
+            /* The count is already inside the ring. */
+            t.count = copied;
             t.caption = TR(STR_SYNCSCR_FILES_CAPTION);
-        }
-        if (p->files_total > 0)
-            snprintf(files, sizeof(files), TR(STR_SYNCSCR_FILES_OF_FMT), copied,
-                     p->files_total);
-        if (p->bytes_total > 0) {
-            size_text(p->bytes_total, total, sizeof(total));
-            snprintf(sizes, sizeof(sizes), TR(STR_SYNCSCR_SIZE_OF_FMT), size, total);
+            t.files = "";
         }
         t.file = p->file;
         t.folder = p->folder;
@@ -97,24 +97,20 @@ static void render(PlayerUI *ui, const MfWebView *w,
     } else if (stage == SYNC_SCAN) {
         t.title = TR(STR_SYNCSCR_SCAN);
         t.moving = seen;
-        if (lib->scanning && lib->scan_total > 0) {
-            t.permille = permille(lib->scan_done, lib->scan_total);
-            snprintf(big, sizeof(big), "%d%%", t.permille / 10);
-        }
+        if (lib->scanning && lib->scan_total > 0)
+            t.percent = permille(lib->scan_done, lib->scan_total) / 10;
         t.note = TR(STR_SYNCSCR_SCAN_NOTE);
     } else {
         int done = stage == SYNC_DONE;
         int part = ui->sync.end_part;
         t.title = TR(done ? STR_SYNCSCR_DONE : STR_SYNCSCR_STOPPED);
-        t.warn = !done;
-        t.icon = done ? LV_SYMBOL_OK : LV_SYMBOL_WARNING;
-        t.permille = done ? 1000 : part > 0 ? part : 0;
+        t.ring = done ? UI_RING_DONE : UI_RING_STOPPED;
+        t.percent = done ? 100 : part >= 0 ? part / 10 : -1;
+        if (!done && part < 0) t.count = copied;
+        t.caption = TR(STR_SYNCSCR_FILES_CAPTION);
         t.note = TR(done ? STR_SYNCSCR_DONE_NOTE : STR_SYNCSCR_STOPPED_NOTE);
         t.button = TR(STR_SYNCSCR_CLOSE);
     }
-    /* Without a percentage, the count is already inside the ring. */
-    if (t.caption[0]) snprintf(amount, sizeof(amount), "%s", sizes);
-    else snprintf(amount, sizeof(amount), "%s \xC2\xB7 %s", files, sizes);
     sync_screen_set(ui->sync.screen, &t);
 }
 

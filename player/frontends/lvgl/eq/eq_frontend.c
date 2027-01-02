@@ -107,7 +107,7 @@ const char *ui_eq_message(const EqBackend *b) {
     const MfView *v = mf_view(g_eq_client);
     if (v && v->eq.present && v->eq.message[0])
         return i18n_localize(v->eq.message, loc, sizeof(loc));
-    return ui_eq_available(b) ? TR(STR_EQ_HW_READY) : TR(STR_EQ_HW_UNAVAILABLE);
+    return ui_eq_available(b) ? "" : TR(STR_EQ_HW_UNAVAILABLE);
 }
 
 int ui_eq_has_stock(const EqBackend *b) {

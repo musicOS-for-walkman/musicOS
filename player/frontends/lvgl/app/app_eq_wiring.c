@@ -10,6 +10,10 @@
 #include "frontends/lvgl/app/app_runtime.h"
 #include "frontends/lvgl/eq/eq_frontend.h"
 #include "frontends/lvgl/ui/ui.h"
+#include "shared/eq_profile.h"
+#include "shared/pathcfg.h"
+
+#include <stdio.h>
 
 static void eq_on_close_cb(void *ctx) {
     ui_page_leave((PlayerUI *)ctx);
@@ -34,6 +38,10 @@ static double eq_comp_read(void *ctx, double want_db) {
     return ui_eq_applied_comp_db(NULL);
 }
 
+static void eq_settings_cb(void *ctx, const char *page) {
+    player_ui_open_settings((PlayerUI *)ctx, page);
+}
+
 static void ensure_eq(PlayerUI *ui) {
     if (!ui || ui->eq) return;
     EqHooks hooks = {
@@ -41,6 +49,7 @@ static void ensure_eq(PlayerUI *ui) {
         .on_toast = app_settings_on_toast,
         .apply_gate = eq_gate_noop,
         .on_compensation = eq_comp_read,
+        .on_settings = eq_settings_cb,
         .ctx = ui,
     };
     ui->eq = eq_ui_create(ui->content, &ui->fonts, &hooks);
@@ -50,7 +59,22 @@ static void ensure_eq(PlayerUI *ui) {
     }
 }
 
-void player_ui_open_eq(PlayerUI *ui) {
+const char *app_eq_profile_name(PlayerUI *ui) {
+    /* The page knows it once it exists; before that active.conf does. */
+    static char name[EQ_PROFILE_NAME_MAX + 1];
+    static int read;
+    if (ui->eq) return eq_ui_profile_name(ui->eq);
+    if (!read) {
+        char dir[512], id[sizeof(((EqProfileInfo *)0)->id)];
+        snprintf(dir, sizeof(dir), "%s/eq", music_config_dir());
+        if (eq_profile_store_active_load(dir, id, sizeof(id), name, sizeof(name)) != 0)
+            name[0] = 0;
+        read = 1;
+    }
+    return name;
+}
+
+static void open_eq(PlayerUI *ui, int full) {
     if (!ui) return;
     ensure_eq(ui);
     if (!ui->eq) return;
@@ -67,9 +91,12 @@ void player_ui_open_eq(PlayerUI *ui) {
 
     int was_open = eq_ui_is_open(ui->eq);
     if (!was_open) ui_page_enter(ui);
-    eq_ui_open(ui->eq);
+    eq_ui_open(ui->eq, full);
     ui_refresh_status(ui);
 }
+
+void player_ui_open_eq(PlayerUI *ui) { open_eq(ui, 0); }
+void player_ui_open_eq_full(PlayerUI *ui) { open_eq(ui, 1); }
 
 void player_ui_debug_eq(PlayerUI *ui, const char *state) {
     if (!ui) return;

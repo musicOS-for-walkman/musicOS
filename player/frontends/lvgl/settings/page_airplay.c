@@ -16,42 +16,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-static lv_obj_t *ap_card(lv_obj_t *parent, int x, int y, int w, int h) {
-    lv_obj_t *o = ui_obj_new(parent, x, y, w, h);
-    lv_obj_set_style_bg_color(o, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(o, 16, 0);
-    lv_obj_set_style_border_width(o, 1, 0);
-    lv_obj_set_style_border_color(o, C_LINE, 0);
-    lv_obj_set_style_border_opa(o, LV_OPA_COVER, 0);
-    return o;
-}
-
-static lv_obj_t *ap_button(SettingsUI *s, lv_obj_t *parent, int x, int y,
-                           int w, int h, const char *text, int filled,
-                           lv_event_cb_t cb, void *user) {
-    lv_obj_t *b = ui_obj_new(parent, x, y, w, h);
-    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(b);
-    lv_obj_set_style_radius(b, 14, 0);
-    if (filled) {
-        lv_obj_set_style_bg_color(b, C_STRONG, 0);
-        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-    } else {
-        lv_obj_set_style_bg_color(b, C_ELEV, 0);
-        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(b, 1, 0);
-        lv_obj_set_style_border_color(b, C_LINE, 0);
-        lv_obj_set_style_border_opa(b, LV_OPA_COVER, 0);
-    }
-    ui_style_pressed(b, C_HOVER);
-    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user);
-    lv_obj_t *l = ui_label_new(b, text, s->fonts->text_sm,
-                               filled ? C_BG : C_TEXT, 0, 0);
-    lv_obj_center(l);
-    return b;
-}
-
 static const char *ap_state_label(const SettingsUI *s) {
     const SettingsAirplayStatus *a = &s->airplay;
     if (!a->available) return TR(STR_AP_SVC_NOT_READY);
@@ -253,12 +217,8 @@ static int ap_pin_confirm(void *ctx, const char *text, char *err, size_t errn) {
 
 static void ap_open_pin_pad(SettingsUI *s, const char *name) {
     if (!s) return;
-    if (!s->airplay_pin_pad) {
-        lv_obj_t *layer = ui_obj_new(s->overlay, 0, UI_HEADER_H,
-                                     UI_SCREEN_W, UI_BODY_H);
-        lv_obj_clear_flag(layer, LV_OBJ_FLAG_CLICKABLE);
-        s->airplay_pin_pad = ui_textpad_create(layer, s->fonts);
-    }
+    if (!s->airplay_pin_pad)
+        s->airplay_pin_pad = ui_textpad_create(s->overlay, s->fonts);
     if (!s->airplay_pin_pad) return;
     UiTextPadConfig cfg;
     memset(&cfg, 0, sizeof(cfg));
@@ -309,74 +269,36 @@ static void ap_dev_row_cb(lv_event_t *e) {
 /* ---- Modals & Details Sheet (mirroring page_bt.c) --------------------- */
 
 static void ap_details_panel(SettingsUI *s) {
-    lv_obj_t *sheet = s->airplay_sheet =
-        ui_obj_new(s->overlay, 0, UI_FROM_BOTTOM(452), UI_SCREEN_W, 452);
-    lv_obj_set_style_bg_color(sheet, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(sheet, 18, 0);
-    lv_obj_set_style_border_width(sheet, 1, 0);
-    lv_obj_set_style_border_color(sheet, C_LINE, 0);
-    lv_obj_set_style_border_opa(sheet, LV_OPA_COVER, 0);
-
-    lv_obj_t *handle = ui_obj_new(sheet, 222, 10, 36, 4);
-    lv_obj_set_style_bg_color(handle, C_TRACK, 0);
-    lv_obj_set_style_bg_opa(handle, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(handle, LV_RADIUS_CIRCLE, 0);
-
-    ui_label_new(sheet, TR(STR_AP_CONN_DETAILS), s->fonts->text_lg, C_STRONG, 24, 28);
-    lv_obj_t *sub = ui_label_new(
-        sheet,
-        s->airplay.current_name[0] ? s->airplay.current_name : TR(STR_AP_DEVICE_FALLBACK),
-        s->fonts->text_sm, C_DIM, 24, 62);
-    ui_label_dot(sub, 432, 26, LV_TEXT_ALIGN_LEFT);
-
-    ui_label_new(sheet, TR(STR_AP_AUDIO_CODEC), s->fonts->text_base, C_DIM, 24, 104);
-    ui_label_new(sheet, s->airplay.codec[0] ? s->airplay.codec : "ALAC",
-                 s->fonts->text_base, C_TEXT, 200, 104);
-
-    ui_label_new(sheet, TR(STR_AP_SAMPLE_RATE), s->fonts->text_base, C_DIM, 24, 144);
-    lv_obj_t *rate = ui_label_new(sheet, "", s->fonts->text_base, C_TEXT, 200, 144);
-    lv_label_set_text_fmt(rate, "%d Hz / 16 bit",
-                          s->airplay.sample_rate ? s->airplay.sample_rate : 44100);
-
-    ui_label_new(sheet, TR(STR_AP_DEVICE_ADDR), s->fonts->text_base, C_DIM, 24, 184);
-    char addr[64];
+    char rate[32], addr[64];
+    snprintf(rate, sizeof(rate), "%d Hz / 16 bit",
+             s->airplay.sample_rate ? s->airplay.sample_rate : 44100);
     if (s->airplay.current_ip[0])
         snprintf(addr, sizeof(addr), "%s:%d", s->airplay.current_ip,
                  s->airplay.current_port ? s->airplay.current_port : 7000);
     else
         snprintf(addr, sizeof(addr), "--");
-    ui_label_new(sheet, addr, s->fonts->text_base, C_TEXT, 200, 184);
-
-    ui_label_new(sheet, TR(STR_AP_STREAM_STATE), s->fonts->text_base, C_DIM, 24, 224);
-    ui_label_new(sheet, s->airplay.streaming ? TR(STR_AP_STATE_STREAMING) : TR(STR_AP_STATE_STANDBY),
-                 s->fonts->text_base, C_TEXT, 200, 224);
-
-    ap_button(s, sheet, 24, 330, 204, 48, TR(STR_AP_DISCONNECT_BTN), 0, ap_disconnect_cb, s);
-    ap_button(s, sheet, 252, 330, 204, 48, TR(STR_AP_DONE), 1, ap_details_cb, s);
+    const UiFact facts[] = {
+        { TR(STR_AP_AUDIO_CODEC), s->airplay.codec[0] ? s->airplay.codec : "ALAC", NULL },
+        { TR(STR_AP_SAMPLE_RATE), rate, NULL },
+        { TR(STR_AP_DEVICE_ADDR), addr, NULL },
+        { TR(STR_AP_STREAM_STATE), TR(s->airplay.streaming ? STR_AP_STATE_STREAMING
+                                                           : STR_AP_STATE_STANDBY), NULL },
+    };
+    s->airplay_sheet = ui_facts_sheet(
+        s->overlay, s->fonts, TR(STR_AP_CONN_DETAILS),
+        s->airplay.current_name[0] ? s->airplay.current_name : TR(STR_AP_DEVICE_FALLBACK),
+        facts, 4, TR(STR_AP_DISCONNECT_BTN), ap_disconnect_cb,
+        TR(STR_AP_DONE), ap_details_cb, s);
 }
 
 static void ap_connecting_modal(SettingsUI *s) {
-    lv_obj_t *ov = s->airplay_modal =
-        ui_obj_new(s->overlay, 0, 0, UI_SCREEN_W, UI_CONTENT_H);
-    lv_obj_set_style_bg_color(ov, C_SCRIM, 0);
-    lv_obj_set_style_bg_opa(ov, LV_OPA_70, 0);
-    lv_obj_t *panel = ap_card(ov, 60, 220 + UI_PANEL_EXTRA / 2, 360, 260);
-
-    (void)ui_airplay_icon_new(panel, 36, C_ACCENT, (360 - 36) / 2, 26);
-
-    lv_obj_t *t = ui_label_new(panel, TR(STR_AP_CONNECTING_TITLE), s->fonts->text_lg,
-                               C_STRONG, 0, 86);
-    lv_obj_set_width(t, 360);
-    lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
-
     const char *who = s->airplay_target_name[0] ? s->airplay_target_name
                     : (s->airplay.current_name[0] ? s->airplay.current_name
                                                   : TR(STR_AP_DEVICE_FALLBACK));
-    lv_obj_t *dn = ui_label_new(panel, who, s->fonts->text_base, C_TEXT, 20, 126);
-    ui_label_dot(dn, 320, 30, LV_TEXT_ALIGN_CENTER);
-
-    ap_button(s, panel, 24, 196, 312, 44, TR(STR_CLOSE), 0, ap_modal_close_cb, s);
+    const UiChoice close = { TR(STR_CLOSE), UI_BTN_OUTLINE, ap_modal_close_cb, NULL };
+    s->airplay_modal = ui_choice_open(s->overlay, s->fonts,
+                                      TR(STR_AP_CONNECTING_TITLE), who, &close, 1,
+                                      NULL, s);
 }
 
 /* ---- Page Builder & Refresh ------------------------------------------- */
@@ -384,53 +306,45 @@ static void ap_connecting_modal(SettingsUI *s) {
 void build_airplay(SettingsUI *s) {
     const SettingsAirplayStatus *a = &s->airplay;
     s->airplay_rendered = *a;
-    int y = 12;
+    int y = 0;
 
     y = add_section(s, y, TR(STR_AP_SEC_HEADER));
-    SettingsRow sw_row = add_row(s, y, 96, UI_ICON_AIRPLAY, TR(STR_AP_SENDER),
+    SettingsRow sw_row = add_row(s, &y, NULL, TR(STR_AP_SENDER),
                                  ap_state_label(s), NULL, 0, NULL, NULL);
-    ui_label_dot(sw_row.title, 260, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(sw_row.sub, 300, 26, LV_TEXT_ALIGN_LEFT);
     s->pg.airplay.enable_sw = settings_make_switch(s, &sw_row, a->enabled,
                                                    ap_enable_sw_cb);
     if (!a->available)
         lv_obj_add_state(s->pg.airplay.enable_sw, LV_STATE_DISABLED);
-    y += 104;
 
     if (a->error[0] && !s->airplay_error_dismissed) {
         char err_buf[256];
-        lv_obj_t *err = ap_card(s->host, 24, y, 432, 92);
-        ui_label_new(err, TR(STR_AP_CONN_FAILED), s->fonts->text_base, C_WARN, 16, 12);
-        lv_obj_t *txt = ui_label_new(err, i18n_localize(a->error, err_buf, sizeof(err_buf)),
-                                     s->fonts->text_xs, C_DIM, 16, 44);
-        ui_label_dot(txt, 210, 36, LV_TEXT_ALIGN_LEFT);
-        ap_button(s, err, 238, 24, 80, 42, TR(STR_CLOSE), 0, ap_error_close_cb, s);
-        ap_button(s, err, 326, 24, 90, 42, TR(STR_RETRY), 1, ap_retry_cb, s);
-        y += 108;
+        UiSummary c = ui_summary(s->host, y + UI_GAP, s->fonts, NULL,
+                                 TR(STR_AP_CONN_FAILED),
+                                 i18n_localize(a->error, err_buf, sizeof(err_buf)));
+        lv_obj_set_style_text_color(c.title, C_WARN, 0);
+        ui_summary_actions(&c, s->fonts, TR(STR_CLOSE), ap_error_close_cb,
+                           TR(STR_RETRY), ap_retry_cb, s);
+        y += c.h + UI_GAP;
     }
 
     if (a->enabled && a->connected) {
-        lv_obj_t *card = ap_card(s->host, 24, y, 432, 160);
-        ui_airplay_icon_new(card, 32, C_ACCENT, 22, 22);
-        lv_obj_t *n = ui_label_new(
-            card, a->current_name[0] ? a->current_name : TR(STR_AP_DEVICE_FALLBACK),
-            s->fonts->text_lg, C_STRONG, 76, 16);
-        ui_label_dot(n, 336, 32, LV_TEXT_ALIGN_LEFT);
-        lv_obj_t *line = ui_label_new(card, "", s->fonts->text_sm, C_DIM, 76, 52);
-        lv_label_set_text_fmt(line, "AirPlay 2 · %s %d Hz",
-                              a->codec[0] ? a->codec : "ALAC",
-                              a->sample_rate ? a->sample_rate : 44100);
-        ap_button(s, card, 20, 94, 194, 50, TR(STR_DISCONNECT), 0, ap_disconnect_cb, s);
-        ap_button(s, card, 222, 94, 194, 50, TR(STR_AP_DETAILS_BTN), 0, ap_details_cb, s);
-        y += 176;
+        char line[96];
+        snprintf(line, sizeof(line), "AirPlay 2 · %s %d Hz",
+                 a->codec[0] ? a->codec : "ALAC",
+                 a->sample_rate ? a->sample_rate : 44100);
+        UiSummary c = ui_summary(
+            s->host, y + UI_GAP, s->fonts, UI_ICON_AIRPLAY,
+            a->current_name[0] ? a->current_name : TR(STR_AP_DEVICE_FALLBACK), line);
+        ui_summary_actions(&c, s->fonts, TR(STR_DISCONNECT), ap_disconnect_cb,
+                           TR(STR_AP_DETAILS_BTN), ap_details_cb, s);
+        y += c.h + UI_GAP;
     }
 
     if (a->enabled) {
         y = add_section(s, y, TR(STR_AP_AVAIL_DEVICES));
-        add_row(s, y, 80, LV_SYMBOL_REFRESH,
+        add_row(s, &y, LV_SYMBOL_REFRESH,
                 a->scanning ? TR(STR_AP_SCANNING) : TR(STR_AP_SCAN_NEARBY),
                 NULL, NULL, 0, ap_scan_cb, s);
-        y += 88;
 
         if (a->device_count == 0) {
             const char *empty_msg = a->scanning
@@ -438,7 +352,7 @@ void build_airplay(SettingsUI *s) {
                                         : ((s->wifi.available && !s->wifi.connected)
                                                ? TR(STR_AP_EMPTY_NO_WIFI)
                                                : TR(STR_AP_EMPTY_NONE));
-            SettingsRow er = add_row(s, y, 80, NULL, empty_msg, NULL, NULL, 0, NULL, NULL);
+            SettingsRow er = add_row(s, &y, NULL, empty_msg, NULL, NULL, 0, NULL, NULL);
             lv_obj_set_style_text_color(er.title, C_DIM, 0);
         } else {
             for (int i = 0; i < a->device_count && i < SETTINGS_AIRPLAY_MAX; i++) {
@@ -453,7 +367,7 @@ void build_airplay(SettingsUI *s) {
 
                 const char *val = d->connected ? TR(STR_CONNECTED)
                                 : d->is_airplay2 ? "AirPlay 2" : "AirPlay";
-                SettingsRow dr = add_row(s, y, 88, UI_ICON_AIRPLAY,
+                SettingsRow dr = add_row(s, &y, UI_ICON_AIRPLAY,
                                          d->name[0] ? d->name : d->id,
                                          dsub, val, 1, ap_dev_row_cb, s);
                 lv_obj_set_user_data(dr.row, (void *)(intptr_t)i);
@@ -461,7 +375,6 @@ void build_airplay(SettingsUI *s) {
                     lv_obj_set_style_image_recolor(dr.icon, C_ACCENT, 0);
                     lv_obj_set_style_text_color(dr.value, C_ACCENT, 0);
                 }
-                y += 88;
             }
         }
     }

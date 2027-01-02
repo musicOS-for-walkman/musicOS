@@ -98,25 +98,19 @@ static void pull_relayout(Pull *p) {
     double pull = p->value;
     if (pull < -1) pull = -1;
     if (pull > 1) pull = 1;
-    double e = pull > 0 ? pull : 0;
+    /* `down` is how far the sheet has travelled down, `m` how far up; every
+     * part follows the sheet, so nothing overtakes the finger. */
+    double down = pull > 0 ? pow(pull, 1.5) : 0;
     double m = pull < 0 ? -pull : 0;
-
-    int cover_size = 168 + (int)(280.0 * e * e);
+    int cover_size = (int)(UI_COVER_COMPACT +
+                           (UI_COVER_EXPANDED - UI_COVER_COMPACT) * down -
+                           (UI_COVER_COMPACT - UI_COVER_MINI) * m + 0.5);
 
     cover_art_layout(p->p.cover, cover_size);
-    nowplaying_set_pull(p->p.nowplaying, pull, cover_size);
+    const int cover_y = 8 - (int)(4.0 * (down + m) + 0.5);
+    lv_obj_set_y(cover_art_obj(p->p.cover), cover_y);
+    nowplaying_set_pull(p->p.nowplaying, pull, cover_size, cover_y);
     quick_menu_set_pull(p->p.quick, pull, pull_is_moving(p));
-
-    /* Push the whole player block up in lockstep with the quick menu. The
-     * quick menu's black backdrop is only a background; it must not be used to
-     * cover upper content that is still in place. Once the player has slid
-     * under the mini row it is hidden. */
-    int player_push = (int)(UI_QUICK_SPAN_MINI * m);
-    lv_obj_set_pos(p->p.player_layer, 0, -player_push);
-
-    /* The player block slides under the mini row and is hidden once it has
-     * fully arrived. */
-    ui_set_hidden(p->p.player_layer, m >= 0.995);
     mini_player_set_pull(p->p.mini, pull);
 
     if (p->p.on_layout) p->p.on_layout(p->p.ctx);
@@ -701,8 +695,6 @@ static void pull_content_cb(lv_event_t *e) {
 }
 
 /* ------------------------------------------------------------------ */
-
-/* ------------------------------------------------------------------ */
 /* public API                                                          */
 /* ------------------------------------------------------------------ */
 
@@ -750,6 +742,11 @@ void pull_set(Pull *p, double value) {
     p->animating = 0;
     p->value = value;
     pull_relayout(p);
+}
+
+void pull_step(Pull *p) {
+    if (!p) return;
+    snap_pull_to_vel(p, nearest_breakpoint(p->value) ? 0 : -1, 0.0);
 }
 
 int pull_take_suppress_click(Pull *p) {

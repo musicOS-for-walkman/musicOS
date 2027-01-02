@@ -32,6 +32,8 @@
 #define SCR_W (UI_SCREEN_W * ui_scale())
 #define SCR_H (UI_SCREEN_H * ui_scale())
 #define SLOTS 64
+#define STALE_MS  100.0
+#define SCROLL_MS 150.0   /* no rows are retaken until a scroll is this old */
 
 typedef struct {
     lv_obj_t *obj;
@@ -42,7 +44,10 @@ typedef struct {
     int ext_x, ext_y;
     int w, h;
     uint8_t *buf;
-    int dirty;      /* CPU snapshot needs (re)upload */
+    int dirty;      /* retake at once: gpu_panel_mark() */
+    int stale;      /* LVGL repainted here: retake, at most every STALE_MS */
+    int shown;      /* drawn in the last frame, at `at` */
+    lv_area_t at;
     int uploaded;   /* texture holds the current buf */
     int pressed_seen; /* LV_STATE_PRESSED on this child or a descendant */
     double last;
@@ -57,11 +62,9 @@ static int g_sheet;
 static int g_hide_host;
 static unsigned g_header_tex;
 static int g_header_tex_w, g_header_tex_h, g_header_w, g_header_h;
-static int g_header_ext_x, g_header_ext_y;
+static int g_header_ext_x, g_header_ext_y, g_header_dirty, g_header_pressed_seen;
 static uint8_t *g_header_buf;
 static double g_header_last;
-static int g_header_dirty;
-static int g_header_pressed_seen;
 static int g_ready;
 static unsigned g_prog, g_vbo, g_hdr_tex;
 /* EGL context generation the GL names above were created in.  A mem suspend
@@ -75,6 +78,12 @@ static double g_last;
 static int g_reset_pending;
 static int g_debug_quads = -1;
 static Slot g_s[SLOTS];
+/* A panel at rest draws nothing: LVGL reports every area it would repaint. */
+static int g_need_frame, g_header_stale;
+static int g_strip_stale;     /* status bar band */
+static int g_taking;          /* taking a picture reports repaints, too */
+static lv_area_t g_header_at;
+static double g_scroll_ms;
 
 static const char *VS =
     "attribute vec2 a_pos;\n"
@@ -91,6 +100,43 @@ static const char *FS =
     "    vec4 t = texture2D(u_tex, u_uvr.xy + v_uv * u_uvr.zw);\n"
     "    gl_FragColor = vec4(t.bgr, t.a);\n"
     "}\n";
+
+static int touches(const lv_area_t *a, const lv_area_t *b)
+{
+    return a->x1 <= b->x2 && b->x1 <= a->x2 && a->y1 <= b->y2 && b->y1 <= a->y2;
+}
+
+/* Compares with where things were drawn, never with the widgets: they may be
+ * on their way out when this runs. */
+static void repaint_cb(lv_event_t *e)
+{
+    const lv_area_t *a = (const lv_area_t *)lv_event_get_param(e);
+    if (!g_ready || g_taking || !a) return;
+    g_need_frame = 1;
+    if (a->y1 < g_hdr_h) g_strip_stale = 1;
+    if (touches(a, &g_header_at)) g_header_stale = 1;
+    for (int i = 0; i < SLOTS; i++)
+        if (g_s[i].obj && g_s[i].shown && touches(a, &g_s[i].at)) g_s[i].stale = 1;
+}
+
+static int due_now(void)
+{
+    return g_need_frame || g_hdr_pending || g_reset_pending || overlay_tex_visible();
+}
+
+/* Something changed, or the waiting time of a row is over. */
+static int frame_due(double now_ms)
+{
+    if (due_now()) return 1;
+    if (now_ms - g_scroll_ms < SCROLL_MS) return 0;
+    if (g_header && g_header_stale && now_ms - g_header_last >= STALE_MS) return 1;
+    for (int i = 0; i < SLOTS; i++) {
+        const Slot *s = &g_s[i];
+        if (s->obj && s->shown &&
+            (s->dirty || (s->stale && now_ms - s->last >= STALE_MS))) return 1;
+    }
+    return 0;
+}
 
 static void quad(float x, float y, float w, float h)
 {
@@ -115,8 +161,16 @@ static void draw_tex(unsigned tex, float x, float y, float w, float h)
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 }
 
-/* Debug aid: mark a snapshot quad's top-left corner so a screenshot tells
- * whether the quad or the pixels inside it are misplaced. */
+static void bind_linear(unsigned tex)
+{
+    glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+}
+
+/* Debug aid: a dot at each quad's corner: is the quad or its content off? */
 static void debug_mark(float x, float y)
 {
     glEnable(0x0C11);                       /* GL_SCISSOR_TEST */
@@ -126,55 +180,40 @@ static void debug_mark(float x, float y)
     glDisable(0x0C11);
 }
 
+/* A copy of `obj` without row padding; 0 when there was no memory for it. */
+static int take(lv_obj_t *obj, uint8_t **pixels, int *w, int *h, int *ext_x,
+                int *ext_y)
+{
+    lv_obj_update_layout(obj);      /* what this moves does count */
+    g_taking = 1;
+    lv_draw_buf_t *buf = lv_snapshot_take(obj, LV_COLOR_FORMAT_ARGB8888);
+    g_taking = 0;
+    if (!buf) return 0;
+    const size_t row = (size_t)buf->header.w * 4;
+    uint8_t *copy = malloc(row * buf->header.h);
+    if (copy) {
+        for (size_t y = 0; y < buf->header.h; y++)
+            memcpy(copy + y * row, buf->data + y * buf->header.stride, row);
+        free(*pixels);
+        *pixels = copy;
+        *w = (int)buf->header.w;
+        *h = (int)buf->header.h;
+        *ext_x = (*w - (int)lv_obj_get_width(obj)) / 2;
+        *ext_y = (*h - (int)lv_obj_get_height(obj)) / 2;
+    }
+    lv_draw_buf_destroy(buf);
+    return copy != NULL;
+}
+
 static void header_snapshot(void)
 {
-    if (!g_header) return;
-    lv_draw_buf_t *buf = lv_snapshot_take(g_header, LV_COLOR_FORMAT_ARGB8888);
-    if (!buf) return;
-    int w = (int)buf->header.w, h = (int)buf->header.h;
-    int stride = (int)buf->header.stride;
-    uint8_t *copy = malloc((size_t)w * h * 4);
-    if (!copy) {
-        lv_draw_buf_destroy(buf);
-        return;
-    }
-    for (int y = 0; y < h; y++)
-        memcpy(copy + (size_t)y * w * 4, buf->data + (size_t)y * stride,
-               (size_t)w * 4);
-    lv_draw_buf_destroy(buf);
-    free(g_header_buf);
-    g_header_buf = copy;
-    g_header_w = w;
-    g_header_h = h;
-    g_header_ext_x = (w - (int)lv_obj_get_width(g_header)) / 2;
-    g_header_ext_y = (h - (int)lv_obj_get_height(g_header)) / 2;
-    g_header_last = 0;
-    g_header_dirty = 1;
+    if (take(g_header, &g_header_buf, &g_header_w, &g_header_h, &g_header_ext_x,
+             &g_header_ext_y)) g_header_dirty = 1;
 }
 
 static void slot_snapshot(Slot *s)
 {
-    lv_draw_buf_t *buf = lv_snapshot_take(s->obj, LV_COLOR_FORMAT_ARGB8888);
-    if (!buf) return;
-    int w = (int)buf->header.w, h = (int)buf->header.h;
-    int stride = (int)buf->header.stride;
-    uint8_t *copy = malloc((size_t)w * h * 4);
-    if (!copy) {
-        lv_draw_buf_destroy(buf);
-        return;
-    }
-    for (int y = 0; y < h; y++)
-        memcpy(copy + (size_t)y * w * 4, buf->data + (size_t)y * stride,
-               (size_t)w * 4);
-    lv_draw_buf_destroy(buf);
-    free(s->buf);
-    s->buf = copy;
-    s->w = w;
-    s->h = h;
-    s->ext_x = (w - (int)lv_obj_get_width(s->obj)) / 2;
-    s->ext_y = (h - (int)lv_obj_get_height(s->obj)) / 2;
-    s->dirty = 1;
-    s->uploaded = 0;
+    if (take(s->obj, &s->buf, &s->w, &s->h, &s->ext_x, &s->ext_y)) s->uploaded = 0;
 }
 
 static Slot *slot_for(lv_obj_t *obj)
@@ -193,10 +232,18 @@ static void slot_release(Slot *s)
     memset(s, 0, sizeof *s);
 }
 
+void gpu_panel_mark(const lv_obj_t *obj)
+{
+    if (!g_ready) return;
+    while (obj && lv_obj_get_parent(obj) != g_host) obj = lv_obj_get_parent(obj);
+    for (int i = 0; obj && i < SLOTS; i++)
+        if (g_s[i].obj == obj) g_s[i].dirty = 1;
+}
+
 void gpu_panel_invalidate(void)
 {
     for (int i = 0; i < SLOTS; i++) g_s[i].dirty = 1;
-    g_header_dirty = 1;
+    g_need_frame = g_header_stale = 1;
 }
 
 void gpu_panel_reset(void)
@@ -235,11 +282,7 @@ int gpu_panel_open(lv_obj_t *host, lv_obj_t *header, const UiFonts *fonts,
     }
 
     glGenTextures(1, &g_hdr_tex);
-    glBindTexture(GL_TEXTURE_2D, g_hdr_tex);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    bind_linear(g_hdr_tex);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SCR_W, g_hdr_h > 0 ? g_hdr_h : 1,
                  0, GL_RGBA, GL_UNSIGNED_BYTE, hdr);
 
@@ -248,6 +291,10 @@ int gpu_panel_open(lv_obj_t *host, lv_obj_t *header, const UiFonts *fonts,
     memset(g_s, 0, sizeof g_s);
     g_header_pressed_seen = 0;
     g_last = 0;
+    g_scroll_ms = -SCROLL_MS;
+    g_need_frame = g_header_stale = 1;
+    g_strip_stale = 0;
+    lv_display_add_event_cb(display_lv(), repaint_cb, LV_EVENT_INVALIDATE_AREA, NULL);
     if (g_debug_quads < 0)
         g_debug_quads = getenv("PANEL_DEBUG_QUADS") ? 1 : 0;
     g_ctx_gen = present_context_gen();
@@ -273,11 +320,7 @@ static int bg_capture(void)
         rc = -1;
     } else {
         if (!g_bg_tex) glGenTextures(1, &g_bg_tex);
-        glBindTexture(GL_TEXTURE_2D, g_bg_tex);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        bind_linear(g_bg_tex);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, SCR_W, SCR_H, 0, GL_RGBA,
                      GL_UNSIGNED_BYTE, fb);
     }
@@ -309,6 +352,7 @@ int gpu_panel_is_sheet(void) { return g_ready && g_sheet; }
 void gpu_panel_close(void)
 {
     if (!g_ready) return;
+    lv_display_remove_event_cb_with_user_data(display_lv(), repaint_cb, NULL);
     int ctx_ok = present_context_gen() == g_ctx_gen;
     if (ctx_ok && present_gpu_begin() == 0) {
         overlay_tex_release_gl();
@@ -324,9 +368,8 @@ void gpu_panel_close(void)
         if (g_prog) glDeleteProgram(g_prog);
         if (g_vbo) glDeleteBuffers(1, &g_vbo);
         g_hdr_tex = g_bg_tex = g_prog = g_vbo = 0;
-        /* Hand the surface back in the state the LVGL presenter expects: the
-         * quad VBO must not stay bound, or the presenter's client-side
-         * vertex arrays become offsets into it and the GPU faults. */
+        /* As the LVGL presenter expects it: with the quad VBO still bound its
+         * client-side vertex arrays become offsets and the GPU faults. */
         glUseProgram(0);
         glBindBuffer(GL_ARRAY_BUFFER, 0);
         glBindTexture(GL_TEXTURE_2D, 0);
@@ -353,40 +396,51 @@ void gpu_panel_close(void)
 
 int gpu_panel_active(void) { return g_ready; }
 
-/* True when the scene still holds GL objects from a context that no longer
- * exists (mem suspend/resume).  Callers must stop the scene so it re-opens
- * against the new context: a frame drawn with the stale names only clears the
- * surface to black, and display_gpu_render() keeps LVGL from repainting. */
+/* A row that waits for STALE_MS counts as idle: the app loop still looks in. */
+int gpu_panel_idle(void)
+{
+    return g_ready && !due_now() && lv_anim_count_running() == 0;
+}
+
+int gpu_panel_strip_stale(void) { return g_strip_stale; }
+
+/* The GL objects belong to a context that is gone (mem suspend/resume).
+ * Callers stop the scene so that it re-opens: frames with the stale names are
+ * black, and display_gpu_render() keeps LVGL from repainting. */
 int gpu_panel_context_stale(void)
 {
     return g_ready && present_context_gen() != g_ctx_gen;
 }
 
-void gpu_panel_set_header(const void *bgra) { g_hdr_pending = (const uint8_t *)bgra; }
+void gpu_panel_set_header(const void *bgra)
+{
+    g_hdr_pending = (const uint8_t *)bgra;
+    g_strip_stale = 0;
+}
 
 int gpu_panel_frame(double now_ms)
 {
     if (!g_ready) return 0;
-    /* Never draw on the dead context: the scene layer stops us and re-opens
-     * with fresh objects on the next poll. */
+    /* Dead context: the scene layer re-opens us on the next poll. */
     if (present_context_gen() != g_ctx_gen) {
         /* The context is gone: drop the compositor's stale texture ids before
          * the scene layer re-opens us (P1-03). */
         overlay_tex_forget_gl();
         return 0;
     }
-    /* Panel off: the surface still belongs to the scene, but there is nothing
-     * to show; skip the 60 fps clear/draw/swap like gpu_home and the FFT
-     * visualizer do. */
-    if (display_is_paused()) return 0;
-    if (now_ms - g_last < 16.0) return 0;
+    /* Screen off: nothing to show, but draw once when it is back. */
+    if (display_is_paused()) {
+        g_need_frame = 1;
+        return 0;
+    }
+    if (now_ms - g_last < 16.0 || !frame_due(now_ms)) return 0;
     g_last = now_ms;
 
     if (!gl_common_frame_begin()) return 0;
     if (g_reset_pending) {
         g_reset_pending = 0;
         for (int i = 0; i < SLOTS; i++) slot_release(&g_s[i]);
-        g_header_dirty = 1;
+        g_header_dirty = g_header_stale = 1;
     }
     if (g_hdr_pending && g_hdr_h > 0) {
         glBindTexture(GL_TEXTURE_2D, g_hdr_tex);
@@ -408,6 +462,7 @@ int gpu_panel_frame(double now_ms)
     if (g_sheet && g_bg_tex)
         draw_tex(g_bg_tex, 0, 0, SCR_W, SCR_H);
     if (!g_host) {
+        g_need_frame = 0;
         gl_common_frame_end(now_ms);
         return 1;
     }
@@ -415,28 +470,24 @@ int gpu_panel_frame(double now_ms)
     lv_area_t ha;
     lv_obj_get_coords(g_host, &ha);
 
-    /* Re-snapshotting every visible widget at 10 Hz made a frame pay for a
-     * dozen LVGL renders at once; uploads were repeated every frame as well
-     * (12 x 176 KB).  Bound both: a couple of stale widgets per frame in
-     * round-robin order, and uploads only when the pixels changed. */
-    static int rr;
+    /* A dozen LVGL renders and uploads in one frame would show: two at most. */
     static int last_scroll;
     int scroll_y = (int)lv_obj_get_scroll_y(g_host);
     int scrolling = scroll_y != last_scroll;
     last_scroll = scroll_y;
-    int budget = scrolling ? 0 : 2;
+    if (scrolling) g_scroll_ms = now_ms;
+    int budget = now_ms - g_scroll_ms < SCROLL_MS ? 0 : 2;
+    int missing = 0;
 
     uint32_t n = lv_obj_get_child_count(g_host);
-    /* Free slots whose widget left the host before drawing: otherwise a new
-     * page with more children than free slots could not allocate any and the
-     * first frame after a page switch drew only part of the page. */
+    /* Free the slots of widgets that left first, or the first frame of a new
+     * page could run out of slots and draw only part of it. */
     for (int i = 0; i < SLOTS; i++) {
         Slot *s = &g_s[i];
         if (!s->obj) continue;
-        int still = 0;
-        for (uint32_t k = 0; k < n; k++)
-            if (lv_obj_get_child(g_host, (int32_t)k) == s->obj) { still = 1; break; }
-        if (!still) slot_release(s);
+        uint32_t k = 0;
+        while (k < n && lv_obj_get_child(g_host, (int32_t)k) != s->obj) k++;
+        if (k == n) slot_release(s);
     }
     if (g_sheet) {
         int cw = (int)(ha.x2 - ha.x1 + 1);
@@ -446,22 +497,24 @@ int gpu_panel_frame(double now_ms)
             glScissor((int)ha.x1, SCR_H - (int)ha.y2 - 1, cw, ch);
         }
     }
+    int was_shown[SLOTS];
+    for (int i = 0; i < SLOTS; i++) {
+        was_shown[i] = g_s[i].shown;
+        g_s[i].shown = 0;
+    }
     for (uint32_t i = 0; i < n; i++) {
         lv_obj_t *c = lv_obj_get_child(g_host, (int32_t)i);
         if (!c || lv_obj_has_flag(c, LV_OBJ_FLAG_HIDDEN)) continue;
         lv_area_t a;
         lv_obj_get_coords(c, &a);
         if (a.y2 < ha.y1 || a.y1 > ha.y2) continue;
-        /* A child taller than a few screens (a wrapped log/text block) would
-         * need a snapshot buffer of tens of megabytes; refuse it instead of
-         * allocating and drawing nothing. */
+        /* A child of a few screens (a wrapped log) would need tens of
+         * megabytes: refuse it. */
         if ((long)(a.x2 - a.x1 + 1) * (a.y2 - a.y1 + 1) > 1200000L) {
             static int warned;
-            if (!warned) {
-                warned = 1;
+            if (!warned++)
                 LOG_I("gpu-panel", "skipping oversized child %ldx%ld\n",
-                        (long)(a.x2 - a.x1 + 1), (long)(a.y2 - a.y1 + 1));
-            }
+                      (long)(a.x2 - a.x1 + 1), (long)(a.y2 - a.y1 + 1));
             continue;
         }
         Slot *s = slot_for(c);
@@ -470,32 +523,35 @@ int gpu_panel_frame(double now_ms)
             s->obj = c;
             s->pressed_seen = 0;
         }
-        /* Press feedback must not wait for the 10 Hz snapshot round-robin,
-         * which is why a normal tap (often <100 ms) used to show nothing. */
+        /* LVGL reports nothing for a row outside the view. */
+        if (!was_shown[s - g_s]) s->stale = 1;
+        /* Press feedback must not wait: a tap is often under 100 ms. */
         int pressed = ui_obj_pressed_deep(c);
         int press_changed = pressed != s->pressed_seen;
         if (press_changed) {
             s->pressed_seen = pressed;
             s->dirty = 1;
         }
-        /* Most settings rows are static.  Re-snapshotting every 100 ms kept
-         * two LVGL renders per frame running forever, which competed with
-         * scrolling on the single-core player.  500 ms is still fast enough
-         * for scan progress/storage numbers and cuts that CPU by 5x; press
-         * feedback and page changes still snapshot immediately. */
-        int want = !s->buf || s->dirty || now_ms - s->last >= 500.0;
+        int want = !s->buf || s->dirty ||
+                   (s->stale && now_ms - s->last >= STALE_MS);
         if (want && (!s->buf || budget > 0 || press_changed)) {
             if (s->buf && !press_changed) budget--;
             s->last = now_ms;
             slot_snapshot(s);
+            s->dirty = s->stale = 0;
         }
-        if (!s->buf) continue;
+        if (!s->buf) {
+            missing = 1;
+            continue;
+        }
         if (!s->tex || s->tex_w != s->w || s->tex_h != s->h || !s->uploaded) {
             gl_common_upload_rgba(&s->tex, &s->tex_w, &s->tex_h, s->w, s->h,
                                   s->buf, 1);
             s->uploaded = 1;
         }
-        s->dirty = 0;
+        s->shown = 1;
+        s->at = (lv_area_t){ a.x1 - s->ext_x, a.y1 - s->ext_y, a.x2 + s->ext_x,
+                             a.y2 + s->ext_y };
         draw_tex(s->tex, (float)(a.x1 - s->ext_x), (float)(a.y1 - s->ext_y),
                  (float)s->w, (float)s->h);
         if (g_debug_quads)
@@ -505,9 +561,7 @@ int gpu_panel_frame(double now_ms)
     if (g_sheet) glDisable(0x0C11);
     glDisable(GL_BLEND);
     if (g_hdr_h > 0) draw_tex(g_hdr_tex, 0, 0, SCR_W, (float)g_hdr_h);
-    /* Header buttons (back/close/gear) have the same pressed style as rows;
-     * snapshot the header as soon as one is touched instead of waiting for
-     * the 1 s refresh. */
+    /* Header buttons show a touch at once, like rows. */
     int hdr_pressed = g_header ? ui_obj_pressed_deep(g_header) : 0;
     int hdr_press_changed = hdr_pressed != g_header_pressed_seen;
     if (hdr_press_changed) {
@@ -515,8 +569,10 @@ int gpu_panel_frame(double now_ms)
         g_header_last = 0;
     }
     if (g_header && (!g_header_buf || hdr_press_changed ||
-                     (!scrolling && now_ms - g_header_last >= 1000.0))) {
+                     (budget && g_header_stale &&
+                      now_ms - g_header_last >= STALE_MS))) {
         header_snapshot();
+        g_header_stale = 0;
         g_header_last = now_ms;
     }
     if (g_header_buf) {
@@ -529,6 +585,7 @@ int gpu_panel_frame(double now_ms)
         }
         lv_area_t ha2;
         lv_obj_get_coords(g_header, &ha2);
+        g_header_at = ha2;
         glEnable(GL_BLEND);
         glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
         draw_tex(g_header_tex, (float)(ha2.x1 - g_header_ext_x),
@@ -536,6 +593,8 @@ int gpu_panel_frame(double now_ms)
                  (float)g_header_w, (float)g_header_h);
         glDisable(GL_BLEND);
     }
+    /* After the snapshots, so that they cannot ask for a frame themselves. */
+    g_need_frame = missing || budget <= 0;
     gl_common_frame_end(now_ms);
     return 1;
 }

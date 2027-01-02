@@ -53,6 +53,33 @@ void ui_human_size(long long bytes, char *out, size_t cap) {
     else snprintf(out, cap, "%lld B", bytes);
 }
 
+const char *browser_count_text(const char *fmt, int n) {
+    static char bufs[4][64];
+    static unsigned turn;
+    char *out = bufs[turn++ % 4], digits[16], number[24];
+    int len = snprintf(digits, sizeof(digits), "%d", n), k = 0;
+    for (int i = 0; i < len; i++) {
+        if (i && (len - i) % 3 == 0 && digits[i - 1] != '-') number[k++] = ',';
+        number[k++] = digits[i];
+    }
+    number[k] = 0;
+    const char *at = strstr(fmt, "%d");
+    int before = at ? (int)(at - fmt) : 0;
+    snprintf(out, sizeof(bufs[0]), "%.*s%s%s", before, fmt, number,
+             at ? at + 2 : "");
+    return out;
+}
+
+const char *browser_tracks_text(int n) {
+    return n == 1 ? TR(STR_BR_ONE_TRACK)
+                  : browser_count_text(TR(STR_BR_COUNT_TRACKS), n);
+}
+
+const char *browser_albums_text(int n) {
+    return n == 1 ? TR(STR_BR_ONE_ALBUM)
+                  : browser_count_text(TR(STR_BR_COUNT_ALBUMS), n);
+}
+
 void set_section(BrowserUI *b, const char *text) {
     snprintf(b->section_text, sizeof(b->section_text), "%s", text ? text : "");
 }

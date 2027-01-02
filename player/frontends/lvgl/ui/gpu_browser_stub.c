@@ -13,5 +13,8 @@ int gpu_browser_context_stale(void) { return 0; }
 int gpu_browser_frame(double now_ms) { (void)now_ms; return 0; }
 
 void gpu_browser_invalidate(void) {}
+void gpu_browser_mark(const lv_obj_t *extra) { (void)extra; }
+void gpu_browser_set_dim(int on) { (void)on; }
+int gpu_browser_idle(void) { return 1; }
 void gpu_browser_set_count(int count) { (void)count; }
 void gpu_browser_refresh_header(const void *bgra) { (void)bgra; }

@@ -231,6 +231,7 @@ int mp_input_poll(MpInputEvent *out) {
 }
 
 void mp_input_set_key_grab(bool on) { (void)on; }
+bool mp_input_key_down(int keycode) { (void)keycode; return false; }
 int  mp_input_fd(void) { return -1; }
 int  mp_input_key_fd(void) { return -1; }
 

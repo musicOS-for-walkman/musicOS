@@ -33,6 +33,7 @@
 #include "frontends/lvgl/page/pull.h"
 #include "frontends/lvgl/page/toast.h"
 #include "frontends/lvgl/ui/overlay_tex.h"
+#include "frontends/lvgl/ui/gpu_browser.h"
 #include "frontends/lvgl/ui/gpu_panel.h"
 #include "frontends/lvgl/ui/gpu_home.h"
 #include "frontends/lvgl/ui/gpu_scene.h"
@@ -139,8 +140,7 @@ int home_gpu_start(PlayerUI *ui)
     src.compact_album = parts.compact_album;
     src.compact_artist = parts.compact_artist;
     src.compact_format = parts.compact_format;
-    src.expanded_album = parts.expanded_album;
-    src.expanded_artist = parts.expanded_artist;
+    src.expanded_sub = parts.expanded_sub;
     for (int i = 0; i < 2; i++) {
         NowPlayingTitle t;
         nowplaying_gpu_title(ui->nowplaying, i, &t);
@@ -152,7 +152,8 @@ int home_gpu_start(PlayerUI *ui)
         src.title[i].mask_right = t.mask_right;
     }
     src.quick_layer = quick_menu_layer(ui->quick);
-    src.quick_header = quick_menu_header(ui->quick);
+    src.quick_grip = quick_menu_grip(ui->quick);
+    src.quick_word = quick_menu_word(ui->quick);
     src.quick_tiles = quick_menu_tiles(ui->quick);
     src.tile_count = quick_menu_tile_count(ui->quick);
     if (src.tile_count > QUICK_TILE_SLOTS) src.tile_count = QUICK_TILE_SLOTS;
@@ -184,11 +185,11 @@ void home_gpu_stop(PlayerUI *ui)
 }
 
 /* 1 when the active GPU scene has nothing to redraw, so the app loop can poll
- * slowly instead of at 3 ms.  Only the home scene can idle: the others always
- * have a moving cursor/highlight. */
+ * slowly instead of at 3 ms. */
 int player_ui_gpu_idle(const PlayerUI *ui) {
-    (void)ui;
-    return gpu_home_active() && gpu_home_idle();
+    return (ui && visualizer_ui_gpu_idle(ui->visualizer)) ||
+           (gpu_home_active() && gpu_home_idle()) || gpu_panel_idle() ||
+           gpu_browser_idle();
 }
 
 int player_ui_gpu_active(const PlayerUI *ui) {
@@ -292,8 +293,9 @@ int player_ui_gpu_frame(PlayerUI *ui, double now_ms) {
             bar_pressed_seen = bar_pressed;
             last_hdr = 0;
         }
-        double iv = (player_ui_status_animating() || bar_pressed) ? 33.0 : 1000.0;
-        if (last_hdr == 0 || now_ms - last_hdr >= iv) {
+        int moving = player_ui_status_animating() || bar_pressed;
+        if (last_hdr == 0 || (moving && now_ms - last_hdr >= 33.0) ||
+            (gpu_panel_strip_stale() && now_ms - last_hdr >= 1000.0)) {
             last_hdr = now_ms;
             if (display_lv()) {
                 overlay_tex_hide(1);

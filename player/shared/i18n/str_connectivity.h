@@ -165,16 +165,16 @@ I18N_ENTRY(STR_AP_EMPTY_NONE, "未发现设备，轻触上方扫描", "No device
 I18N_ENTRY(STR_AP_DEV_NEEDS_PW_FMT, "%s · 需要密码", "%s · Password required")
 I18N_ENTRY(STR_AP_DEV_HOME_ONLY_FMT, "%s · 仅家庭成员", "%s · Home members only")
 
-/* Web & Sync (page_web.c) */
+/* API & MCP (page_web.c) */
 I18N_ENTRY(STR_WEB_REMAINING_FMT, "剩余 %d:%02d", "%d:%02d left")
-I18N_ENTRY(STR_WEB_MODE_ERR, "无法切换 Web 服务模式", "Failed to switch Web service mode")
+I18N_ENTRY(STR_WEB_MODE_ERR, "无法切换 API & MCP 服务模式", "Failed to switch API & MCP service mode")
 I18N_ENTRY(STR_WEB_TOAST_LAN, "已开启局域网模式（纯 HTTP · 仅限可信局域网）", "LAN mode on (HTTP · trusted LAN only)")
 I18N_ENTRY(STR_WEB_TOAST_TUNNEL, "已开启仅 SSH 隧道模式（127.0.0.1）", "SSH tunnel mode on (127.0.0.1)")
-I18N_ENTRY(STR_WEB_TOAST_OFF, "Web 与同步服务已关闭", "Web & sync service disabled")
+I18N_ENTRY(STR_WEB_TOAST_OFF, "API & MCP 服务已关闭", "API & MCP service disabled")
 I18N_ENTRY(STR_WEB_HIGH_SEC_ERR, "无法保存高安全模式设置", "Failed to save high-security setting")
 I18N_ENTRY(STR_WEB_HIGH_SEC_ON, "已开启高安全模式（本机二次确认）", "High security on (device confirmation)")
 I18N_ENTRY(STR_WEB_HIGH_SEC_OFF, "已关闭本机二次确认，仅限可信局域网使用", "Device confirmation off; trusted LAN only")
-I18N_ENTRY(STR_WEB_ENABLE_FIRST, "请先启用 Web 服务", "Enable Web service first")
+I18N_ENTRY(STR_WEB_ENABLE_FIRST, "请先启用 API & MCP 服务", "Enable API & MCP service first")
 I18N_ENTRY(STR_WEB_PAIR_OPENED, "配对窗口已打开（5 分钟有效）", "Pairing open (valid for 5 min)")
 I18N_ENTRY(STR_WEB_PAIR_CLOSED, "配对窗口已关闭", "Pairing closed")
 I18N_ENTRY(STR_WEB_REVOKED_ALL, "已吊销全部浏览器会话与 Agent 令牌", "All browser sessions & Agent tokens revoked")

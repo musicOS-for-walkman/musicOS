@@ -107,7 +107,7 @@ static void log_row_cb(lv_event_t *e) {
 
 void build_logs(SettingsUI *s) {
     collect_logs(s);
-    int y = 12;
+    int y = 0;
     y = add_section(s, y, TR(STR_SET_LOGS_SEC));
     if (s->log_count == 0) {
         lv_obj_t *empty = ui_label_new(s->host, TR(STR_SET_LOGS_EMPTY),
@@ -124,10 +124,9 @@ void build_logs(SettingsUI *s) {
         log_size(size, value, sizeof(value));
         const char *name = strrchr(s->log_paths[i], '/');
         name = name ? name + 1 : s->log_paths[i];
-        SettingsRow r = add_row(s, y, 92, LV_SYMBOL_FILE, name,
+        SettingsRow r = add_row(s, &y, LV_SYMBOL_FILE, name,
                                 s->log_paths[i], value, 1, log_row_cb, s);
         lv_obj_set_user_data(r.row, (void *)(intptr_t)i);
-        y += 92;
     }
 }
 
@@ -167,12 +166,12 @@ static char *read_log_tail(const char *path, int *truncated) {
 }
 
 void build_log_view(SettingsUI *s) {
-    int y = 12;
+    int y = 0;
     int truncated = 0;
     char *text = s->log_path[0] ? read_log_tail(s->log_path, &truncated) : NULL;
     if (!text) {
         lv_obj_t *err = ui_label_new(s->host, TR(STR_SET_LOGS_READ_ERR),
-                                     s->fonts->text_base, C_WARN, 24, y);
+                                     s->fonts->text_base, C_WARN, 24, y + UI_GAP);
         lv_obj_set_width(err, 432);
         return;
     }
@@ -182,9 +181,7 @@ void build_log_view(SettingsUI *s) {
         snprintf(hint, sizeof(hint), TR(STR_SET_LOGS_TAIL_FMT), LOG_TAIL_MAX / 1024);
     else
         snprintf(hint, sizeof(hint), TR(STR_SET_LOGS_BYTES_FMT), strlen(text));
-    lv_obj_t *meta = ui_label_new(s->host, hint, s->fonts->text_sm, C_DIM, 24, y);
-    lv_obj_set_width(meta, 432);
-    y += 32;
+    y = ui_note(s->host, y, s->fonts, hint, C_DIM) - UI_GAP;
 
     lv_obj_t *body = ui_label_new(s->host, text, s->fonts->text_xs, C_TEXT, 24, y);
     lv_obj_set_width(body, 432);

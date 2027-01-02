@@ -74,34 +74,14 @@ static void touch60_modal_later_cb(lv_event_t *e) {
 static void touch60_show_modal(SettingsUI *s, int on) {
     if (!s || s->touch60_modal) touch60_modal_close(s);
 
-    lv_obj_t *ov = ui_obj_new(s->overlay, 0, 0, UI_SCREEN_W, UI_CONTENT_H);
-    lv_obj_set_style_bg_color(ov, C_SCRIM, 0);
-    lv_obj_set_style_bg_opa(ov, LV_OPA_70, 0);
-    lv_obj_add_flag(ov, LV_OBJ_FLAG_CLICKABLE);
-    s->touch60_modal = ov;
-
-    const int cw = 400, ch = 320;
-    lv_obj_t *card = ui_obj_new(ov, (UI_SCREEN_W - cw) / 2,
-                                UI_CENTER_Y(ch), cw, ch);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 6, 0);
-
-    ui_label_new(card, TR(STR_SET_ADV_REBOOT_TITLE), s->fonts->text_lg, C_STRONG, 24, 18);
-    lv_obj_t *body = ui_label_new(card,
+    const UiChoice choices[] = {
+        { TR(STR_SET_ADV_REBOOT_NOW), UI_BTN_DANGER, touch60_modal_reboot_cb, NULL },
+        { TR(STR_SET_ADV_REBOOT_LATER), UI_BTN_OUTLINE, touch60_modal_later_cb, NULL },
+    };
+    s->touch60_modal = ui_choice_open(
+        s->overlay, s->fonts, TR(STR_SET_ADV_REBOOT_TITLE),
         TR(on ? STR_SET_ADV_TOUCH60_ON_BODY : STR_SET_ADV_TOUCH60_OFF_BODY),
-        s->fonts->text_sm, C_DIM, 24, 64);
-    lv_obj_set_width(body, cw - 48);
-    lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_line_space(body, 6, 0);
-
-    ui_button(card, 24, 156, cw - 48, 64, TR(STR_SET_ADV_REBOOT_NOW),
-              s->fonts->text_base, UI_BTN_DANGER, touch60_modal_reboot_cb, s);
-    ui_button(card, 24, 232, cw - 48, 64, TR(STR_SET_ADV_REBOOT_LATER),
-              s->fonts->text_base, UI_BTN_OUTLINE, touch60_modal_later_cb, s);
+        choices, 2, NULL, s);
 }
 
 static void touch60_switch_cb(lv_event_t *e) {
@@ -148,55 +128,6 @@ static void ssh_format_sub(const SettingsWifiStatus *w, char *buf, size_t cap) {
         snprintf(buf, cap, "%s", TR(STR_SET_ADV_SSH_KEY_ONLY));
 }
 
-void build_root(SettingsUI *s) {
-    int y = 12;
-    const int rh = 84;
-    y = add_section(s, y, TR(STR_SET_SEC_SYSTEM));
-    SettingsRow r;
-
-    r = add_row(s, y, rh, LV_SYMBOL_SETTINGS, TR(STR_SET_PAGE_ABOUT),
-                NULL, NULL, 1, nav_row_cb, s);
-    lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_ABOUT);
-    y += rh;
-
-    r = add_row(s, y, rh, LV_SYMBOL_WIFI, TR(STR_SET_PAGE_CONNECTIVITY),
-                NULL, NULL, 1, nav_row_cb, s);
-    lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_CONNECTIVITY);
-    y += rh;
-
-    r = add_row(s, y, 92, LV_SYMBOL_DRIVE, TR(STR_SET_PAGE_STORAGE),
-                TR(STR_SET_ROOT_STOR_SUB_INIT), TR(STR_SET_ROOT_STOR_VAL_INIT),
-                1, nav_row_cb, s);
-    lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_STORAGE);
-    s->pg.root.storage = r;
-    y += 92;
-
-    r = add_row(s, y, rh, LV_SYMBOL_GPS, TR(STR_SET_PAGE_REGION),
-                NULL, NULL, 1, nav_row_cb, s);
-    lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_REGION);
-    y += rh;
-
-    r = add_row(s, y, rh, LV_SYMBOL_IMAGE, TR(STR_SET_PAGE_DISPLAY),
-                NULL, NULL, 1, nav_row_cb, s);
-    lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_DISPLAY);
-    y += rh;
-
-    r = add_row(s, y, rh, LV_SYMBOL_POWER, TR(STR_SET_PAGE_POWER),
-                NULL, NULL, 1, nav_row_cb, s);
-    lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_POWER);
-    s->pg.root.power = r;
-    y += rh;
-
-    r = add_row(s, y, rh, LV_SYMBOL_PLAY, TR(STR_SET_PAGE_PLAYBACK),
-                NULL, NULL, 1, nav_row_cb, s);
-    lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_PLAYBACK);
-    y += rh;
-
-    r = add_row(s, y, rh, LV_SYMBOL_AUDIO, TR(STR_SET_PAGE_SOUND),
-                NULL, NULL, 1, nav_row_cb, s);
-    lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_SOUND);
-}
-
 static void about_version_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (!s) return;
@@ -217,43 +148,35 @@ static void about_version_cb(lv_event_t *e) {
 void build_about(SettingsUI *s) {
     SettingsAbout a;
     read_release(&a);
-    int y = 12;
+    int y = 0;
     y = add_section(s, y, TR(STR_SET_ABOUT_SEC_SYS));
-    s->pg.about.version = add_row(s, y, 104, NULL, TR(STR_SET_ABOUT_VERSION), a.version_sub,
+    s->pg.about.version = add_row(s, &y, NULL, TR(STR_SET_ABOUT_VERSION), a.version_sub,
                                a.version, 0, about_version_cb, s);
-    y += 104;
-    add_row(s, y, 100, NULL, TR(STR_SET_ABOUT_MODEL), a.model_sub, a.model, 0, NULL, NULL);
-    y += 100;
-    add_row(s, y, 100, NULL, TR(STR_SET_ABOUT_SERIAL), a.serial_source, a.serial, 0, NULL, NULL);
-    y += 100;
-    add_row(s, y, 100, NULL, TR(STR_SET_ABOUT_KERNEL), a.kernel_sub, a.kernel, 0, NULL, NULL);
-    y += 100;
-    add_row(s, y, 100, NULL, TR(STR_SET_ABOUT_BT_CODECS), a.bt_codecs_sub, a.bt_codecs, 0, NULL, NULL);
-    y += 100;
+    add_row(s, &y, NULL, TR(STR_SET_ABOUT_MODEL), a.model_sub, a.model, 0, NULL, NULL);
+    add_row(s, &y, NULL, TR(STR_SET_ABOUT_SERIAL), a.serial_source, a.serial, 0, NULL, NULL);
+    add_row(s, &y, NULL, TR(STR_SET_ABOUT_KERNEL), a.kernel_sub, a.kernel, 0, NULL, NULL);
+    add_row(s, &y, NULL, TR(STR_SET_ABOUT_BT_CODECS), a.bt_codecs_sub, a.bt_codecs, 0, NULL, NULL);
 
     char usage[64];
-    y = add_section(s, y + 12, TR(STR_SET_SEC_STORAGE));
+    y = add_section(s, y, TR(STR_SET_SEC_STORAGE));
     format_usage(usage, sizeof(usage), s->status.internal_used,
                  s->status.internal_total);
-    s->pg.about.internal = add_row(s, y, 84, NULL, TR(STR_INTERNAL_STORAGE), NULL,
+    s->pg.about.internal = add_row(s, &y, NULL, TR(STR_INTERNAL_STORAGE), NULL,
                                 usage, 0, NULL, NULL);
-    y += 84;
     if (s->status.sd_mounted)
         format_usage(usage, sizeof(usage), s->status.sd_used,
                      s->status.sd_total);
     else
         snprintf(usage, sizeof(usage), "%s", TR(STR_SET_STOR_UNMOUNTED));
-    s->pg.about.sd = add_row(s, y, 84, NULL, TR(STR_SD_CARD), NULL,
+    s->pg.about.sd = add_row(s, &y, NULL, TR(STR_SD_CARD), NULL,
                           usage, 0, NULL, NULL);
-    y += 84;
 
-    y = add_section(s, y + 12, TR(STR_SET_ABOUT_REGION));
-    s->pg.about.region = add_row(s, y, 84, NULL, TR(STR_SET_ABOUT_REGION), NULL,
+    y = add_section(s, y, TR(STR_SET_ABOUT_REGION));
+    s->pg.about.region = add_row(s, &y, NULL, TR(STR_SET_ABOUT_REGION), NULL,
                               a.region, 0, NULL, NULL);
-    y += 84;
 
-    y = add_section(s, y + 12, TR(STR_SET_ABOUT_SEC_LEGAL));
-    SettingsRow lic = add_row(s, y, 84, NULL, TR(STR_SET_PAGE_LICENSES),
+    y = add_section(s, y, TR(STR_SET_ABOUT_SEC_LEGAL));
+    SettingsRow lic = add_row(s, &y, NULL, TR(STR_SET_PAGE_LICENSES),
                               NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(lic.row, (void *)(intptr_t)PAGE_LICENSES);
 }
@@ -278,20 +201,16 @@ void refresh_about(SettingsUI *s) {
 
 static void device_info_row(SettingsUI *s, int *y, const char *title,
                             const char *value, const char *sub) {
-    add_row(s, *y, 92, NULL, title, sub, value, 0, NULL, NULL);
-    *y += 92;
+    add_row(s, y, NULL, title, sub, value, 0, NULL, NULL);
 }
 
 void build_device_info(SettingsUI *s) {
     SettingsNvpInfo nvp;
     nvp_read_info_full(&nvp);
 
-    int y = 12;
+    int y = 0;
     if (!nvp.available) {
-        lv_obj_t *note = ui_label_new(s->host, TR(STR_SET_DEVINFO_NVP_NA),
-            s->fonts->text_sm, C_WARN, 24, y);
-        lv_obj_set_width(note, 432);
-        y += 40;
+        y = ui_note(s->host, y, s->fonts, TR(STR_SET_DEVINFO_NVP_NA), C_WARN);
     }
 
     y = add_section(s, y, TR(STR_SET_DEVINFO_SEC_NVP));
@@ -302,20 +221,20 @@ void build_device_info(SettingsUI *s) {
     device_info_row(s, &y, TR(STR_SET_ABOUT_REGION), nvp.region, "NVP shp");
     device_info_row(s, &y, TR(STR_SET_DEVINFO_COLOR), nvp.color, "NVP clv");
 
-    y = add_section(s, y + 8, TR(STR_SET_DEVINFO_SEC_FACTORY));
+    y = add_section(s, y, TR(STR_SET_DEVINFO_SEC_FACTORY));
     device_info_row(s, &y, TR(STR_SET_DEVINFO_BOARD), nvp.pwb, NULL);
     device_info_row(s, &y, "PDM ID", nvp.pdm, NULL);
     device_info_row(s, &y, TR(STR_SET_DEVINFO_MFG_DATE), nvp.mfg_date, NULL);
 
-    y = add_section(s, y + 8, TR(STR_SET_DEVINFO_SEC_SERVICE));
+    y = add_section(s, y, TR(STR_SET_DEVINFO_SEC_SERVICE));
     device_info_row(s, &y, TR(STR_SET_DEVINFO_KAS), nvp.kas_profile, NULL);
     device_info_row(s, &y, TR(STR_SET_DEVINFO_BT_MAC), nvp.bt_mac, NULL);
     device_info_row(s, &y, TR(STR_SET_DEVINFO_NVP_DRV),
                     TR(nvp.available ? STR_SET_DEVINFO_LOADED : STR_SET_NA),
                     "/dev/icx_nvp/009");
 
-    y = add_section(s, y + 12, TR(STR_SET_DEVINFO_SEC_ENTRY));
-    SettingsRow r = add_row(s, y, 84, LV_SYMBOL_SETTINGS, TR(STR_SET_PAGE_ADVANCED),
+    y = add_section(s, y, TR(STR_SET_DEVINFO_SEC_ENTRY));
+    SettingsRow r = add_row(s, &y, NULL, TR(STR_SET_PAGE_ADVANCED),
                             NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_ADVANCED);
 }
@@ -323,58 +242,47 @@ void build_device_info(SettingsUI *s) {
 /* Advanced settings exposes diagnostics, tuning, and experimental toggles. */
 void build_advanced(SettingsUI *s) {
     load_power(s);
-    int y = 12;
+    int y = 0;
     y = add_section(s, y, TR(STR_SET_SEC_PERF));
     const PowerOptionTable *perf = &OPTION_TABLES[OPT_PERF_MODE];
-    SettingsRow r = add_row(s, y, 84, LV_SYMBOL_POWER, TR(STR_SET_OPT_PERF_MODE),
+    SettingsRow r = add_row(s, &y, NULL, TR(STR_SET_OPT_PERF_MODE),
                             NULL,
                             option_label(perf, s->power.perf_mode), 1,
                             option_nav_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)OPT_PERF_MODE);
-    y += 100;
 
     y = add_section(s, y, TR(STR_SET_ADV_SEC_WIRELESS));
     char ssh_sub[96];
     ssh_format_sub(&s->wifi, ssh_sub, sizeof(ssh_sub));
-    SettingsRow sr = add_row(s, y, 108, LV_SYMBOL_WIFI, TR(STR_SET_ADV_SSH),
+    SettingsRow sr = add_row(s, &y, NULL, TR(STR_SET_ADV_SSH),
                              ssh_sub, NULL, 0, NULL, NULL);
-    ui_label_dot(sr.title, 260, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(sr.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
     s->pg.advanced.ssh_row = sr;
     s->pg.advanced.ssh_switch = settings_make_switch(s, &sr, s->wifi.ssh_enabled,
                                                      ssh_switch_cb);
-    y += 124;
 
     y = add_section(s, y, TR(STR_SET_ADV_SEC_CAPS));
-    add_row(s, y, 84, LV_SYMBOL_SD_CARD, TR(STR_SET_ADV_EXT4),
+    add_row(s, &y, NULL, TR(STR_SET_ADV_EXT4),
             NULL, TR(STR_SET_ADV_UNIMPL), 0, NULL, NULL);
-    y += 84;
-    add_row(s, y, 84, LV_SYMBOL_FILE, "MTP",
+    add_row(s, &y, NULL, "MTP",
             NULL, TR(STR_SET_ADV_UNIMPL), 0, NULL, NULL);
-    y += 84;
-    add_row(s, y, 84, LV_SYMBOL_WIFI, TR(STR_SET_ADV_USB_NET),
+    add_row(s, &y, NULL, TR(STR_SET_ADV_USB_NET),
             NULL, TR(STR_SET_ADV_UNIMPL), 0, NULL, NULL);
 
-    y += 108;
     y = add_section(s, y, TR(STR_SET_ADV_SEC_INPUT));
     if (touch60_available()) {
-        SettingsRow t = add_row(s, y, 108, LV_SYMBOL_EDIT, TR(STR_SET_ADV_TOUCH60),
+        SettingsRow t = add_row(s, &y, NULL, TR(STR_SET_ADV_TOUCH60),
                                 TR(STR_SET_ADV_TOUCH60_SUB), NULL, 0, NULL, NULL);
-        ui_label_dot(t.title, 280, 34, LV_TEXT_ALIGN_LEFT);
-        ui_label_dot(t.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
         s->pg.advanced.touch60_switch = settings_make_switch(s, &t, touch60_enabled(),
                                                  touch60_switch_cb);
     } else {
-        add_row(s, y, 84, LV_SYMBOL_EDIT, TR(STR_SET_ADV_TOUCH60),
+        add_row(s, &y, NULL, TR(STR_SET_ADV_TOUCH60),
                 NULL, TR(STR_SET_ADV_NOT_INSTALLED), 0, NULL, NULL);
     }
-    y += 116;
 
-    SettingsRow tt = add_row(s, y, 84, LV_SYMBOL_EDIT, TR(STR_SET_PAGE_TOUCH_TEST),
+    SettingsRow tt = add_row(s, &y, NULL, TR(STR_SET_PAGE_TOUCH_TEST),
                              NULL, NULL, 1,
                              nav_row_cb, s);
     lv_obj_set_user_data(tt.row, (void *)(intptr_t)PAGE_TOUCH_TEST);
-    y += 96;
 
     /* The split shell has no DAC volume-table RPC yet: the calibration page
      * only toasted "硬件音量表不可用".  Hide the entry instead of offering a
@@ -385,21 +293,19 @@ void build_advanced(SettingsUI *s) {
         snprintf(cal_value, sizeof(cal_value), "%d/%d",
                  ui_volume_cal_saved_count(), VOLUME_CAL_ROUTE_COUNT);
         s->pg.sound.advanced_cal = add_row(
-            s, y, 84, LV_SYMBOL_AUDIO, TR(STR_SET_PAGE_CAL),
+            s, &y, LV_SYMBOL_AUDIO, TR(STR_SET_PAGE_CAL),
             NULL, cal_value, 1,
             nav_row_cb, s);
         lv_obj_set_user_data(s->pg.sound.advanced_cal.row,
                              (void *)(intptr_t)PAGE_CAL);
-        y += 96;
     }
 
     y = add_section(s, y, TR(STR_SET_ADV_SEC_DIAG));
-    SettingsRow logs = add_row(s, y, 84, LV_SYMBOL_FILE, TR(STR_SET_ADV_LOG_VIEWER),
+    SettingsRow logs = add_row(s, &y, NULL, TR(STR_SET_ADV_LOG_VIEWER),
                                NULL, NULL, 1,
                                nav_row_cb, s);
     lv_obj_set_user_data(logs.row, (void *)(intptr_t)PAGE_LOGS);
-    y += 84;
-    SettingsRow opt = add_row(s, y, 92, LV_SYMBOL_DRIVE, TR(STR_SET_PAGE_OPT_STORAGE),
+    SettingsRow opt = add_row(s, &y, NULL, TR(STR_SET_PAGE_OPT_STORAGE),
                               TR(STR_SET_ADV_OPT_SUB), NULL, 1,
                               nav_row_cb, s);
     lv_obj_set_user_data(opt.row, (void *)(intptr_t)PAGE_OPT_STORAGE);
@@ -423,23 +329,6 @@ void build_touch_test(SettingsUI *s) {
     s->touch_test = touch_test_create(s->overlay, s->fonts,
                                       touch_test_close_cb, s);
     if (s->touch_test) lv_obj_move_foreground(touch_test_obj(s->touch_test));
-}
-
-/* Live update for the root list: library counts and scan state. */
-void refresh_root(SettingsUI *s) {
-    if (!s->pg.root.storage.row) return;
-    SettingsStatus *st = &s->status;
-    int total = st->internal_tracks + st->sd_tracks;
-    char buf[96];
-
-    snprintf(buf, sizeof(buf), TR(STR_SET_TRACKS_FMT), total);
-    if (s->pg.root.storage.value)
-        lv_label_set_text(s->pg.root.storage.value, buf);
-    snprintf(buf, sizeof(buf), TR(STR_SET_ROOT_STOR_SUB_FMT),
-             st->internal_tracks, st->sd_tracks,
-             st->scanning ? TR(STR_SET_ROOT_STOR_SCAN_SFX) : "");
-    if (s->pg.root.storage.sub)
-        lv_label_set_text(s->pg.root.storage.sub, buf);
 }
 
 void refresh_advanced(SettingsUI *s) {

@@ -30,6 +30,7 @@ void shell_sync_dsp_addon_modal(const MfDspView *dsp);
 int  shell_battery_read(void *ctx, int *pct, int *charging, int *mv);
 int  on_activity(void *ctx);
 void on_key(int keycode, void *ctx);
+int on_long_key(int keycode, void *ctx);
 void on_hold(void *ctx, int on, int moved);
 void sync_key_capture(void);
 

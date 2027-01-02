@@ -39,10 +39,7 @@ static unsigned selected_mask(const SettingsUI *s) {
 
 static void update_reset_button(SettingsUI *s) {
     if (!s || !s->pg.opt.reset_btn) return;
-    int enabled = selected_mask(s) != 0;
-    lv_obj_set_state(s->pg.opt.reset_btn, LV_STATE_DISABLED, !enabled);
-    lv_obj_set_style_opa(s->pg.opt.reset_btn,
-                         enabled ? LV_OPA_COVER : LV_OPA_40, 0);
+    ui_button_set(s->pg.opt.reset_btn, NULL, UI_BTN_DANGER, selected_mask(s) == 0);
 }
 
 void opt_reset_close_modal(SettingsUI *s) {
@@ -102,25 +99,6 @@ static void show_reset_modal(SettingsUI *s, unsigned mask) {
     if (!s || mask == 0) return;
     opt_reset_close_modal(s);
 
-    lv_obj_t *ov = ui_obj_new(s->overlay, 0, 0, UI_SCREEN_W, UI_CONTENT_H);
-    lv_obj_set_style_bg_color(ov, C_SCRIM, 0);
-    lv_obj_set_style_bg_opa(ov, LV_OPA_70, 0);
-    lv_obj_add_flag(ov, LV_OBJ_FLAG_CLICKABLE);
-    s->opt_reset_modal = ov;
-
-    const int cw = 420, ch = 460;
-    lv_obj_t *card = ui_obj_new(ov, (UI_SCREEN_W - cw) / 2,
-                                UI_CENTER_Y(ch), cw, ch);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 6, 0);
-
-    ui_label_new(card, TR(STR_SET_OPT_MODAL_TITLE), s->fonts->text_lg,
-                 C_STRONG, 24, 20);
-
     char list[384];
     size_t pos = 0;
     list[0] = 0;
@@ -149,16 +127,13 @@ static void show_reset_modal(SettingsUI *s, unsigned mask) {
     snprintf(body_text, sizeof(body_text), TR(STR_SET_OPT_MODAL_BODY_FMT),
              est_sz, list);
 
-    lv_obj_t *body = ui_label_new(card, body_text, s->fonts->text_sm, C_DIM,
-                                  24, 64);
-    lv_obj_set_width(body, cw - 48);
-    lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_line_space(body, 6, 0);
-
-    ui_button(card, 24, ch - 152, cw - 48, 60, TR(STR_SET_OPT_MODAL_CONFIRM),
-              s->fonts->text_base, UI_BTN_DANGER, modal_confirm_cb, s);
-    ui_button(card, 24, ch - 80, cw - 48, 60, TR(STR_CANCEL),
-              s->fonts->text_base, UI_BTN_OUTLINE, modal_cancel_cb, s);
+    const UiChoice choices[] = {
+        { TR(STR_SET_OPT_MODAL_CONFIRM), UI_BTN_DANGER, modal_confirm_cb, NULL },
+        { TR(STR_CANCEL), UI_BTN_OUTLINE, modal_cancel_cb, NULL },
+    };
+    s->opt_reset_modal = ui_choice_open(
+        s->overlay, s->fonts, TR(STR_SET_OPT_MODAL_TITLE), body_text, choices, 2,
+        NULL, s);
 }
 
 static void switch_cb(lv_event_t *e) {
@@ -227,7 +202,7 @@ void refresh_opt_storage(SettingsUI *s) {
             snprintf(buf, sizeof(buf), "%d%%", pct);
             ui_label_set_if_changed(s->pg.opt.summary_pct, buf);
             lv_obj_set_style_text_color(s->pg.opt.summary_pct,
-                                        pct >= 85 ? C_WARN : C_ACCENT, 0);
+                                        pct >= 85 ? C_WARN : C_MUTED, 0);
         }
     }
     if (s->pg.opt.usage_bar) {
@@ -290,12 +265,10 @@ void settings_ui_refresh_opt(SettingsUI *s) {
     refresh_opt_storage(s);
 }
 
-static SettingsRow add_reset_row(SettingsUI *s, int y, UiStrId title_id,
+static SettingsRow add_reset_row(SettingsUI *s, int *y, UiStrId title_id,
                                  UiStrId sub_id, lv_obj_t **sw_out) {
-    SettingsRow r = add_row(s, y, 108, NULL, TR(title_id), TR(sub_id),
+    SettingsRow r = add_row(s, y, NULL, TR(title_id), TR(sub_id),
                             NULL, 0, NULL, NULL);
-    ui_label_dot(r.title, 330, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(r.sub, 344, 28, LV_TEXT_ALIGN_LEFT);
     if (sw_out) *sw_out = settings_make_switch(s, &r, 0, switch_cb);
     return r;
 }
@@ -305,7 +278,7 @@ void build_opt_storage(SettingsUI *s) {
     if (s->hooks.refresh_opt_usage)
         (void)s->hooks.refresh_opt_usage(s->hooks.ctx);
 
-    int y = 12;
+    int y = 0;
     y = add_section(s, y, TR(STR_SET_OPT_SEC_OVERVIEW));
 
     lv_obj_t *card = ui_obj_new(s->host, 0, y, UI_SCREEN_W, 118);
@@ -319,79 +292,48 @@ void build_opt_storage(SettingsUI *s) {
     ui_label_dot(s->pg.opt.summary_title, 340, 34, LV_TEXT_ALIGN_LEFT);
 
     s->pg.opt.summary_pct = ui_label_new(card, "--", s->fonts->text_lg,
-                                         C_ACCENT, 368, 14);
+                                         C_MUTED, 368, 14);
     ui_label_dot(s->pg.opt.summary_pct, 88, 34, LV_TEXT_ALIGN_RIGHT);
 
-    lv_obj_t *bar = lv_bar_create(card);
-    lv_obj_set_pos(bar, 24, 58);
-    lv_obj_set_size(bar, 432, 6);
-    lv_bar_set_range(bar, 0, 1000);
-    lv_bar_set_value(bar, 0, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(bar, C_LINE, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_radius(bar, 3, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(bar, C_ACCENT, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_radius(bar, 3, LV_PART_INDICATOR);
-    s->pg.opt.usage_bar = bar;
+    s->pg.opt.usage_bar = ui_progress(card, UI_MARGIN, 58, UI_SCREEN_W - 2 * UI_MARGIN, 0);
 
     s->pg.opt.summary_sub = ui_label_new(card, TR(STR_SET_OPT_TAP_REFRESH),
                                          s->fonts->text_sm, C_DIM, 24, 76);
     ui_label_dot(s->pg.opt.summary_sub, 432, 26, LV_TEXT_ALIGN_LEFT);
 
-    lv_obj_t *line = ui_obj_new(card, 24, 117, 432, 1);
-    lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
-    lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
+    ui_line(card, UI_MARGIN, 117, UI_SCREEN_W - 2 * UI_MARGIN);
     y += 118;
 
-    s->pg.opt.row_firmware = add_row(s, y, 100, NULL, TR(STR_SET_OPT_FIRMWARE),
+    s->pg.opt.row_firmware = add_row(s, &y, NULL, TR(STR_SET_OPT_FIRMWARE),
                                      TR(STR_SET_OPT_FIRMWARE_SUB), "--", 0,
                                      NULL, NULL);
-    ui_label_dot(s->pg.opt.row_firmware.title, 280, 34, LV_TEXT_ALIGN_LEFT);
-    lv_obj_set_x(s->pg.opt.row_firmware.value, 316);
-    ui_label_dot(s->pg.opt.row_firmware.value, 140, 28, LV_TEXT_ALIGN_RIGHT);
-    y += 100;
-    s->pg.opt.row_system = add_row(s, y, 100, NULL, TR(STR_SET_OPT_SYSTEM),
+    s->pg.opt.row_system = add_row(s, &y, NULL, TR(STR_SET_OPT_SYSTEM),
                                    TR(STR_SET_OPT_SYSTEM_SUB), "--", 0,
                                    NULL, NULL);
-    ui_label_dot(s->pg.opt.row_system.title, 280, 34, LV_TEXT_ALIGN_LEFT);
-    lv_obj_set_x(s->pg.opt.row_system.value, 316);
-    ui_label_dot(s->pg.opt.row_system.value, 140, 28, LV_TEXT_ALIGN_RIGHT);
-    y += 116;
 
     y = add_section(s, y, TR(STR_SET_OPT_SEC_RESET));
-    s->pg.opt.row_cache = add_reset_row(s, y, STR_SET_OPT_CACHE,
+    s->pg.opt.row_cache = add_reset_row(s, &y, STR_SET_OPT_CACHE,
                                         STR_SET_OPT_CACHE_SUB,
                                         &s->pg.opt.sw_cache);
-    y += 108;
-    s->pg.opt.row_library = add_reset_row(s, y, STR_SET_OPT_LIBRARY,
+    s->pg.opt.row_library = add_reset_row(s, &y, STR_SET_OPT_LIBRARY,
                                           STR_SET_OPT_LIBRARY_SUB,
                                           &s->pg.opt.sw_library);
-    y += 108;
-    s->pg.opt.row_addons = add_reset_row(s, y, STR_SET_OPT_ADDONS,
+    s->pg.opt.row_addons = add_reset_row(s, &y, STR_SET_OPT_ADDONS,
                                          STR_SET_OPT_ADDONS_SUB,
                                          &s->pg.opt.sw_addons);
-    y += 108;
-    s->pg.opt.row_settings = add_reset_row(s, y, STR_SET_OPT_SETTINGS,
+    s->pg.opt.row_settings = add_reset_row(s, &y, STR_SET_OPT_SETTINGS,
                                            STR_SET_OPT_SETTINGS_SUB,
                                            &s->pg.opt.sw_settings);
-    y += 120;
 
-    lv_obj_t *hint = ui_label_new(s->host, TR(STR_SET_OPT_RESET_HINT),
-                                  s->fonts->text_sm, C_DIM, 24, y);
-    lv_obj_set_width(hint, 432);
-    lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_line_space(hint, 6, 0);
-    y += 68;
-
-    s->pg.opt.reset_btn = ui_button(s->host, 24, y, 432, 64,
-                                    TR(STR_SET_OPT_RESET_BTN),
-                                    s->fonts->text_base, UI_BTN_DANGER,
-                                    reset_btn_cb, s);
+    y = ui_note(s->host, y, s->fonts, TR(STR_SET_OPT_RESET_HINT), C_DIM);
+    s->pg.opt.reset_btn = ui_button(s->host, UI_MARGIN, y,
+                                    UI_SCREEN_W - 2 * UI_MARGIN, UI_BUTTON_H,
+                                    TR(STR_SET_OPT_RESET_BTN), s->fonts->text_md,
+                                    UI_BTN_DANGER, reset_btn_cb, s);
     update_reset_button(s);
 
     /* Bottom scroll padding. */
-    (void)ui_obj_new(s->host, 0, y + 84, 1, 20);
+    (void)ui_obj_new(s->host, 0, y + UI_BUTTON_H, 1, UI_MARGIN);
 
     refresh_opt_storage(s);
 }

@@ -180,6 +180,15 @@ int mp_input_poll(MpInputEvent *out) {
 }
 
 void mp_input_set_key_grab(bool on) { (void)on; }
+bool mp_input_key_down(int keycode) {
+    int n = 0;
+    const bool *keys = SDL_GetKeyboardState(&n);
+    for (int i = 0; keys && i < n; i++)
+        if (keys[i] && map_sdl_key(SDL_GetKeyFromScancode((SDL_Scancode)i,
+                                       SDL_KMOD_NONE, false)) == keycode)
+            return true;
+    return false;
+}
 int  mp_input_fd(void) { return -1; }
 int  mp_input_key_fd(void) { return -1; }
 

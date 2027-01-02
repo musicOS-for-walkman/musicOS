@@ -1,15 +1,18 @@
 /* visualizer/spectrum.c - see spectrum.h.
  *
- * A plain radix-2 in-place FFT is enough for 60 log-spaced bands at 30 fps:
- * 2048 points is about 22k butterflies per frame on the A7, and the Hann
- * window plus one magnitude pass is cheaper than the LVGL blit.
+ * A radix-2 transform of the 8192 newest samples.  Real input is packed into
+ * half as many complex numbers and taken apart afterwards, and the sines come
+ * from a table: about a third of the work of the direct way.
  */
 #include "frontends/lvgl/visualizer/spectrum.h"
+#include "frontends/lvgl/ui/ui_motion.h"
 
 #include <math.h>
 #include <string.h>
 
 #define VIS_PI 3.14159265358979323846
+
+#define FIRST_FRAME_S 0.033
 
 static double amp_to_db(double amp) {
     if (amp < 1e-7) amp = 1e-7;
@@ -45,6 +48,10 @@ void vis_spectrum_init(VisSpectrum *s, int sample_rate) {
     for (int i = 0; i < VIS_FFT_SIZE; i++)
         s->window[i] = (float)(0.5 - 0.5 * cos(2.0 * VIS_PI * i /
                                               (VIS_FFT_SIZE - 1)));
+    for (int i = 0; i < VIS_FFT_SIZE / 2; i++) {
+        s->cosine[i] = (float)cos(2.0 * VIS_PI * i / VIS_FFT_SIZE);
+        s->sine[i] = (float)-sin(2.0 * VIS_PI * i / VIS_FFT_SIZE);
+    }
     s->sample_rate = sample_rate > 0 ? sample_rate : 44100;
     build_bins(s);
     vis_spectrum_reset(s);
@@ -55,6 +62,7 @@ void vis_spectrum_reset(VisSpectrum *s) {
     for (int i = 0; i < VIS_FFT_BANDS; i++) {
         s->band_amp[i] = 0.0f;
         s->band_peak_db[i] = -60.0f;
+        s->band_wait[i] = 0.0f;
     }
     s->peak_hz = 0.0;
     s->peak_db = -60.0;
@@ -67,9 +75,11 @@ void vis_spectrum_set_rate(VisSpectrum *s, int sample_rate) {
     build_bins(s);
 }
 
-static void fft(float *re, float *im, int n) {
-    for (int i = 1, j = 0; i < n; i++) {
-        int bit = n >> 1;
+static void fft(VisSpectrum *s) {
+    enum { N = VIS_FFT_SIZE / 2 };
+    float *re = s->re, *im = s->im;
+    for (int i = 1, j = 0; i < N; i++) {
+        int bit = N >> 1;
         for (; j & bit; bit >>= 1) j ^= bit;
         j ^= bit;
         if (i < j) {
@@ -77,32 +87,53 @@ static void fft(float *re, float *im, int n) {
             float ti = im[i]; im[i] = im[j]; im[j] = ti;
         }
     }
-    for (int len = 2; len <= n; len <<= 1) {
-        double ang = -2.0 * VIS_PI / len;
-        float wr = (float)cos(ang);
-        float wi = (float)sin(ang);
-        for (int i = 0; i < n; i += len) {
-            float cr = 1.0f, ci = 0.0f;
-            for (int k = 0; k < len / 2; k++) {
-                float ur = re[i + k];
-                float ui = im[i + k];
-                float vr = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci;
-                float vi = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr;
-                re[i + k] = ur + vr;
-                im[i + k] = ui + vi;
-                re[i + k + len / 2] = ur - vr;
-                im[i + k + len / 2] = ui - vi;
-                float ncr = cr * wr - ci * wi;
-                ci = cr * wi + ci * wr;
-                cr = ncr;
+    for (int half = 1; half < N; half <<= 1) {
+        const int step = N / half;      /* in a table for 2 N */
+        for (int k = 0; k < half; k++) {
+            const float c = s->cosine[k * step], w = s->sine[k * step];
+            for (int a = k; a < N; a += 2 * half) {
+                const int b = a + half;
+                float vr = re[b] * c - im[b] * w;
+                float vi = re[b] * w + im[b] * c;
+                re[b] = re[a] - vr;
+                im[b] = im[a] - vi;
+                re[a] += vr;
+                im[a] += vi;
             }
         }
     }
+    /* Even and odd samples were the two parts of each number. */
+    s->mag[0] = 0.0f;
+    for (int k = 1; k < N; k++) {
+        const int m = N - k;
+        float er = 0.5f * (re[k] + re[m]), ei = 0.5f * (im[k] - im[m]);
+        float or_ = 0.5f * (im[k] + im[m]), oi = 0.5f * (re[m] - re[k]);
+        float xr = er + or_ * s->cosine[k] - oi * s->sine[k];
+        float xi = ei + or_ * s->sine[k] + oi * s->cosine[k];
+        s->mag[k] = sqrtf(xr * xr + xi * xi);
+    }
+}
+
+/* A louder bar lifts its mark.  The mark then waits, and drops. */
+static void move_mark(VisSpectrum *s, int i, double db, double dt) {
+    if (db >= s->band_peak_db[i]) {
+        s->band_peak_db[i] = (float)db;
+        s->band_wait[i] = (float)UI_M_HOLD_S;
+        return;
+    }
+    s->band_wait[i] -= (float)dt;
+    if (s->band_wait[i] > 0) return;
+    double late = -s->band_wait[i] < dt ? -s->band_wait[i] : dt;
+    s->band_peak_db[i] -= (float)(late * UI_M_DROP_DB);
+    if (s->band_peak_db[i] < db) s->band_peak_db[i] = (float)db;
 }
 
 void vis_spectrum_process(VisSpectrum *s, const int16_t *pcm, int frames,
-                          int channels) {
+                          int channels, double dt) {
     if (!s) return;
+    if (dt <= 0.0) dt = FIRST_FRAME_S;
+    const float rise = (float)(1.0 - exp(-dt / UI_M_RISE_S));
+    const float fall = (float)(1.0 - exp(-dt / UI_M_FALL_S));
     if (!s->ready) build_bins(s);
     if (channels < 1) channels = 1;
 
@@ -122,19 +153,16 @@ void vis_spectrum_process(VisSpectrum *s, const int16_t *pcm, int frames,
             mono += pcm[(start + i) * channels + c];
         mono /= channels * 32768.0;
         sum_sq += mono * mono;
-        s->re[off + i] = (float)(mono * s->window[off + i]);
+        const int at = off + i;
+        ((at & 1) ? s->im : s->re)[at >> 1] = (float)mono * s->window[at];
     }
 
     double rms = n > 0 ? sqrt(sum_sq / n) : 0.0;
     s->level_db = amp_to_db(rms);
 
     if (n >= 8) {
-        fft(s->re, s->im, VIS_FFT_SIZE);
+        fft(s);
         double norm = 4.0 / VIS_FFT_SIZE; /* single-sided, Hann gain */
-        for (int b = 1; b < VIS_FFT_SIZE / 2; b++)
-            s->mag[b] = (float)sqrt((double)s->re[b] * s->re[b] +
-                                    (double)s->im[b] * s->im[b]);
-        s->mag[0] = 0.0f;
 
         double peak_amp = 0.0;
         int peak_bin = 0;
@@ -159,16 +187,9 @@ void vis_spectrum_process(VisSpectrum *s, const int16_t *pcm, int frames,
                 best = s->mag[b] + (s->mag[b + 1] - s->mag[b]) * frac;
             }
             double amp = best * norm;
-            if (amp > s->band_amp[i])
-                s->band_amp[i] = (float)(amp * 0.65 + s->band_amp[i] * 0.35);
-            else
-                s->band_amp[i] = (float)(s->band_amp[i] * 0.88 + amp * 0.12);
-            double db = amp_to_db(s->band_amp[i]);
-            if (db > s->band_peak_db[i]) s->band_peak_db[i] = (float)db;
-            else {
-                s->band_peak_db[i] -= 0.8f;
-                if (s->band_peak_db[i] < -60.0f) s->band_peak_db[i] = -60.0f;
-            }
+            s->band_amp[i] += ((float)amp - s->band_amp[i]) *
+                              (amp > s->band_amp[i] ? rise : fall);
+            move_mark(s, i, amp_to_db(s->band_amp[i]), dt);
         }
         for (int b = 1; b < VIS_FFT_SIZE / 2; b++) {
             if (s->mag[b] > peak_amp) { peak_amp = s->mag[b]; peak_bin = b; }
@@ -182,9 +203,8 @@ void vis_spectrum_process(VisSpectrum *s, const int16_t *pcm, int frames,
         }
     } else {
         for (int i = 0; i < VIS_FFT_BANDS; i++) {
-            s->band_amp[i] *= 0.88f;
-            s->band_peak_db[i] -= 0.8f;
-            if (s->band_peak_db[i] < -60.0f) s->band_peak_db[i] = -60.0f;
+            s->band_amp[i] -= s->band_amp[i] * fall;
+            move_mark(s, i, amp_to_db(s->band_amp[i]), dt);
         }
         s->peak_hz = 0.0;
         s->peak_db = -60.0;
@@ -211,4 +231,11 @@ double vis_spectrum_peak_db(const VisSpectrum *s) {
 
 double vis_spectrum_level_db(const VisSpectrum *s) {
     return s ? s->level_db : -60.0;
+}
+
+int vis_spectrum_moving(const VisSpectrum *s) {
+    for (int i = 0; s && i < VIS_FFT_BANDS; i++)
+        if (s->band_peak_db[i] > -59.9f || amp_to_db(s->band_amp[i]) > -59.9)
+            return 1;
+    return 0;
 }

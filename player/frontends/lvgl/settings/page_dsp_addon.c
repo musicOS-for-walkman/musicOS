@@ -47,33 +47,14 @@ void dsp_uninstall_open(SettingsUI *s, const char *provider_id, const char *name
     dsp_uninstall_close_modal(s);
     snprintf(s->dsp_uninstall_id, sizeof(s->dsp_uninstall_id), "%s", provider_id);
 
-    lv_obj_t *ov = ui_obj_new(s->overlay, 0, 0, UI_SCREEN_W, UI_CONTENT_H);
-    lv_obj_set_style_bg_color(ov, C_SCRIM, 0);
-    lv_obj_set_style_bg_opa(ov, LV_OPA_70, 0);
-    lv_obj_add_flag(ov, LV_OBJ_FLAG_CLICKABLE);
-    s->dsp_uninstall_modal = ov;
-
-    const int cw = 420, ch = 360;
-    lv_obj_t *card = ui_obj_new(ov, (UI_SCREEN_W - cw) / 2, UI_CENTER_Y(ch), cw, ch);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 8, 0);
-
-    ui_label_new(card, TR(STR_DSP_UNINSTALL_TITLE), s->fonts->text_lg, C_STRONG, 24, 22);
-
     char body_text[256];
     snprintf(body_text, sizeof(body_text), TR(STR_DSP_UNINSTALL_BODY_FMT),
              (name && name[0]) ? name : provider_id);
-    lv_obj_t *body = ui_label_new(card, body_text, s->fonts->text_sm, C_DIM, 24, 68);
-    lv_obj_set_width(body, cw - 48);
-    lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_line_space(body, 6, 0);
-
-    ui_button(card, 24, ch - 152, cw - 48, 60, TR(STR_DSP_ADDON_BTN_REMOVE),
-              s->fonts->text_base, UI_BTN_DANGER, uninstall_confirm_cb, s);
-    ui_button(card, 24, ch - 80, cw - 48, 60, TR(STR_CANCEL),
-              s->fonts->text_base, UI_BTN_OUTLINE, uninstall_cancel_cb, s);
+    const UiChoice choices[] = {
+        { TR(STR_DSP_ADDON_BTN_REMOVE), UI_BTN_DANGER, uninstall_confirm_cb, NULL },
+        { TR(STR_CANCEL), UI_BTN_OUTLINE, uninstall_cancel_cb, NULL },
+    };
+    s->dsp_uninstall_modal = ui_choice_open(
+        s->overlay, s->fonts, TR(STR_DSP_UNINSTALL_TITLE), body_text, choices, 2,
+        NULL, s);
 }

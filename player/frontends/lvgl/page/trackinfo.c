@@ -17,6 +17,10 @@
 
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
+#include "frontends/lvgl/ui/ui_motion.h"
+#include "frontends/lvgl/ui/ui_pick.h"
+#include "frontends/lvgl/ui/ui_rows.h"
+#include "frontends/lvgl/ui/ui_sheet.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -29,12 +33,10 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define SHEET_H       620
-#define SHEET_HEADER  84
-#define ROW_H         56
+#define SHEET_H       UI_SHEET_MAX
+#define SHEET_HEADER  UI_SHEET_HEAD
 #define LINK_MAX      (MF_MAX_TRACK_ARTISTS + 4)
 #define PICK_MAX      32
-#define PICK_ROW_H    64
 
 enum {
     LINK_NONE = -1,
@@ -60,7 +62,6 @@ struct TrackInfoSheet {
     TrackInfoHooks hooks;
 
     lv_obj_t *overlay;
-    lv_obj_t *scrim;
     lv_obj_t *sheet;
     lv_obj_t *body;
 
@@ -179,18 +180,6 @@ static void fmt_bitrate(const MfTrackInfo *t, char *out, size_t cap) {
 /* rows                                                                */
 /* ------------------------------------------------------------------ */
 
-static int add_section(TrackInfoSheet *s, int y, const char *text) {
-    lv_obj_t *l = ui_label_new(s->body, text, s->fonts->text_sm, C_DIM, 24, y + 10);
-    lv_obj_set_width(l, 432);
-    return y + 40;
-}
-
-static void add_separator(lv_obj_t *parent, int y) {
-    lv_obj_t *line = ui_obj_new(parent, 24, y, 432, 1);
-    lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
-    lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-}
-
 /* Row callbacks need a stable pointer for the lifetime of the built sheet. */
 static void link_cb(lv_event_t *e) {
     TrackInfoLink *l = (TrackInfoLink *)lv_event_get_user_data(e);
@@ -209,92 +198,41 @@ static void link_cb(lv_event_t *e) {
 static int add_row(TrackInfoSheet *s, int y, const char *label, const char *value,
                    int link, const char *album_artist) {
     if (!value || !value[0]) return y;
-
-    lv_obj_t *host = s->body;
+    TrackInfoLink *l = NULL;
     if (link != LINK_NONE && s->link_count < LINK_MAX) {
-        host = ui_obj_new(s->body, 0, y, UI_SCREEN_W, ROW_H);
-        lv_obj_set_clickable(host, true);
-        ui_mark_interactive(host);
-        ui_style_pressed(host, C_HOVER);
-
-        TrackInfoLink *l = &s->links[s->link_count++];
+        l = &s->links[s->link_count++];
         l->sheet = s;
         l->kind = link;
         snprintf(l->value, sizeof(l->value), "%s", value);
         if (album_artist)
             snprintf(l->album_artist, sizeof(l->album_artist), "%s", album_artist);
-        lv_obj_add_event_cb(host, link_cb, LV_EVENT_CLICKED, l);
     }
-
-    int linkable = host != s->body;
-    int row_y = linkable ? 0 : y;
-    if (label && label[0]) {
-        lv_obj_t *l = ui_label_new(host, label, s->fonts->text_base, C_DIM, 24,
-                                   row_y + 14);
-        ui_label_dot(l, 100, 28, LV_TEXT_ALIGN_LEFT);
-    }
-
-    int value_w = linkable ? 292 : 324;
     char vloc[256];
-    lv_obj_t *v = ui_label_new(host, i18n_localize(value, vloc, sizeof(vloc)),
-                               s->fonts->text_base, C_TEXT, 132, row_y + 14);
-    ui_label_dot(v, value_w, 28, LV_TEXT_ALIGN_LEFT);
-    s->last_value_label = v;
-
-    if (linkable) {
-        lv_obj_t *chevron = ui_label_new(host, LV_SYMBOL_RIGHT,
-                                         ui_icon(24), C_CHEVRON, 440,
-                                         row_y + 16);
-        (void)chevron;
-    }
-
-    add_separator(host, row_y + ROW_H - 1);
-    return y + ROW_H;
+    UiRow r = ui_fact_row(s->body, y, s->fonts, label,
+                          i18n_localize(value, vloc, sizeof(vloc)),
+                          l ? link_cb : NULL, l);
+    s->last_value_label = r.value;
+    return y + r.h;
 }
 
 static int add_path_row(TrackInfoSheet *s, int y, const char *path) {
     if (!path || !path[0]) return y;
-    lv_obj_t *label = ui_label_new(s->body, TR(STR_PAGE_TI_PATH), s->fonts->text_base, C_DIM, 24, y + 8);
-    lv_obj_set_width(label, 432);
+    const int h = UI_ROW_L + UI_GAP, w = UI_SCREEN_W - 2 * UI_MARGIN;
+    lv_obj_t *row = ui_obj_new(s->body, 0, y, UI_SCREEN_W, h);
+    ui_label_new(row, TR(STR_PAGE_TI_PATH), s->fonts->text_sm, C_DIM, UI_MARGIN, 12);
     /* Paths are long and have no spaces.  Give them two lines at the small
      * face; the second line clips rather than pushing the rows below it. */
-    lv_obj_t *value = ui_label_new(s->body, path, s->fonts->text_xs, C_TEXT, 24, y + 34);
+    lv_obj_t *value = ui_label_new(row, path, s->fonts->text_xs, C_TEXT, UI_MARGIN, 42);
     lv_label_set_long_mode(value, LV_LABEL_LONG_WRAP);
-    lv_obj_set_size(value, 432, 42);
-    lv_obj_set_style_text_align(value, LV_TEXT_ALIGN_LEFT, 0);
+    lv_obj_set_size(value, w, 50);
     lv_obj_set_overflow_visible(value, false);
-    add_separator(s->body, y + 79);
-    return y + 80;
+    ui_line(row, UI_MARGIN, h - 1, w);
+    return y + h;
 }
 
 /* ------------------------------------------------------------------ */
 /* add-to-playlist picker                                              */
 /* ------------------------------------------------------------------ */
-
-static int m3u_append_track(const char *playlist, const char *track) {
-    if (!playlist || !playlist[0] || !track || !track[0]) return -1;
-    FILE *f = fopen(playlist, "a+e");
-    if (!f) return -1;
-    int need_nl = 0;
-    if (fseek(f, 0, SEEK_END) == 0) {
-        long sz = ftell(f);
-        if (sz > 0) {
-            if (fseek(f, sz - 1, SEEK_SET) == 0) {
-                int c = fgetc(f);
-                if (c != '\n' && c != '\r') need_nl = 1;
-            }
-        }
-    }
-    if (fseek(f, 0, SEEK_END) != 0) {
-        fclose(f);
-        return -1;
-    }
-    if (need_nl) fputc('\n', f);
-    int ok = fprintf(f, "%s\n", track) > 0;
-    if (fflush(f) != 0) ok = 0;
-    if (fclose(f) != 0) ok = 0;
-    return ok ? 0 : -1;
-}
 
 static void trackinfo_gpu_close(TrackInfoSheet *s) {
     if (!s || !s->gpu_active) return;
@@ -349,16 +287,18 @@ static void picker_close(TrackInfoSheet *s) {
     s->picker_list = NULL;
 }
 
-static void picker_scrim_cb(lv_event_t *e) {
+static void picker_close_cb(lv_event_t *e) {
     TrackInfoSheet *s = (TrackInfoSheet *)lv_event_get_user_data(e);
     picker_close(s);
     trackinfo_gpu_open(s);
 }
 
-static void picker_cancel_cb(lv_event_t *e) {
-    TrackInfoSheet *s = (TrackInfoSheet *)lv_event_get_user_data(e);
-    picker_close(s);
-    trackinfo_gpu_open(s);
+static const char *picker_name_at(void *user, int i) {
+    return ((TrackInfoSheet *)user)->playlists[i].name;
+}
+
+static const char *picker_path_at(void *user, int i) {
+    return ((TrackInfoSheet *)user)->playlists[i].path;
 }
 
 static void picker_row_cb(lv_event_t *e) {
@@ -368,7 +308,7 @@ static void picker_row_cb(lv_event_t *e) {
         lv_event_get_current_target_obj(e));
     if (idx < 0 || idx >= s->playlist_count) return;
     char msg[192];
-    if (m3u_append_track(s->playlists[idx].path, s->track_path) != 0) {
+    if (ui_m3u_append(s->playlists[idx].path, s->track_path) != 0) {
         snprintf(msg, sizeof(msg), TR(STR_PAGE_TI_PLAYLIST_WRITE_ERR), strerror(errno));
         if (s->hooks.on_toast) s->hooks.on_toast(s->hooks.ctx, msg);
         return;
@@ -394,81 +334,20 @@ static void picker_open(TrackInfoSheet *s) {
         snprintf(dst->name, sizeof(dst->name), "%s", p.name);
     }
 
-    lv_obj_t *ov = ui_obj_new(s->overlay, 0, 0, UI_SCREEN_W, UI_CONTENT_H);
-    lv_obj_set_style_bg_color(ov, C_SCRIM, 0);
-    lv_obj_set_style_bg_opa(ov, LV_OPA_70, 0);
-    lv_obj_add_flag(ov, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(ov);
-    lv_obj_add_event_cb(ov, picker_scrim_cb, LV_EVENT_CLICKED, s);
-
-    lv_obj_t *card = ui_obj_new(ov, 24, UI_FROM_BOTTOM(420), 432, 420);
-    lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 16, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    ui_label_new(card, TR(STR_PAGE_TI_ADD_TO_PLAYLIST), s->fonts->text_lg, C_STRONG, 20, 18);
-
-    lv_obj_t *list = ui_obj_new(card, 0, 58, 432, 278);
-    lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_set_scroll_dir(list, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
-
-    if (s->playlist_count == 0) {
-        lv_obj_t *empty = ui_label_new(list, TR(STR_PAGE_TI_NO_PLAYLIST),
-                                       s->fonts->text_base, C_DIM, 0, 90);
-        lv_obj_set_width(empty, 432);
-        lv_obj_set_style_text_align(empty, LV_TEXT_ALIGN_CENTER, 0);
-    } else {
-        for (int i = 0; i < s->playlist_count; i++) {
-            lv_obj_t *row = ui_obj_new(list, 20, i * PICK_ROW_H, 392, PICK_ROW_H);
-            lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
-            ui_mark_interactive(row);
-            ui_style_pressed(row, C_HOVER);
-            lv_obj_set_user_data(row, (void *)(intptr_t)i);
-            lv_obj_add_event_cb(row, picker_row_cb, LV_EVENT_CLICKED, s);
-            lv_obj_t *name = ui_label_new(row, s->playlists[i].name,
-                                          s->fonts->text_base, C_TEXT, 12, 9);
-            ui_label_dot(name, 330, 26, LV_TEXT_ALIGN_LEFT);
-            lv_obj_t *sub = ui_label_new(row,
-                                         music_path_is_sd(s->playlists[i].path)
-                                             ? TR(STR_PAGE_TI_SD_M3U) : TR(STR_PAGE_TI_INTERNAL_M3U),
-                                         s->fonts->text_xs, C_DIM, 12, 36);
-            (void)sub;
-            ui_label_new(row, LV_SYMBOL_RIGHT, ui_icon(24), C_CHEVRON, 360, 20);
-            if (i + 1 < s->playlist_count) {
-                lv_obj_t *line = ui_obj_new(row, 12, PICK_ROW_H - 1, 368, 1);
-                lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
-                lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-            }
-        }
-    }
-    ui_button(card, 20, 352, 392, 48, TR(STR_CANCEL), s->fonts->text_base,
-              UI_BTN_OUTLINE, picker_cancel_cb, s);
-
-    s->picker = ov;
-    s->picker_list = list;
-    lv_obj_move_foreground(ov);
+    UiPickParams p = {
+        .count = s->playlist_count,
+        .name_at = picker_name_at, .path_at = picker_path_at,
+        .row_cb = picker_row_cb, .close_cb = picker_close_cb, .user = s,
+    };
+    UiSheet sh;
+    ui_pick_playlist(&sh, s->overlay, s->fonts, &p);
+    s->picker = sh.shade;
+    s->picker_list = sh.body;
     picker_gpu_open(s);
 }
 
 static void action_cb(lv_event_t *e) {
     picker_open((TrackInfoSheet *)lv_event_get_user_data(e));
-}
-
-static int add_action_row(TrackInfoSheet *s, int y, const char *label) {
-    lv_obj_t *host = ui_obj_new(s->body, 0, y, UI_SCREEN_W, ROW_H);
-    lv_obj_add_flag(host, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(host);
-    ui_style_pressed(host, C_HOVER);
-    lv_obj_add_event_cb(host, action_cb, LV_EVENT_CLICKED, s);
-    lv_obj_t *l = ui_label_new(host, label, s->fonts->text_base, C_TEXT, 24, 14);
-    ui_label_dot(l, 380, 28, LV_TEXT_ALIGN_LEFT);
-    ui_label_new(host, LV_SYMBOL_RIGHT, ui_icon(24), C_CHEVRON, 440, 16);
-    add_separator(host, ROW_H - 1);
-    return y + ROW_H;
 }
 
 /* ------------------------------------------------------------------ */
@@ -485,8 +364,12 @@ static int build_rows(TrackInfoSheet *s, const MfTrackInfo *t) {
     snprintf(s->track_title, sizeof(s->track_title), "%s", t->title);
     int y = 0;
 
-    y = add_section(s, y, TR(STR_PAGE_TI_SEC_ACTIONS));
-    y = add_action_row(s, y, TR(STR_PAGE_TI_ADD_TO_PLAYLIST));
+    y = ui_section_label(s->body, y, s->fonts, TR(STR_PAGE_TI_SEC_ACTIONS));
+    UiRowParams add = {
+        .icon = LV_SYMBOL_LIST, .title = TR(STR_PAGE_TI_ADD_TO_PLAYLIST),
+        .chevron = 1, .cb = action_cb, .user = s,
+    };
+    y += ui_row(s->body, y, s->fonts, &add).h;
     const char *base = strrchr(t->path, '/');
     base = base ? base + 1 : t->path;
     y = add_row(s, y, TR(STR_PAGE_TI_FILENAME), base, LINK_FILE, NULL);
@@ -504,7 +387,7 @@ static int build_rows(TrackInfoSheet *s, const MfTrackInfo *t) {
     else if (t->channels > 2) snprintf(channels, sizeof(channels), TR(STR_PAGE_TI_CHANNELS_FMT), t->channels);
     else channels[0] = 0;
 
-    y = add_section(s, y, TR(STR_PAGE_TI_SEC_BASIC));
+    y = ui_section_label(s->body, y, s->fonts, TR(STR_PAGE_TI_SEC_BASIC));
     y = add_row(s, y, TR(STR_PAGE_TI_TITLE), t->title[0] ? t->title : "—", LINK_NONE, NULL);
 
     int artists = t->artist_count;
@@ -538,7 +421,7 @@ static int build_rows(TrackInfoSheet *s, const MfTrackInfo *t) {
         y = add_row(s, y, TR(STR_PAGE_TI_DISC_NO), no, LINK_NONE, NULL);
     }
 
-    y = add_section(s, y, TR(STR_PAGE_TI_SEC_AUDIO));
+    y = ui_section_label(s->body, y, s->fonts, TR(STR_PAGE_TI_SEC_AUDIO));
     y = add_row(s, y, TR(STR_PAGE_TI_CODEC), t->codec[0] ? t->codec : "—", LINK_NONE, NULL);
     y = add_row(s, y, TR(STR_PAGE_TI_SAMPLE_RATE), rate, LINK_NONE, NULL);
     y = add_row(s, y, TR(STR_PAGE_TI_BIT_DEPTH), depth, LINK_NONE, NULL);
@@ -574,7 +457,7 @@ static int build_rows(TrackInfoSheet *s, const MfTrackInfo *t) {
     }
     y = add_row(s, y, TR(STR_PAGE_TI_DURATION), duration, LINK_NONE, NULL);
 
-    y = add_section(s, y, TR(STR_PAGE_TI_SEC_FILE));
+    y = ui_section_label(s->body, y, s->fonts, TR(STR_PAGE_TI_SEC_FILE));
     y = add_path_row(s, y, t->path);
     y = add_row(s, y, TR(STR_PAGE_TI_SIZE), size, LINK_NONE, NULL);
 
@@ -614,7 +497,7 @@ static void close_anim_done_cb(lv_anim_t *a) {
 }
 #endif
 
-static void scrim_cb(lv_event_t *e) {
+static void close_cb(lv_event_t *e) {
     track_info_close((TrackInfoSheet *)lv_event_get_user_data(e));
 }
 
@@ -630,7 +513,7 @@ void track_info_open(TrackInfoSheet *s, const MfTrackInfo *t) {
 
     int sheet_h = SHEET_HEADER + s->content_h;
     if (sheet_h > SHEET_H) sheet_h = SHEET_H;
-    if (sheet_h < SHEET_HEADER + ROW_H) sheet_h = SHEET_HEADER + ROW_H;
+    if (sheet_h < SHEET_HEADER + UI_ROW_S) sheet_h = SHEET_HEADER + UI_ROW_S;
     lv_obj_set_height(s->sheet, sheet_h);
     lv_obj_set_height(s->body, sheet_h - SHEET_HEADER);
     int top = UI_CONTENT_H - sheet_h;
@@ -647,8 +530,8 @@ void track_info_open(TrackInfoSheet *s, const MfTrackInfo *t) {
     lv_anim_set_var(&a, s->sheet);
     lv_anim_set_exec_cb(&a, sheet_y_anim_cb);
     lv_anim_set_values(&a, UI_CONTENT_H, top);
-    lv_anim_set_duration(&a, 220);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_duration(&a, UI_T_BASE);
+    lv_anim_set_path_cb(&a, UI_EASE_OUT);
     lv_anim_set_user_data(&a, s);
     lv_anim_set_completed_cb(&a, open_anim_done_cb);
     lv_anim_start(&a);
@@ -676,8 +559,8 @@ void track_info_close(TrackInfoSheet *s) {
     /* Start from the live (physical) position expressed in design units; the
      * exec callback re-applies ui_sz() (P1-06). */
     lv_anim_set_values(&a, (int32_t)ui_un(lv_obj_get_y(s->sheet)), UI_CONTENT_H);
-    lv_anim_set_duration(&a, 180);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_in);
+    lv_anim_set_duration(&a, UI_T_BASE);
+    lv_anim_set_path_cb(&a, UI_EASE_OUT);
     lv_anim_set_user_data(&a, s);
     lv_anim_set_completed_cb(&a, close_anim_done_cb);
     lv_anim_start(&a);
@@ -707,59 +590,12 @@ TrackInfoSheet *track_info_create(lv_obj_t *parent, const UiFonts *fonts,
     s->fonts = fonts;
     if (hooks) s->hooks = *hooks;
 
-    s->overlay = ui_obj_new(parent, 0, 0, UI_SCREEN_W, UI_CONTENT_H);
-    lv_obj_set_clickable(s->overlay, true);
-    lv_obj_set_style_bg_opa(s->overlay, LV_OPA_TRANSP, 0);
-    ui_mark_interactive(s->overlay);
-
-    s->scrim = ui_obj_new(s->overlay, 0, 0, UI_SCREEN_W, UI_CONTENT_H);
-    lv_obj_set_style_bg_color(s->scrim, C_SCRIM, 0);
-    lv_obj_set_style_bg_opa(s->scrim, 190, 0);
-    lv_obj_set_clickable(s->scrim, true);
-    lv_obj_add_event_cb(s->scrim, scrim_cb, LV_EVENT_CLICKED, s);
-
-    s->sheet = ui_obj_new(s->overlay, 0, UI_CONTENT_H, UI_SCREEN_W, SHEET_H);
-    lv_obj_set_style_bg_color(s->sheet, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(s->sheet, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(s->sheet, 18, 0);
-    lv_obj_set_style_clip_corner(s->sheet, true, 0);
-    lv_obj_set_style_border_width(s->sheet, 1, 0);
-    lv_obj_set_style_border_color(s->sheet, C_LINE, 0);
-    lv_obj_set_style_border_opa(s->sheet, LV_OPA_COVER, 0);
-    lv_obj_set_clickable(s->sheet, true);
-
-    lv_obj_t *handle = ui_obj_new(s->sheet, 222, 10, 36, 4);
-    lv_obj_set_style_bg_color(handle, C_TRACK, 0);
-    lv_obj_set_style_bg_opa(handle, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(handle, LV_RADIUS_CIRCLE, 0);
-
-    lv_obj_t *title = ui_label_new(s->sheet, TR(STR_PAGE_TI_HEADER), fonts->text_lg, C_STRONG, 24, 26);
-    (void)title;
-
-    lv_obj_t *close = ui_obj_new(s->sheet, 420, 18, UI_HIT, UI_HIT);
-    lv_obj_set_clickable(close, true);
-    ui_mark_interactive(close);
-    lv_obj_set_style_radius(close, LV_RADIUS_CIRCLE, 0);
-    ui_style_pressed(close, C_HOVER);
-    lv_obj_add_event_cb(close, scrim_cb, LV_EVENT_CLICKED, s);
-    lv_obj_t *x = ui_label_new(close, LV_SYMBOL_CLOSE, fonts->icon_lg, C_MUTED, 0, 0);
-    lv_obj_center(x);
-
-    lv_obj_t *divider = ui_obj_new(s->sheet, 0, SHEET_HEADER - 1, UI_SCREEN_W, 1);
-    lv_obj_set_style_bg_color(divider, C_LINE, 0);
-    lv_obj_set_style_bg_opa(divider, LV_OPA_COVER, 0);
-
-    s->body = ui_obj_new(s->sheet, 0, SHEET_HEADER, UI_SCREEN_W,
-                         SHEET_H - SHEET_HEADER);
-    lv_obj_set_style_bg_opa(s->body, LV_OPA_TRANSP, 0);
-    lv_obj_set_scrollable(s->body, true);
-    lv_obj_set_scroll_dir(s->body, LV_DIR_VER);
-    lv_obj_set_scrollbar_mode(s->body, LV_SCROLLBAR_MODE_OFF);
-    /* Keep the sheet's native momentum/elastic feel.  Only chaining to the
-     * page behind is disabled; the GPU panel follows the same scroll. */
-    lv_obj_add_flag(s->body, LV_OBJ_FLAG_SCROLL_ELASTIC);
-    lv_obj_add_flag(s->body, LV_OBJ_FLAG_SCROLL_MOMENTUM);
-    lv_obj_clear_flag(s->body, LV_OBJ_FLAG_SCROLL_CHAIN);
+    UiSheet sh;
+    ui_sheet_open(&sh, parent, fonts, SHEET_H, TR(STR_PAGE_TI_HEADER), NULL,
+                  close_cb, s);
+    s->overlay = sh.shade;
+    s->sheet = sh.sheet;
+    s->body = sh.body;
     lv_obj_add_event_cb(s->body, sheet_activity_cb, LV_EVENT_PRESSED, s);
     lv_obj_add_event_cb(s->body, sheet_activity_cb, LV_EVENT_PRESSING, s);
     lv_obj_add_event_cb(s->body, sheet_activity_cb, LV_EVENT_SCROLL, s);

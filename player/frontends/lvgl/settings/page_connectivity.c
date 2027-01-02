@@ -34,26 +34,23 @@ static void format_bt_summary(const SettingsBtStatus *b,
 }
 
 void build_connectivity(SettingsUI *s) {
-    int y = 12;
-    const int rh = 92;
+    int y = 0;
 
     const char *wsub = NULL, *wval = NULL;
     format_wifi_summary(&s->wifi, &wsub, &wval);
-    SettingsRow r = add_row(s, y, rh, LV_SYMBOL_WIFI, TR(STR_SET_PAGE_WIFI),
+    SettingsRow r = add_row(s, &y, LV_SYMBOL_WIFI, TR(STR_SET_PAGE_WIFI),
                             wsub, wval, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_WIFI);
     s->pg.conn.wifi = r;
-    y += rh;
 
     const char *bsub = NULL, *bval = NULL;
     format_bt_summary(&s->bt, &bsub, &bval);
-    r = add_row(s, y, bsub ? rh : 84, LV_SYMBOL_BLUETOOTH,
+    r = add_row(s, &y, LV_SYMBOL_BLUETOOTH,
                 TR(STR_SET_PAGE_BLUETOOTH), bsub, bval, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_BLUETOOTH);
     s->pg.conn.bt = r;
-    y += bsub ? rh : 84;
 
-    r = add_row(s, y, 84, LV_SYMBOL_USB, TR(STR_SET_PAGE_USB), NULL,
+    r = add_row(s, &y, LV_SYMBOL_USB, TR(STR_SET_PAGE_USB), NULL,
 #ifdef MUSICOS_HOST
                 TR(STR_PREVIEW_MODE),
 #else

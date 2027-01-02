@@ -24,6 +24,7 @@
 #include "frontends/lvgl/usbdac/usbdac.h"
 #include "frontends/lvgl/ui/gpu_home.h"
 #include "frontends/lvgl/ui/ui_theme.h"
+#include "frontends/lvgl/ui/ui_dialog.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
 #include "frontends/lvgl/page/volume.h"
 #include "frontends/lvgl/page/statusbar.h"
@@ -50,7 +51,7 @@ void volume_set_cb(void *ctx, int value) {
 }
 
 /* ADR-0091 D7: the rest of the popup's hooks - key step for the focused
- * master fader, source faders, the loudness trim chip, the meter points and
+ * master fader, source faders, the loudness switch, the meter points and
  * the external source name. */
 void volume_adjust_cb(void *ctx, int dir) {
     PlayerUI *ui = (PlayerUI *)ctx;
@@ -86,14 +87,26 @@ int volume_trim_cb(void *ctx) {
     return ui_audio_track_trim_db_x100();
 }
 
+/* Through the settings, like the Sound page: a change is read back there,
+ * while volume.loudness only follows with the next volume step. */
+#define LOUDNESS_KEY "sound.loudness"
+
+int volume_loudness_on_cb(void *ctx) {
+    PlayerUI *ui = (PlayerUI *)ctx;
+    const MfSettingsSchema *set = ui && ui->mf ? mf_settings_schema(ui->mf) : NULL;
+    for (int i = 0; set && i < set->count; i++)
+        if (!strcmp(set->items[i].key, LOUDNESS_KEY)) return set->items[i].value;
+    const MfView *v = ui_view(ui);
+    return v && v->volume.loudness;
+}
+
 void volume_toggle_loudness_cb(void *ctx) {
     PlayerUI *ui = (PlayerUI *)ctx;
     if (!ui) return;
-    const MfView *v = ui_view(ui);
-    int on = v ? !v->volume.loudness : 1;
+    int on = !volume_loudness_on_cb(ui);
     if (ui->mf) {
         MfOpId op = 0;
-        (void)mf_cmd_set_loudness(ui->mf, on != 0, &op);
+        (void)mf_cmd_settings_set(ui->mf, LOUDNESS_KEY, on, &op);
         return;
     }
     /* Review P2: go through the runtime policy (recomputes source gains),
@@ -200,6 +213,14 @@ void statusbar_volume_cb(void *ctx) {
     volume_pop_toggle(ui->volume_pop);
 }
 
+int player_ui_volume_key_held(PlayerUI *ui) {
+    if (!ui || volume_pop_is_open(ui->volume_pop) ||
+        !statusbar_volume_reachable(ui->statusbar))
+        return 0;
+    statusbar_volume_cb(ui);
+    return volume_pop_is_open(ui->volume_pop);
+}
+
 /* ------------------------------------------------------------------ */
 /* Bluetooth enable prompt (pure widgets)                              */
 /* ------------------------------------------------------------------ */
@@ -238,31 +259,14 @@ void bt_prompt_show(PlayerUI *ui) {
      * next poll is too late: one more GPU frame can wedge the MTK overlay
      * engine, leaving the prompt invisible and the UI apparently frozen. */
     if (gpu_home_active()) home_gpu_stop(ui);
-    lv_obj_t *ov = ui->bt_prompt = ui_obj_new(ui->content, 0, 0, UI_SCREEN_W, UI_CONTENT_H);
-    lv_obj_set_style_bg_color(ov, C_SCRIM, 0);
-    lv_obj_set_style_bg_opa(ov, LV_OPA_70, 0);
-    lv_obj_add_flag(ov, LV_OBJ_FLAG_CLICKABLE);
-
-    lv_obj_t *card = ui_obj_new(ov, 40, 248 + UI_PANEL_EXTRA / 2, 400, 238);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 18, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-
-    ui_label_new(card, TR(STR_UI_BT_OFF_TITLE), ui->fonts.text_lg, C_STRONG, 24, 22);
-    lv_obj_t *body = ui_label_new(card,
-        TR(STR_UI_BT_ENABLE_SINK_Q),
-        ui->fonts.text_base, C_DIM, 24, 70);
-    lv_obj_set_width(body, 352);
-    lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_line_space(body, 6, 0);
-
-    ui_button(card, 24, 164, 160, 48, TR(STR_CANCEL), ui->fonts.text_base,
-              UI_BTN_OUTLINE, bt_prompt_cancel_cb, ui);
-    ui_button(card, 200, 164, 176, 48, TR(STR_UI_BT_ENABLE_BTN), ui->fonts.text_base,
-              UI_BTN_ACCENT, bt_prompt_confirm_cb, ui);
+    const UiChoice choices[] = {
+        { TR(STR_CANCEL), UI_BTN_OUTLINE, bt_prompt_cancel_cb, NULL },
+        { TR(STR_UI_BT_ENABLE_BTN), UI_BTN_ACCENT, bt_prompt_confirm_cb, NULL },
+    };
+    ui->bt_prompt = ui_choice_open(ui->content, &ui->fonts,
+                                   TR(STR_UI_BT_OFF_TITLE),
+                                   TR(STR_UI_BT_ENABLE_SINK_Q), choices, 2,
+                                   NULL, ui);
 }
 
 void bt_open_flow(PlayerUI *ui, int target) {

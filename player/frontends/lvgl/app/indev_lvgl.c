@@ -25,6 +25,13 @@ static int g_tap_x;
 static int g_tap_y;
 static int g_tap_swallow;
 
+/* The volume key that is down since its press was delivered, 0 = none. */
+static int g_long_key;
+static uint32_t g_long_since;
+static int g_long_state;  /* 0 = waiting, 1 = reported, 2 = reported and used */
+
+static IndevLongKeyCb    g_long_key_cb;
+static void             *g_long_key_ctx;
 static IndevKeyCb        g_key_cb;
 static void             *g_key_ctx;
 static IndevActivityCb   g_activity_cb;
@@ -54,6 +61,30 @@ static void set_hold(int on) {
 static void settle_hold(void) {
     if (g_hold_raw != g_hold && lv_tick_elaps(g_hold_moved) >= HOLD_SETTLE_MS)
         set_hold(g_hold_raw);
+}
+
+static void key_event(int keycode, int repeat) {
+    /* A repeat (desktop) before the long press is decided would already move
+     * the volume, and after it was used it would keep doing so. */
+    if (repeat && keycode == g_long_key && g_long_state != 1) return;
+    if (!repeat) {
+        g_long_key = keycode == 115 || keycode == 114 ? keycode : 0;
+        g_long_since = lv_tick_get();
+        g_long_state = 0;
+    }
+    if (g_key_cb) g_key_cb(keycode, g_key_ctx);
+}
+
+static void check_long_key(void) {
+    if (!g_long_key) return;
+    if (!g_key_cb || !mp_input_key_down(g_long_key)) {
+        g_long_key = 0;
+        return;
+    }
+    if (g_long_state || lv_tick_elaps(g_long_since) < INDEV_LONG_KEY_MS) return;
+    int used = g_long_key_cb && !g_hold && !g_hold_raw &&
+               g_long_key_cb(g_long_key, g_long_key_ctx);
+    g_long_state = used ? 2 : 1;
 }
 
 static void drain_platform(void) {
@@ -99,7 +130,7 @@ static void drain_platform(void) {
             break;
         }
         case MP_IN_KEY:
-            if (g_key_cb) g_key_cb(ev.keycode, g_key_ctx);
+            key_event(ev.keycode, ev.repeat);
             break;
         case MP_IN_HOLD:
             g_hold_raw = ev.pressed ? 1 : 0;
@@ -113,6 +144,7 @@ static void drain_platform(void) {
         }
     }
     settle_hold();
+    check_long_key();
 }
 
 static void touch_read_cb(lv_indev_t *indev, lv_indev_data_t *data) {
@@ -150,6 +182,7 @@ int indev_lvgl_init(lv_display_t *disp) {
     g_quit = 0;
     g_hold = 0;
     g_hold_raw = 0;
+    g_long_key = 0;
     g_reported_pressed = 0;
     g_tap_pending = 0;
 
@@ -180,6 +213,11 @@ void indev_lvgl_set_key_cb(IndevKeyCb cb, void *ctx) {
     g_key_cb = cb;
     g_key_ctx = ctx;
     mp_input_set_key_grab(cb != NULL);
+}
+
+void indev_lvgl_set_long_key_cb(IndevLongKeyCb cb, void *ctx) {
+    g_long_key_cb = cb;
+    g_long_key_ctx = ctx;
 }
 
 void indev_lvgl_poll_keys(void) { drain_platform(); }

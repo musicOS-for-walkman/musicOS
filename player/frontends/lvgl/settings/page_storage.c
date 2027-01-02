@@ -199,8 +199,9 @@ void settings_ums_show_modal(SettingsUI *s) {
     lv_obj_set_style_text_line_space(body, 8, 0);
     lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
 
-    ui_button(ov, 24, UI_CONTENT_H - 104, UI_SCREEN_W - 48, 64,
-              TR(STR_SET_STOR_UMS_STOP_BTN), s->fonts->text_base, UI_BTN_ACCENT,
+    ui_button(ov, UI_MARGIN, UI_CONTENT_H - UI_BUTTON_H - UI_MARGIN,
+              UI_SCREEN_W - 2 * UI_MARGIN, UI_BUTTON_H,
+              TR(STR_SET_STOR_UMS_STOP_BTN), s->fonts->text_md, UI_BTN_ACCENT,
               ums_stop_cb, s);
     lv_obj_move_foreground(ov);
 }
@@ -233,98 +234,83 @@ int settings_ums_back(SettingsUI *s) {
     return 1;
 }
 
+static SettingsRow capacity_row(SettingsUI *s, int *y, UiStrId title,
+                                const char *usage) {
+    UiRowParams p = { .title = TR(title), .value = usage, .meter = 1 };
+    SettingsRow r = ui_row(s->host, *y, s->fonts, &p);
+    *y += r.h;
+    return r;
+}
+
+static void capacity_set(SettingsRow *r, const char *usage,
+                         unsigned long long used, unsigned long long total) {
+    ui_label_set_if_changed(r->value, usage);
+    ui_row_show_meter(r, total != 0);
+    int v = total ? (int)(used * 1000.0 / total) : 0;
+    if (lv_bar_get_value(r->bar) != v) lv_bar_set_value(r->bar, v, LV_ANIM_OFF);
+}
+
 void build_storage(SettingsUI *s) {
     SettingsStatus *st = &s->status;
     char value[48];
 
-    int y = 12;
+    int y = 0;
     y = add_section(s, y, TR(STR_SET_STOR_SEC_LIB));
     snprintf(value, sizeof(value), TR(STR_SET_TRACKS_FMT), st->internal_tracks + st->sd_tracks);
-    s->pg.storage.stats = add_row(s, y, 84, LV_SYMBOL_BARS, TR(STR_SET_PAGE_STATS),
+    s->pg.storage.stats = add_row(s, &y, NULL, TR(STR_SET_PAGE_STATS),
                                NULL, value, 1, nav_row_cb, s);
     lv_obj_set_user_data(s->pg.storage.stats.row, (void *)(intptr_t)PAGE_STATS);
-    y += 84;
 
     snprintf(value, sizeof(value), TR(STR_SET_FOLDERS_FMT), ui_dirconfig_count_ignored());
-    s->pg.storage.ignored = add_row(s, y, 84, LV_SYMBOL_DIRECTORY,
+    s->pg.storage.ignored = add_row(s, &y, NULL,
                                  TR(STR_SET_PAGE_IGNORED),
                                  NULL, value, 1,
                                  nav_row_cb, s);
     lv_obj_set_user_data(s->pg.storage.ignored.row, (void *)(intptr_t)PAGE_IGNORED);
-    y += 84;
 
-    s->pg.storage.scan = add_row(s, y, 92, LV_SYMBOL_REFRESH, TR(STR_SET_STOR_SCAN_LIB),
-                              NULL, TR(STR_SET_STOR_IDLE), 0,
-                              scan_row_cb, s);
-    s->pg.root.scan_bar = lv_bar_create(s->pg.storage.scan.row);
-    lv_obj_set_pos(s->pg.root.scan_bar, 76, 78);
-    lv_obj_set_size(s->pg.root.scan_bar, 356, 2);
-    lv_bar_set_range(s->pg.root.scan_bar, 0, 1000);
-    lv_bar_set_value(s->pg.root.scan_bar, 0, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(s->pg.root.scan_bar, C_LINE, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(s->pg.root.scan_bar, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_radius(s->pg.root.scan_bar, 1, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s->pg.root.scan_bar, C_ACCENT, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_opa(s->pg.root.scan_bar, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_radius(s->pg.root.scan_bar, 1, LV_PART_INDICATOR);
-    ui_set_hidden(s->pg.root.scan_bar, 1);
-    y += 92;
+    UiRowParams scan = { .title = TR(STR_SET_STOR_SCAN_LIB),
+                         .value = TR(STR_SET_STOR_IDLE), .meter = 1,
+                         .cb = scan_row_cb, .user = s };
+    s->pg.storage.scan = ui_row(s->host, y, s->fonts, &scan);
+    y += s->pg.storage.scan.h;
+    ui_row_show_meter(&s->pg.storage.scan, 0);
 
     char usage[64];
-    y = add_section(s, y + 20, TR(STR_SET_STOR_SEC_CAPACITY));
+    y = add_section(s, y, TR(STR_SET_STOR_SEC_CAPACITY));
     format_usage(usage, sizeof(usage), st->internal_used, st->internal_total);
-    s->pg.storage.internal = add_row(s, y, 84, NULL, TR(STR_INTERNAL_STORAGE),
-                                  NULL, usage, 0, NULL, NULL);
-    y += 84;
+    s->pg.storage.internal = capacity_row(s, &y, STR_INTERNAL_STORAGE, usage);
     if (st->sd_mounted)
         format_usage(usage, sizeof(usage), st->sd_used, st->sd_total);
     else
         snprintf(usage, sizeof(usage), "%s", TR(STR_SET_STOR_UNMOUNTED));
-    s->pg.storage.sd_size = add_row(s, y, 84, NULL, TR(STR_SD_CARD),
-                                 NULL, usage, 0, NULL, NULL);
-    y += 84;
+    s->pg.storage.sd_size = capacity_row(s, &y, STR_SD_CARD, usage);
 
-    y = add_section(s, y + 20, TR(STR_SET_SEC_STORAGE));
-    SettingsRow auto_row = add_row(s, y, 84, LV_SYMBOL_SD_CARD,
+    y = add_section(s, y, TR(STR_SD_CARD));
+    SettingsRow auto_row = add_row(s, &y, NULL,
                                    TR(STR_SET_STOR_AUTO_MOUNT),
                                    NULL,
                                    NULL, 0, NULL, s);
-    s->pg.storage.auto_switch = lv_switch_create(auto_row.row);
-    lv_obj_set_pos(s->pg.storage.auto_switch, 384, 25);
-    lv_obj_set_size(s->pg.storage.auto_switch, 66, 34);
-    lv_obj_set_style_bg_color(s->pg.storage.auto_switch, C_TRACK, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(s->pg.storage.auto_switch, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s->pg.storage.auto_switch, C_ACCENT,
-                              LV_PART_INDICATOR | LV_STATE_CHECKED);
-    lv_obj_set_style_bg_opa(s->pg.storage.auto_switch, LV_OPA_COVER,
-                            LV_PART_INDICATOR | LV_STATE_CHECKED);
-    lv_obj_set_style_bg_color(s->pg.storage.auto_switch, C_TEXT, LV_PART_KNOB);
-    lv_obj_set_style_bg_opa(s->pg.storage.auto_switch, LV_OPA_COVER, LV_PART_KNOB);
-    ui_mark_interactive(s->pg.storage.auto_switch);
-    lv_obj_add_event_cb(s->pg.storage.auto_switch, auto_mount_switch_cb,
-                        LV_EVENT_VALUE_CHANGED, s);
-    if (s->hooks.get_auto_mount &&
-        s->hooks.get_auto_mount(s->hooks.ctx))
-        lv_obj_add_state(s->pg.storage.auto_switch, LV_STATE_CHECKED);
-    y += 84;
-
-    s->pg.storage.rebuild = add_row(s, y, 96, LV_SYMBOL_TRASH, TR(STR_SET_PAGE_REBUILD),
-                                 TR(STR_SET_STOR_REBUILD_SUB), NULL,
-                                 1, rebuild_row_cb, s);
-    lv_obj_set_style_text_color(s->pg.storage.rebuild.title, C_WARN, 0);
-    lv_obj_set_style_text_color(s->pg.storage.rebuild.icon, C_WARN, 0);
-    y += 96;
+    s->pg.storage.auto_switch = settings_make_switch(
+        s, &auto_row,
+        s->hooks.get_auto_mount && s->hooks.get_auto_mount(s->hooks.ctx),
+        auto_mount_switch_cb);
 
 #ifdef MUSICOS_HOST
-    s->pg.storage.sd = add_row(s, y, 84, LV_SYMBOL_SD_CARD, TR(STR_SD_CARD),
+    s->pg.storage.sd = add_row(s, &y, NULL, TR(STR_SD_CARD),
                             NULL, TR(STR_DEVICE_ONLY), 0,
                             NULL, s);
 #else
-    s->pg.storage.sd = add_row(s, y, 84, LV_SYMBOL_SD_CARD, TR(STR_SET_STOR_MOUNT_SD),
+    s->pg.storage.sd = add_row(s, &y, NULL, TR(STR_SET_STOR_MOUNT_SD),
                             NULL, TR(STR_SET_STOR_UNMOUNTED), 0,
                             sd_row_cb, s);
 #endif
-    y += 84;
+
+    /* Last and on its own: it throws the library away. */
+    y += UI_GROUP_GAP;
+    s->pg.storage.rebuild = add_row(s, &y, NULL, TR(STR_SET_PAGE_REBUILD),
+                                 TR(STR_SET_STOR_REBUILD_SUB), NULL,
+                                 1, rebuild_row_cb, s);
+    lv_obj_set_style_text_color(s->pg.storage.rebuild.title, C_WARN, 0);
 }
 
 static void usb_switch_cb(lv_event_t *e) {
@@ -356,55 +342,31 @@ static void usb_switch_cb(lv_event_t *e) {
 }
 
 void build_usb(SettingsUI *s) {
-    int y = 12;
+    int y = 0;
     y = add_section(s, y, TR(STR_SET_USB_SEC_AUDIO));
-    SettingsRow dac = add_row(s, y, 84, LV_SYMBOL_AUDIO, TR(STR_SET_USB_DAC_SETTINGS),
+    SettingsRow dac = add_row(s, &y, NULL, TR(STR_SET_USB_DAC_SETTINGS),
                               NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(dac.row, (void *)(intptr_t)PAGE_USB_DAC);
-    y += 84;
 
 #ifdef MUSICOS_HOST
-    y = add_section(s, y + 16, TR(STR_SET_SEC_CONNECTIVITY));
-    add_row(s, y, 84, LV_SYMBOL_USB, TR(STR_SET_USB_DEBUG),
+    y = add_section(s, y, TR(STR_SET_SEC_CONNECTIVITY));
+    add_row(s, &y, NULL, TR(STR_SET_USB_DEBUG),
             NULL, TR(STR_DEVICE_ONLY), 0, NULL, NULL);
     return;
 #endif
-    y = add_section(s, y + 16, TR(STR_SET_USB_SEC_DEBUG));
-    SettingsRow r = add_row(s, y, 100, LV_SYMBOL_USB, TR(STR_SET_USB_DEBUG),
+    y = add_section(s, y, TR(STR_SET_USB_SEC_DEBUG));
+    SettingsRow r = add_row(s, &y, NULL, TR(STR_SET_USB_DEBUG),
                             TR(STR_SET_USB_DEBUG_SUB), NULL, 0, NULL, NULL);
-    ui_label_dot(r.title, 260, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(r.sub, 280, 28, LV_TEXT_ALIGN_LEFT);
 
-    s->pg.usb.switch_ = lv_switch_create(r.row);
-    lv_obj_set_pos(s->pg.usb.switch_, 384, 26);
-    lv_obj_set_size(s->pg.usb.switch_, 66, 34);
-    lv_obj_set_style_bg_color(s->pg.usb.switch_, C_TRACK, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(s->pg.usb.switch_, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(s->pg.usb.switch_, C_ACCENT,
-                              LV_PART_INDICATOR | LV_STATE_CHECKED);
-    lv_obj_set_style_bg_opa(s->pg.usb.switch_, LV_OPA_COVER,
-                            LV_PART_INDICATOR | LV_STATE_CHECKED);
-    lv_obj_set_style_bg_color(s->pg.usb.switch_, C_TEXT, LV_PART_KNOB);
-    lv_obj_set_style_bg_opa(s->pg.usb.switch_, LV_OPA_COVER, LV_PART_KNOB);
-    ui_mark_interactive(s->pg.usb.switch_);
-    lv_obj_add_event_cb(s->pg.usb.switch_, usb_switch_cb,
-                        LV_EVENT_VALUE_CHANGED, s);
+    s->pg.usb.switch_ = settings_make_switch(s, &r, s->status.adbd_running,
+                                             usb_switch_cb);
 
-    s->pg.usb.state = ui_label_new(r.row, TR(STR_DISABLED), s->fonts->text_xs, C_DIM, 368, 64);
-    lv_obj_set_width(s->pg.usb.state, 96);
-    lv_obj_set_style_text_align(s->pg.usb.state, LV_TEXT_ALIGN_CENTER, 0);
-    y += 100;
-
-    y = add_section(s, y + 16, TR(STR_SET_SEC_STORAGE));
-    s->pg.storage.ums = add_row(s, y, 84, LV_SYMBOL_USB,
+    y = add_section(s, y, TR(STR_SET_SEC_STORAGE));
+    s->pg.storage.ums = add_row(s, &y, NULL,
                              TR(STR_SET_STOR_UMS),
                              NULL,
                              TR(STR_SET_USB_NOT_CONN), 0, ums_row_cb, s);
-    y += 84;
-    lv_obj_t *note = ui_label_new(s->host,
-        TR(STR_SET_USB_UMS_NOTE),
-        s->fonts->text_sm, C_DIM, 24, y + 12);
-    lv_obj_set_width(note, 432);
+    (void)ui_note(s->host, y, s->fonts, TR(STR_SET_USB_UMS_NOTE), C_DIM);
     if (s->ums_preview) settings_ums_show_modal(s);
 }
 
@@ -432,7 +394,7 @@ static void ignored_restore_cb(lv_event_t *e) {
 
 void build_ignored(SettingsUI *s) {
     s->ignored_count = ui_dirconfig_list_ignored(s->ignored_paths, 64);
-    int y = 12;
+    int y = 0;
     y = add_section(s, y, TR(STR_SET_IGN_SEC));
     if (s->ignored_count <= 0) {
         lv_obj_t *l = ui_label_new(s->host, TR(STR_SET_IGN_EMPTY),
@@ -448,15 +410,12 @@ void build_ignored(SettingsUI *s) {
         const char *base = strrchr(path, '/');
         base = base ? base + 1 : path;
         snprintf(name, sizeof(name), "%s", base);
-        SettingsRow r = add_row(s, y, 96, LV_SYMBOL_DIRECTORY, name, path,
+        SettingsRow r = add_row(s, &y, LV_SYMBOL_DIRECTORY, name, path,
                                 TR(STR_SET_IGN_RESTORE), 0, ignored_restore_cb, s);
         lv_obj_set_user_data(r.row, (void *)(intptr_t)i);
-        y += 96;
     }
     if (s->ignored_count > shown) {
-        lv_obj_t *more = ui_label_new(s->host, TR(STR_SET_IGN_LIMIT_NOTE),
-                                      s->fonts->text_xs, C_DIM, 24, y + 8);
-        (void)more;
+        (void)ui_note(s->host, y, s->fonts, TR(STR_SET_IGN_LIMIT_NOTE), C_DIM);
     }
 }
 
@@ -474,10 +433,6 @@ static void usb_dac_modal_close(SettingsUI *s) {
 
 static void usb_dac_modal_scrim_cb(lv_event_t *e) {
     usb_dac_modal_close((SettingsUI *)lv_event_get_user_data(e));
-}
-
-static void usb_dac_modal_card_cb(lv_event_t *e) {
-    lv_event_stop_bubbling(e);
 }
 
 static void usb_dac_pick_cb(lv_event_t *e) {
@@ -507,79 +462,47 @@ static void usb_dac_latency_cb(lv_event_t *e) {
                       ? s->hooks.get_usbdac_latency(s->hooks.ctx)
                       : 80;
 
-    lv_obj_t *ov = ui_obj_new(s->overlay, 0, 0, UI_SCREEN_W, UI_CONTENT_H);
-    lv_obj_set_style_bg_color(ov, C_SCRIM, 0);
-    lv_obj_set_style_bg_opa(ov, LV_OPA_70, 0);
-    lv_obj_add_flag(ov, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(ov);
-    lv_obj_add_event_cb(ov, usb_dac_modal_scrim_cb, LV_EVENT_CLICKED, s);
-    s->usb_dac_modal = ov;
-
-    const int cw = 400, ch = 460;
-    lv_obj_t *card = ui_obj_new(ov, (UI_SCREEN_W - cw) / 2,
-                                UI_CENTER_Y(ch), cw, ch);
-    lv_obj_add_flag(card, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(card);
-    lv_obj_add_event_cb(card, usb_dac_modal_card_cb, LV_EVENT_CLICKED, s);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 8, 0);
-
-    ui_label_new(card, TR(STR_SET_USBDAC_LATENCY), s->fonts->text_lg, C_STRONG, 24, 18);
-    lv_obj_t *sub = ui_label_new(card, TR(STR_SET_USBDAC_LAT_SUB),
-                                 s->fonts->text_sm, C_DIM, 24, 58);
-    lv_obj_set_width(sub, cw - 48);
-    lv_label_set_long_mode(sub, LV_LABEL_LONG_WRAP);
-
+    char label[USBDAC_LATENCY_COUNT][24];
+    UiChoice choices[USBDAC_LATENCY_COUNT + 1];
     for (int i = 0; i < USBDAC_LATENCY_COUNT; i++) {
         int ms = USBDAC_LATENCY_MS[i];
-        char label[24];
-        snprintf(label, sizeof(label), "%d ms", ms);
-        lv_obj_t *b = ui_button(card, 24, 100 + i * 56, cw - 48, 48, label,
-                                s->fonts->text_base,
-                                ms == current ? UI_BTN_ACCENT : UI_BTN_OUTLINE,
-                                usb_dac_pick_cb, s);
-        lv_obj_set_user_data(b, (void *)(intptr_t)ms);
+        snprintf(label[i], sizeof(label[i]), "%d ms", ms);
+        choices[i] = (UiChoice){ label[i],
+                                 ms == current ? UI_BTN_ACCENT : UI_BTN_OUTLINE,
+                                 usb_dac_pick_cb, (void *)(intptr_t)ms };
     }
-    ui_button(card, 24, ch - 64, cw - 48, 48, TR(STR_CANCEL),
-              s->fonts->text_base, UI_BTN_OUTLINE,
-              usb_dac_modal_scrim_cb, s);
+    choices[USBDAC_LATENCY_COUNT] = (UiChoice){ TR(STR_CANCEL), UI_BTN_OUTLINE,
+                                                usb_dac_modal_scrim_cb, NULL };
+    s->usb_dac_modal = ui_choice_open(
+        s->overlay, s->fonts, TR(STR_SET_USBDAC_LATENCY),
+        TR(STR_SET_USBDAC_LAT_SUB), choices, USBDAC_LATENCY_COUNT + 1,
+        usb_dac_modal_scrim_cb, s);
 }
 
 void build_usb_dac(SettingsUI *s) {
-    int y = 12;
-    y = add_section(s, y, "UAC");
-    s->pg.usb.dac_version = add_row(s, y, 84, LV_SYMBOL_USB,
+    int y = 0;
+    s->pg.usb.dac_version = add_row(s, &y, NULL,
                                  TR(STR_SET_USBDAC_UAC_VER),
                                  NULL,
                                  "UAC2", 0, NULL, NULL);
-    y += 84;
 
-    y = add_section(s, y + 16, TR(STR_SET_USBDAC_LATENCY));
     int ms = s->hooks.get_usbdac_latency
                  ? s->hooks.get_usbdac_latency(s->hooks.ctx)
                  : 80;
     char value[32];
     snprintf(value, sizeof(value), "%d ms", ms);
-    s->pg.usb.dac_latency = add_row(s, y, 84, LV_SYMBOL_AUDIO,
+    s->pg.usb.dac_latency = add_row(s, &y, NULL,
                                  TR(STR_SET_USBDAC_BUF_LAT),
                                  NULL, value, 1,
                                  usb_dac_latency_cb, s);
 }
 
+#define STAT_H 112
+
 static lv_obj_t *stat_card(SettingsUI *s, int y, const char *title,
                            const char *hint, lv_color_t color,
                            lv_obj_t **size_out) {
-    lv_obj_t *card = ui_obj_new(s->host, 24, y, 432, 112);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 4, 0);
+    lv_obj_t *card = ui_card(s->host, UI_MARGIN, y, UI_SCREEN_W - 2 * UI_MARGIN, STAT_H);
 
     lv_obj_t *t = ui_label_new(card, title, s->fonts->text_base, C_MUTED, 24, 10);
     (void)t;
@@ -601,11 +524,11 @@ static lv_obj_t *stat_card(SettingsUI *s, int y, const char *title,
 
 void build_stats(SettingsUI *s) {
     SettingsStatus *st = &s->status;
-    s->pg.stats.internal = stat_card(s, 24, TR(STR_INTERNAL_STORAGE), NULL, C_ACCENT,
+    s->pg.stats.internal = stat_card(s, UI_GAP, TR(STR_INTERNAL_STORAGE), NULL, C_ACCENT,
                                   &s->pg.stats.internal_size);
-    s->pg.stats.sd = stat_card(s, 154, TR(STR_SD_CARD), NULL, C_TEXT,
+    s->pg.stats.sd = stat_card(s, UI_GAP + STAT_H + UI_GAP, TR(STR_SD_CARD), NULL, C_TEXT,
                             &s->pg.stats.sd_size);
-    s->pg.stats.total = stat_card(s, 284, TR(STR_SET_STATS_TOTAL), NULL, C_STRONG,
+    s->pg.stats.total = stat_card(s, UI_GAP + 2 * (STAT_H + UI_GAP), TR(STR_SET_STATS_TOTAL), NULL, C_STRONG,
                                &s->pg.stats.total_size);
 
     char hint[320];
@@ -615,7 +538,8 @@ void build_stats(SettingsUI *s) {
                           : (st->scan_total ? TR(STR_SET_STOR_IDLE)
                                             : TR(STR_SET_STOR_NEVER_SCANNED)),
              st->db_path[0] ? st->db_path : music_db_path());
-    s->pg.stats.hint = ui_label_new(s->host, hint, s->fonts->text_base, C_DIM, 24, 420);
+    s->pg.stats.hint = ui_label_new(s->host, hint, s->fonts->text_sm, C_DIM, UI_MARGIN,
+                                     UI_MARGIN + 3 * (STAT_H + UI_GAP));
     lv_obj_set_width(s->pg.stats.hint, 432);
     lv_obj_set_style_text_line_space(s->pg.stats.hint, 8, 0);
 }
@@ -656,11 +580,13 @@ void build_rebuild(SettingsUI *s) {
     lv_label_set_long_mode(body, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_line_space(body, 8, 0);
 
-    int button_y = UI_BODY_H - 136;
-    ui_button(s->host, 24, button_y, 200, 60, TR(STR_CANCEL), s->fonts->text_base,
-              UI_BTN_OUTLINE, rebuild_cancel_cb, s);
-    ui_button(s->host, 256, button_y, 200, 60, TR(STR_SET_REBUILD_CONFIRM), s->fonts->text_base,
-              UI_BTN_DANGER, rebuild_confirm_cb, s);
+    int button_y = UI_BODY_H - UI_BUTTON_H - UI_MARGIN;
+    int w = (UI_SCREEN_W - 2 * UI_MARGIN - UI_GAP) / 2;
+    ui_button(s->host, UI_MARGIN, button_y, w, UI_BUTTON_H, TR(STR_CANCEL),
+              s->fonts->text_md, UI_BTN_OUTLINE, rebuild_cancel_cb, s);
+    ui_button(s->host, UI_MARGIN + w + UI_GAP, button_y, w, UI_BUTTON_H,
+              TR(STR_SET_REBUILD_CONFIRM), s->fonts->text_md, UI_BTN_DANGER,
+              rebuild_confirm_cb, s);
 }
 
 void refresh_storage(SettingsUI *s) {
@@ -695,20 +621,21 @@ void refresh_storage(SettingsUI *s) {
                           TR(st->scanning ? STR_SET_STOR_SCAN_SUB_ACTIVE
                                           : STR_SET_STOR_SCAN_SUB_IDLE));
     }
-    if (s->pg.root.scan_bar) {
-        ui_set_hidden(s->pg.root.scan_bar, !st->scanning);
+    if (s->pg.storage.scan.bar) {
+        ui_row_show_meter(&s->pg.storage.scan, st->scanning);
         if (st->scanning) {
             int v = st->scan_total > 0 ? st->scan_done * 1000 / st->scan_total : 0;
             if (v < 0) v = 0;
             if (v > 1000) v = 1000;
-            lv_bar_set_value(s->pg.root.scan_bar, v, LV_ANIM_OFF);
+            lv_bar_set_value(s->pg.storage.scan.bar, v, LV_ANIM_OFF);
         }
     }
     if (s->pg.storage.internal.value) {
         char usage[64];
         format_usage(usage, sizeof(usage), st->internal_used,
                      st->internal_total);
-        lv_label_set_text(s->pg.storage.internal.value, usage);
+        capacity_set(&s->pg.storage.internal, usage, st->internal_used,
+                     st->internal_total);
     }
     if (s->pg.storage.sd_size.value) {
         char usage[64];
@@ -717,7 +644,8 @@ void refresh_storage(SettingsUI *s) {
         } else {
             snprintf(usage, sizeof(usage), "%s", TR(STR_SET_STOR_UNMOUNTED));
         }
-        lv_label_set_text(s->pg.storage.sd_size.value, usage);
+        capacity_set(&s->pg.storage.sd_size, usage, st->sd_used,
+                     st->sd_mounted ? st->sd_total : 0);
     }
     if (s->pg.storage.sd.title) {
         lv_label_set_text(s->pg.storage.sd.title,
@@ -780,10 +708,6 @@ void refresh_usb(SettingsUI *s) {
             lv_obj_set_state(s->pg.usb.switch_, LV_STATE_CHECKED, on);
             s->pg.usb.updating = 0;
         }
-        if (s->pg.usb.state) {
-            lv_label_set_text(s->pg.usb.state, TR(on ? STR_ENABLED : STR_DISABLED));
-            lv_obj_set_style_text_color(s->pg.usb.state, on ? C_ACCENT : C_DIM, 0);
-        }
     }
 
     SettingsStatus *st = &s->status;
@@ -804,14 +728,9 @@ void refresh_usb(SettingsUI *s) {
                        (!st->usb_present || !st->sd_present ||
                         !st->ums_supported);
         lv_label_set_text(s->pg.storage.ums.value, value);
-        lv_obj_set_style_text_color(s->pg.storage.ums.value,
-                                    st->ums_active ? C_ACCENT
-                                                   : (disabled ? C_DIM : C_MUTED),
-                                    0);
-        lv_obj_set_style_text_color(s->pg.storage.ums.title,
-                                    disabled ? C_DIM : C_STRONG, 0);
-        lv_obj_set_style_text_color(s->pg.storage.ums.icon,
-                                    disabled ? C_DIM : C_DIM, 0);
+        ui_row_set_dim(&s->pg.storage.ums, disabled);
+        if (st->ums_active)
+            lv_obj_set_style_text_color(s->pg.storage.ums.value, C_ACCENT, 0);
         lv_obj_set_state(s->pg.storage.ums.row, LV_STATE_DISABLED, disabled);
     }
     if (s->ums_starting && st->ums_active) {

@@ -17,6 +17,7 @@
 #include "frontends/lvgl/ui/gpu_home.h"
 #include "frontends/lvgl/ui/ui_art.h"
 #include "frontends/lvgl/ui/ui_internal.h"
+#include "frontends/lvgl/ui/ui_sortname.h"
 #include "frontends/lvgl/ui/web_confirm_ui.h"
 #include "frontends/lvgl/ui/bt_addon_ui.h"
 #include "frontends/lvgl/ui/dsp_addon_ui.h"
@@ -329,6 +330,7 @@ void on_mf_event(void *ctx, const MfEvent *ev) {
         } else if (ev->u.ext.domain == MF_EXT_DSP) {
             if (g_mf) shell_sync_dsp_addon_modal(mf_dsp_view(g_mf));
             if (g_ui.settings) settings_ui_refresh_dsp(g_ui.settings);
+            eq_ui_effects_changed(g_ui.eq);
         }
         break;
     case MF_EV_WEB_CONFIRM:
@@ -474,6 +476,7 @@ void shell_region_apply(void) {
         gpu_home_mark_dirty(GPU_HOME_DIRTY_STATUS);
     }
     if (!i18n_has_override()) {
+        ui_name_set_locale(cfg.locale);
         I18nLang want = I18N_LANG_ZH_CN;
         if (i18n_parse_lang(cfg.locale, &want) == 0 && want != i18n_lang()) {
             i18n_set_lang(want);
@@ -516,6 +519,11 @@ int on_activity(void *ctx) {
 void on_key(int keycode, void *ctx) {
     (void)on_activity(ctx);
     if (ctx) player_ui_key((PlayerUI *)ctx, keycode);
+}
+
+int on_long_key(int keycode, void *ctx) {
+    (void)keycode;
+    return !g_screen_off && ctx && player_ui_volume_key_held((PlayerUI *)ctx);
 }
 
 /* HOLD switch: say so when it moves, and again when it refuses a touch, or the

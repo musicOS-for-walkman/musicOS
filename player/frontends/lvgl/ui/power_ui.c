@@ -8,16 +8,13 @@
 #include "shared/i18n.h"
 #include "shared/log.h"
 #include "frontends/lvgl/ui/ui_theme.h"
+#include "frontends/lvgl/ui/ui_dialog.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define CARD_W 400
-#define CARD_H 328
-#define CARD_X ((UI_SCREEN_W - CARD_W) / 2)
-#define CARD_Y UI_CENTER_Y(CARD_H)
 
 struct PowerUI {
     const UiFonts *fonts;
@@ -40,8 +37,6 @@ static void shutdown_cb(lv_event_t *e) {
     if (d->hooks.on_shutdown) d->hooks.on_shutdown(d->hooks.ctx, reboot);
 }
 
-
-
 PowerUI *power_ui_create(lv_obj_t *parent, const UiFonts *fonts,
                          const PowerUIHooks *hooks) {
     if (!parent) return NULL;
@@ -50,33 +45,15 @@ PowerUI *power_ui_create(lv_obj_t *parent, const UiFonts *fonts,
     d->fonts = fonts;
     if (hooks) d->hooks = *hooks;
 
-    lv_obj_t *ov = ui_obj_new(parent, 0, 0, UI_SCREEN_W, UI_CONTENT_H);
-    lv_obj_set_style_bg_color(ov, C_SCRIM, 0);
-    lv_obj_set_style_bg_opa(ov, LV_OPA_70, 0);
-    lv_obj_add_flag(ov, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(ov, LV_OBJ_FLAG_USER_1);
+    /* The handler is shared; the button's data is "reboot, not power off". */
+    const UiChoice choices[] = {
+        { TR(STR_POWER_OFF), UI_BTN_DANGER, shutdown_cb, (void *)(intptr_t)0 },
+        { TR(STR_POWER_REBOOT), UI_BTN_OUTLINE, shutdown_cb, (void *)(intptr_t)1 },
+        { TR(STR_CANCEL), UI_BTN_OUTLINE, cancel_cb, NULL },
+    };
+    lv_obj_t *ov = ui_choice_open(parent, fonts, TR(STR_POWER_TITLE), NULL,
+                                  choices, 3, NULL, d);
     d->overlay = ov;
-
-    lv_obj_t *card = ui_obj_new(ov, CARD_X, CARD_Y, CARD_W, CARD_H);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 6, 0);
-
-    ui_label_new(card, TR(STR_POWER_TITLE), d->fonts->text_lg, C_STRONG, 24, 18);
-
-    /* The handler is shared; user_data carries "reboot instead of poweroff". */
-    lv_obj_t *btn = ui_button(card, 24, 72, CARD_W - 48, 72, TR(STR_POWER_OFF),
-                              d->fonts->text_base, UI_BTN_DANGER, shutdown_cb, d);
-    lv_obj_set_user_data(btn, (void *)(intptr_t)0);
-    btn = ui_button(card, 24, 156, CARD_W - 48, 72, TR(STR_POWER_REBOOT), d->fonts->text_base,
-                    UI_BTN_OUTLINE, shutdown_cb, d);
-    lv_obj_set_user_data(btn, (void *)(intptr_t)1);
-    ui_button(card, 24, 240, CARD_W - 48, 72, TR(STR_CANCEL), d->fonts->text_base,
-              UI_BTN_OUTLINE, cancel_cb, d);
-
     ui_set_hidden(ov, 1);
     return d;
 }

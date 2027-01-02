@@ -6,21 +6,6 @@
 
 static void usbdac_scope_timer_cb(lv_timer_t *t);
 
-void usbdac_label_wrap(lv_obj_t *l, int w, int h, lv_text_align_t align) {
-    lv_label_set_long_mode(l, LV_LABEL_LONG_WRAP);
-    lv_obj_set_size(l, w, h);
-    lv_obj_set_style_text_align(l, align, 0);
-    lv_obj_set_style_text_line_space(l, 6, 0);
-}
-
-void usbdac_add_line(lv_obj_t *parent, int y) {
-    lv_obj_t *line = ui_obj_new(parent, 24, y, 432, 1);
-    lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
-    lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-}
-
-
-
 void usbdac_set_status(UsbDacUI *u, UsbDacState state) {
     if (!u) return;
     u->status.state = state;
@@ -152,45 +137,10 @@ void usbdac_ui_status_line(const UsbDacUI *u, char *buf, size_t size) {
 /* ------------------------------------------------------------------ */
 
 void usbdac_update_header(UsbDacUI *u) {
-    if (u->view == VIEW_DETAILS) {
-        lv_label_set_text(u->title, TR(STR_UAC_DETAILS));
-        ui_set_hidden(u->subtitle, 1);
-        ui_set_hidden(u->left_btn, 0);
-        ui_set_hidden(u->right_btn, 1);
-        return;
-    }
-
-    lv_label_set_text(u->title, "USB DAC");
-    ui_set_hidden(u->subtitle, 1);
-    ui_set_hidden(u->left_btn, 0);
-    ui_set_hidden(u->right_btn, u->unavailable ? 1 : 0);
-}
-void usbdac_build_unavailable(UsbDacUI *u) {
-    lv_obj_t *box = ui_obj_new(u->body, 192, 86, 96, 96);
-    lv_obj_set_style_bg_color(box, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(box, 1, 0);
-    lv_obj_set_style_border_color(box, C_LINE, 0);
-    lv_obj_set_style_border_opa(box, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(box, 8, 0);
-    lv_obj_t *icon = ui_label_new(box, LV_SYMBOL_WARNING, u->fonts->icon_3xl,
-                               C_DIM, 0, 0);
-    lv_obj_center(icon);
-
-    lv_obj_t *title = ui_label_new(u->body, TR(STR_UAC_UNAVAILABLE), u->fonts->text_lg,
-                                C_STRONG, 24, 218);
-    lv_obj_set_width(title, 432);
-    lv_obj_set_style_text_align(title, LV_TEXT_ALIGN_CENTER, 0);
-
-    char rloc[160];
-    const char *reason = u->unavailable_reason[0]
-                             ? i18n_localize(u->unavailable_reason, rloc, sizeof(rloc))
-                             : TR(STR_DEVICE_ONLY);
-    lv_obj_t *why = ui_label_new(u->body, reason, u->fonts->text_sm, C_DIM, 40, 266);
-    usbdac_label_wrap(why, 400, 72, LV_TEXT_ALIGN_CENTER);
-
-    ui_button(u->body, 120, 380, 240, 48, TR(STR_CLOSE),
-              u->fonts->text_base, UI_BTN_OUTLINE, usbdac_close_cb, u);
+    int details = u->view == VIEW_DETAILS;
+    ui_header_set(u->title, u->subtitle,
+                  details ? TR(STR_UAC_DETAILS) : "USB DAC", NULL);
+    ui_set_hidden(u->right_btn, details || u->unavailable);
 }
 
 void usbdac_build(UsbDacUI *u) {

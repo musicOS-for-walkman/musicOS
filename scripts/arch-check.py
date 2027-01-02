@@ -92,7 +92,7 @@ GPU_SCENES = {
     "frontends/lvgl/ui/gpu_home.c": "HOME",
     "frontends/lvgl/ui/gpu_browser.c": "BROWSER",
     "frontends/lvgl/ui/gpu_panel.c": "PANEL",
-    "frontends/lvgl/visualizer/gpu_fft.c": "VISUALIZER",
+    "frontends/lvgl/visualizer/gpu_draw.c": "VISUALIZER",
     "frontends/lvgl/page/playlist.c": "PLAYLIST",
 }
 # Scenes that render their own frame.  frontends/lvgl/page/playlist.c claims PLAYLIST
@@ -101,7 +101,7 @@ GPU_FRAME_SCENES = (
     "frontends/lvgl/ui/gpu_home.c",
     "frontends/lvgl/ui/gpu_browser.c",
     "frontends/lvgl/ui/gpu_panel.c",
-    "frontends/lvgl/visualizer/gpu_fft.c",
+    "frontends/lvgl/visualizer/gpu_draw.c",
 )
 
 
@@ -374,7 +374,7 @@ GPU_GEOMETRY_FILES = (
     "frontends/lvgl/ui/gpu_browser.c",
     "frontends/lvgl/ui/gpu_panel.c",
     "frontends/lvgl/ui/overlay_tex.c",
-    "frontends/lvgl/visualizer/gpu_fft.c",
+    "frontends/lvgl/visualizer/gpu_draw.c",
 )
 
 
@@ -461,7 +461,6 @@ FILE_LINE_CEILINGS = {
     "frontends/lvgl/page/trackinfo.c": 781,
     "frontends/lvgl/ui/ui_playback.c": 771,
     "daemon/core/session.c": 742,
-    "frontends/lvgl/ui/ui_input.c": 751,
     "daemon/library/scan.c": 744,
     "frontends/lvgl/settings/page_system.c": 740,
     "frontends/lvgl/ui/cover_thumbs.c": 731,

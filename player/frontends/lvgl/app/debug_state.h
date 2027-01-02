@@ -23,6 +23,7 @@ typedef struct {
     int scanning;
     int settings;
     const char *settings_page;
+    const char *about;          /* browser_ui_debug_about() */
     const char *browser_kind;
     const char *browser_page;
     const char *usbdac_state;
@@ -30,10 +31,12 @@ typedef struct {
     const char *visualizer_state;
     const char *eq_state;
     int power_dialog;
+    int path;
     int volume_pop;
     int trackinfo;
     int lockscreen;
     const char *sync_state;
+    const char *elements;        /* host builds only, see debug_elements.h */
     /* --audio-file; the in-process dump can substitute one track. */
     const char *audio_file;
 } DebugState;

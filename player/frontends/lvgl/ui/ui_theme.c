@@ -32,6 +32,9 @@
  * and pressed shades are mixed from it.  No preset is red: C_WARN has to stay
  * recognisable as the error colour.  A custom accent is one colour for both
  * tables and gets the same 4.5:1 from ui_theme_readable().
+ *
+ * C_ON_ACCENT follows the accent: black or white, whichever reads better.  The
+ * choice is made when the accent or the table changes, not per draw.
  */
 
 #include "frontends/lvgl/ui/ui_theme.h"
@@ -76,6 +79,8 @@ static const uint32_t k_dark[UI_C_COUNT] = {
     [UI_C_TAPE_RIBBON] =   0x6b4f37,
     [UI_C_ART_BG] =        0x202123,
     [UI_C_ART_INK] =       0xaca79f,
+    [UI_C_ON_ACCENT] =     0x000000,
+    [UI_C_DISABLED] =      0x55565a,
 };
 
 static const uint32_t k_light[UI_C_COUNT] = {
@@ -112,6 +117,8 @@ static const uint32_t k_light[UI_C_COUNT] = {
     [UI_C_TAPE_RIBBON] =   0x6b4f37,
     [UI_C_ART_BG] =        0xe8e3d9,
     [UI_C_ART_INK] =       0x5f5b53,
+    [UI_C_ON_ACCENT] =     0xffffff,
+    [UI_C_DISABLED] =      0xafaaa0,
 };
 
 typedef struct {
@@ -186,6 +193,13 @@ static int looks_like(uint32_t a, uint32_t b) {
     return d < 75;
 }
 
+static uint32_t g_on_accent;      /* valid for any accent but amber */
+
+static void pick_on_accent(void) {
+    float c = luminance(ui_theme_accent_rgb(g_accent)) + 0.05f;
+    g_on_accent = 1.05f / c > c / 0.05f ? 0xffffff : 0x000000;
+}
+
 uint32_t ui_theme_readable(uint32_t rgb) {
     return readable_on(rgb & 0xffffff, g_mode == UI_THEME_LIGHT);
 }
@@ -196,6 +210,7 @@ void ui_theme_set_custom(uint32_t rgb) {
     g_custom = rgb & 0xffffff;
     g_custom_shown[0] = readable_on(g_custom, 0);
     g_custom_shown[1] = readable_on(g_custom, 1);
+    pick_on_accent();
 }
 
 uint32_t ui_theme_accent_rgb(UiAccent accent) {
@@ -218,6 +233,7 @@ uint32_t ui_theme_rgb(UiColorId id) {
     case UI_C_ACCENT_HI:   return mix_rgb(c, 0xffffff, light ? 14 : 35);
     case UI_C_ACCENT_EDGE: return light ? mix_rgb(c, 0xffffff, 45)
                                         : mix_rgb(c, 0x000000, 60);
+    case UI_C_ON_ACCENT:   return g_on_accent;
     case UI_C_SCOPE_R:
         return looks_like(c, g_palette[id]) ? g_palette[UI_C_ACCENT]
                                             : g_palette[id];
@@ -230,6 +246,7 @@ UiAccent ui_theme_accent(void) { return g_accent; }
 void ui_theme_set_accent(UiAccent accent) {
     g_accent = (unsigned)accent < (unsigned)UI_ACCENT_COUNT ? accent
                                                            : UI_ACCENT_AMBER;
+    pick_on_accent();
 }
 
 static int set_accent_name(const char *name) {
@@ -251,6 +268,7 @@ UiThemeMode ui_theme_mode(void) { return g_mode; }
 void ui_theme_set_mode(UiThemeMode mode) {
     g_mode = mode == UI_THEME_LIGHT ? UI_THEME_LIGHT : UI_THEME_DARK;
     g_palette = g_mode == UI_THEME_LIGHT ? k_light : k_dark;
+    pick_on_accent();
 }
 
 int ui_theme_set_name(const char *name) {

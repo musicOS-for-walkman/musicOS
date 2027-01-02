@@ -35,112 +35,6 @@ int bt_view_from_name(const char *name) {
  * bt_backend_snapshot) and only queues non-blocking actions; settings_ui_tick
  * rebuilds when the snapshot changes. */
 
-lv_obj_t *bt_live_card(lv_obj_t *parent, int x, int y, int w, int h) {
-    lv_obj_t *o = ui_obj_new(parent, x, y, w, h);
-    lv_obj_set_style_bg_color(o, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(o, 16, 0);
-    lv_obj_set_style_border_width(o, 1, 0);
-    lv_obj_set_style_border_color(o, C_LINE, 0);
-    lv_obj_set_style_border_opa(o, LV_OPA_COVER, 0);
-    return o;
-}
-
-lv_obj_t *bt_live_button(SettingsUI *s, lv_obj_t *parent, int x, int y,
-                         int w, int h, const char *text, int filled,
-                         lv_event_cb_t cb, void *user) {
-    lv_obj_t *b = ui_obj_new(parent, x, y, w, h);
-    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(b);
-    lv_obj_set_style_radius(b, 14, 0);
-    if (filled) {
-        lv_obj_set_style_bg_color(b, C_ACCENT, 0);
-        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-        ui_style_pressed(b, C_ACCENT_HI);
-    } else {
-        lv_obj_set_style_bg_color(b, C_ELEV, 0);
-        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-        lv_obj_set_style_border_width(b, 1, 0);
-        lv_obj_set_style_border_color(b, C_LINE, 0);
-        lv_obj_set_style_border_opa(b, LV_OPA_COVER, 0);
-        ui_style_pressed(b, C_HOVER);
-    }
-    lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, user);
-    lv_obj_t *l = ui_label_new(b, text, s->fonts->text_sm,
-                            filled ? C_BG : C_TEXT, 0, 0);
-    lv_obj_center(l);
-    return b;
-}
-
-static lv_obj_t *live_headphone(lv_obj_t *parent, int x, int y, int size,
-                                lv_color_t color) {
-    lv_obj_t *box = ui_obj_new(parent, x, y, size, size);
-    lv_obj_clear_flag(box, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_flag(box, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-    int sw = size >= 30 ? 3 : 2;
-    int ad = size - 2;
-    int ew = size / 4;
-    int eh = (size * 42 + 50) / 100;
-    int vis_h = ad / 2 - 2 + eh;
-    int ax = (size - ad) / 2;
-    int ay = (size - vis_h) / 2;
-    lv_obj_t *arc = lv_arc_create(box);
-    lv_obj_set_pos(arc, ax, ay);
-    lv_obj_set_size(arc, ad, ad);
-    lv_obj_set_style_bg_opa(arc, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_border_width(arc, 0, 0);
-    lv_obj_set_style_pad_all(arc, 0, 0);
-    lv_obj_set_style_arc_width(arc, sw, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(arc, color, LV_PART_MAIN);
-    lv_obj_set_style_arc_opa(arc, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_arc_rounded(arc, true, LV_PART_MAIN);
-    lv_obj_set_style_arc_width(arc, sw, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(arc, color, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_opa(arc, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_rounded(arc, true, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_opa(arc, LV_OPA_TRANSP, LV_PART_KNOB);
-    lv_arc_set_bg_angles(arc, 180, 360);
-    lv_arc_set_angles(arc, 180, 360);
-    lv_obj_clear_flag(arc, LV_OBJ_FLAG_CLICKABLE);
-    int cy = ay + ad / 2 - 2;
-    lv_obj_t *l = ui_obj_new(box, ax, cy, ew, eh);
-    lv_obj_clear_flag(l, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_color(l, color, 0);
-    lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(l, ew / 2, 0);
-    lv_obj_t *r = ui_obj_new(box, ax + ad - ew, cy, ew, eh);
-    lv_obj_clear_flag(r, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_bg_color(r, color, 0);
-    lv_obj_set_style_bg_opa(r, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(r, ew / 2, 0);
-    return box;
-}
-
-static void live_headphone_set_color(lv_obj_t *box, lv_color_t color) {
-    if (!box) return;
-    lv_obj_t *arc = lv_obj_get_child(box, 0);
-    lv_obj_t *l = lv_obj_get_child(box, 1);
-    lv_obj_t *r = lv_obj_get_child(box, 2);
-    if (arc) {
-        lv_obj_set_style_arc_color(arc, color, LV_PART_MAIN);
-        lv_obj_set_style_arc_color(arc, color, LV_PART_INDICATOR);
-    }
-    if (l) lv_obj_set_style_bg_color(l, color, 0);
-    if (r) lv_obj_set_style_bg_color(r, color, 0);
-}
-
-static void live_headphone_badge(lv_obj_t *parent, int x, int y,
-                                 int box_size, int icon_size,
-                                 lv_color_t color) {
-    lv_obj_t *badge = ui_obj_new(parent, x, y, box_size, box_size);
-    lv_obj_clear_flag(badge, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(badge, C_HOVER, 0);
-    lv_obj_set_style_bg_opa(badge, LV_OPA_COVER, 0);
-    int pad = (box_size - icon_size) / 2;
-    live_headphone(badge, pad, pad, icon_size, color);
-}
-
 void bt_live_sink_cb(lv_event_t *e) {
     SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
     if (s->hooks.open_btsink) s->hooks.open_btsink(s->hooks.ctx);
@@ -257,36 +151,19 @@ static void live_retry_cb(lv_event_t *e) {
 }
 
 static void live_details_panel(SettingsUI *s) {
-    lv_obj_t *sheet = s->bt_sheet = ui_obj_new(s->overlay, 0, UI_FROM_BOTTOM(452), UI_SCREEN_W, 452);
-    lv_obj_set_style_bg_color(sheet, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(sheet, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(sheet, 18, 0);
-    lv_obj_set_style_border_width(sheet, 1, 0);
-    lv_obj_set_style_border_color(sheet, C_LINE, 0);
-    lv_obj_set_style_border_opa(sheet, LV_OPA_COVER, 0);
-
-    lv_obj_t *handle = ui_obj_new(sheet, 222, 10, 36, 4);
-    lv_obj_set_style_bg_color(handle, C_TRACK, 0);
-    lv_obj_set_style_bg_opa(handle, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(handle, LV_RADIUS_CIRCLE, 0);
-    ui_label_new(sheet, TR(STR_BT_CONN_DETAILS), s->fonts->text_lg, C_STRONG, 24, 28);
-    ui_label_new(sheet, s->bt.current_name[0] ? s->bt.current_name : TR(STR_BT_DEVICE_FALLBACK),
-              s->fonts->text_sm, C_DIM, 24, 62);
-    ui_label_new(sheet, TR(STR_BT_AUDIO_CODEC), s->fonts->text_base, C_DIM, 24, 100);
-    ui_label_new(sheet, s->bt.codec[0] ? s->bt.codec : "SBC",
-              s->fonts->text_base, C_TEXT, 220, 100);
-    ui_label_new(sheet, TR(STR_BT_SAMPLE_RATE), s->fonts->text_base, C_DIM, 24, 136);
-    lv_obj_t *rate = ui_label_new(sheet, "", s->fonts->text_base, C_TEXT, 220, 136);
-    lv_label_set_text_fmt(rate, "%d Hz", s->bt.sample_rate ? s->bt.sample_rate : 44100);
-    ui_label_new(sheet, TR(STR_BT_LATENCY), s->fonts->text_base, C_DIM, 24, 172);
-    lv_obj_t *delay = ui_label_new(sheet, "", s->fonts->text_base, C_TEXT, 220, 172);
-    lv_label_set_text_fmt(delay, TR(STR_BT_DELAY_FMT), s->bt.delay_ms);
-    s->pg.bt.details_rate = rate;
-    s->pg.bt.details_delay = delay;
-    bt_live_button(s, sheet, 24, 330, 204, 44, TR(STR_BT_DISCONNECT_BTN), 0,
-                   live_disconnect_cb, s);
-    bt_live_button(s, sheet, 252, 330, 204, 44, TR(STR_BT_DONE), 1,
-                   live_details_cb, s);
+    char rate[32], delay[32];
+    snprintf(rate, sizeof(rate), "%d Hz", s->bt.sample_rate ? s->bt.sample_rate : 44100);
+    snprintf(delay, sizeof(delay), TR(STR_BT_DELAY_FMT), s->bt.delay_ms);
+    const UiFact facts[] = {
+        { TR(STR_BT_AUDIO_CODEC), s->bt.codec[0] ? s->bt.codec : "SBC", NULL },
+        { TR(STR_BT_SAMPLE_RATE), rate, &s->pg.bt.details_rate },
+        { TR(STR_BT_LATENCY), delay, &s->pg.bt.details_delay },
+    };
+    s->bt_sheet = ui_facts_sheet(
+        s->overlay, s->fonts, TR(STR_BT_CONN_DETAILS),
+        s->bt.current_name[0] ? s->bt.current_name : TR(STR_BT_DEVICE_FALLBACK),
+        facts, 3, TR(STR_BT_DISCONNECT_BTN), live_disconnect_cb,
+        TR(STR_BT_DONE), live_details_cb, s);
 }
 
 /* ---- pair page: built once, then updated in place (REF-12) ----------
@@ -306,15 +183,14 @@ static const char *bt_dev_state(const SettingsBtDevice *d) {
 
 static void bt_err_card_make(SettingsUI *s, lv_obj_t *body) {
     char err_buf[256];
-    lv_obj_t *err = bt_live_card(body, 24, 124, 432, 82);
-    ui_label_new(err, TR(STR_BT_CONN_FAILED), s->fonts->text_base, C_WARN, 16, 12);
-    lv_obj_t *txt = ui_label_new(err, i18n_localize(s->bt.error, err_buf, sizeof(err_buf)),
-                                 s->fonts->text_xs, C_DIM, 16, 40);
-    ui_label_dot(txt, 212, 24, LV_TEXT_ALIGN_LEFT);
-    bt_live_button(s, err, 326, 20, 90, 40, TR(STR_RETRY), 1, live_retry_cb, s);
-    bt_live_button(s, err, 238, 20, 80, 40, TR(STR_CLOSE), 0, live_error_close_cb, s);
-    s->pg.bt.err_card = err;
-    s->pg.bt.err_text = txt;
+    UiSummary c = ui_summary(body, 0, s->fonts, NULL, TR(STR_BT_CONN_FAILED),
+                             i18n_localize(s->bt.error, err_buf, sizeof(err_buf)));
+    lv_obj_set_style_text_color(c.title, C_WARN, 0);
+    ui_summary_actions(&c, s->fonts, TR(STR_CLOSE), live_error_close_cb,
+                       TR(STR_RETRY), live_retry_cb, s);
+    s->pg.bt.err_card = c.card;
+    s->pg.bt.err_text = c.sub;
+    s->pg.bt.card_h = c.h;
 }
 
 static void bt_err_card_drop(SettingsUI *s) {
@@ -324,24 +200,19 @@ static void bt_err_card_drop(SettingsUI *s) {
 }
 
 static void bt_conn_card_make(SettingsUI *s, lv_obj_t *body) {
-    lv_obj_t *card = bt_live_card(body, 24, 124, 432, 160);
-    live_headphone_badge(card, 18, 20, 48, 28, C_ACCENT);
-    lv_obj_t *n = ui_label_new(card,
-        s->bt.current_name[0] ? s->bt.current_name : TR(STR_BT_DEVICE_FALLBACK),
-        s->fonts->text_lg, C_STRONG, 82, 18);
-    ui_label_dot(n, 332, 31, LV_TEXT_ALIGN_LEFT);
-    lv_obj_t *line = ui_label_new(card, "", s->fonts->text_sm, C_DIM, 82, 51);
-    lv_label_set_text_fmt(line, TR(STR_BT_A2DP_SOURCE_FMT),
-        s->bt.codec[0] ? s->bt.codec : "SBC",
-        s->bt.sample_rate ? s->bt.sample_rate : 44100);
-    ui_label_dot(line, 332, 24, LV_TEXT_ALIGN_LEFT);
-    bt_live_button(s, card, 18, 94, 192, 50, TR(STR_DISCONNECT), 0,
-                   live_disconnect_cb, s);
-    bt_live_button(s, card, 222, 94, 192, 50, TR(STR_BT_DETAILS_BTN), 0,
-                   live_details_cb, s);
-    s->pg.bt.conn_card = card;
-    s->pg.bt.conn_name = n;
-    s->pg.bt.conn_line = line;
+    char line[96];
+    snprintf(line, sizeof(line), TR(STR_BT_A2DP_SOURCE_FMT),
+             s->bt.codec[0] ? s->bt.codec : "SBC",
+             s->bt.sample_rate ? s->bt.sample_rate : 44100);
+    UiSummary c = ui_summary(
+        body, 0, s->fonts, LV_SYMBOL_BLUETOOTH,
+        s->bt.current_name[0] ? s->bt.current_name : TR(STR_BT_DEVICE_FALLBACK), line);
+    ui_summary_actions(&c, s->fonts, TR(STR_DISCONNECT), live_disconnect_cb,
+                       TR(STR_BT_DETAILS_BTN), live_details_cb, s);
+    s->pg.bt.conn_card = c.card;
+    s->pg.bt.conn_name = c.title;
+    s->pg.bt.conn_line = c.sub;
+    s->pg.bt.card_h = c.h;
 }
 
 static void bt_conn_card_drop(SettingsUI *s) {
@@ -356,102 +227,63 @@ static int bt_dev_is_source_target(const SettingsBtDevice *d) {
     return !(d->a2dp_source && !d->a2dp_sink);
 }
 
-static void bt_dev_row_make(SettingsUI *s, lv_obj_t *body, int slot,
-                            SettingsBtDevice *d) {
-    lv_obj_t *row = ui_obj_new(body, 0, 0, UI_SCREEN_W, 84);
-    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(row);
-    ui_style_pressed(row, C_HOVER);
-    lv_obj_set_user_data(row, d->address);
-    lv_obj_add_event_cb(row, live_row_cb, LV_EVENT_CLICKED, s);
-    lv_obj_t *icon = live_headphone(row, 24, 30, 24,
-                                    d->connected ? C_ACCENT : C_DIM);
-    lv_obj_t *n = ui_label_new(row, d->name, s->fonts->text_base,
-                               d->connected ? C_STRONG : C_TEXT, 64, 29);
-    ui_label_dot(n, 246, 26, LV_TEXT_ALIGN_LEFT);
-    lv_obj_t *st = ui_label_new(row, bt_dev_state(d), s->fonts->text_xs,
-                                d->connected ? C_ACCENT : C_MUTED, 316, 31);
-    ui_label_dot(st, 112, 22, LV_TEXT_ALIGN_RIGHT);
-    ui_label_new(row, LV_SYMBOL_RIGHT, ui_icon(24), C_CHEVRON, 440, 30);
-    lv_obj_t *line = ui_obj_new(row, 64, 83, 392, 1);
-    lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
-    lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-    s->pg.bt.dev[slot].row = row;
-    s->pg.bt.dev[slot].icon = icon;
-    s->pg.bt.dev[slot].name = n;
-    s->pg.bt.dev[slot].state = st;
+static void bt_dev_row_update(SettingsUI *s, int slot, SettingsBtDevice *d) {
+    SettingsRow *r = &s->pg.bt.dev[slot];
+    lv_obj_set_user_data(r->row, d->address);
+    lv_label_set_text(r->title, d->name);
+    lv_label_set_text(r->value, bt_dev_state(d));
+    lv_obj_set_style_text_color(r->value, d->connected ? C_ACCENT : C_MUTED, 0);
+    lv_obj_set_style_text_color(r->icon, d->connected ? C_ACCENT : C_MUTED, 0);
 }
 
-static void bt_dev_row_update(SettingsUI *s, int slot, SettingsBtDevice *d) {
-    lv_obj_t *row = s->pg.bt.dev[slot].row;
-    if (!row) return;
-    lv_obj_set_user_data(row, d->address);
-    live_headphone_set_color(s->pg.bt.dev[slot].icon,
-                             d->connected ? C_ACCENT : C_DIM);
-    if (s->pg.bt.dev[slot].name) {
-        lv_label_set_text(s->pg.bt.dev[slot].name, d->name);
-        lv_obj_set_style_text_color(s->pg.bt.dev[slot].name,
-                                    d->connected ? C_STRONG : C_TEXT, 0);
-    }
-    if (s->pg.bt.dev[slot].state) {
-        lv_label_set_text(s->pg.bt.dev[slot].state, bt_dev_state(d));
-        lv_obj_set_style_text_color(s->pg.bt.dev[slot].state,
-                                    d->connected ? C_ACCENT : C_MUTED, 0);
-    }
+static void bt_dev_row_make(SettingsUI *s, lv_obj_t *body, int slot,
+                            SettingsBtDevice *d) {
+    UiRowParams p = { .icon = LV_SYMBOL_BLUETOOTH, .title = d->name,
+                      .value = bt_dev_state(d), .chevron = 1,
+                      .cb = live_row_cb, .user = s };
+    s->pg.bt.dev[slot] = ui_row(body, 0, s->fonts, &p);
+    bt_dev_row_update(s, slot, d);
 }
 
 /* Recompute the vertical stack after cards/rows appeared or disappeared. */
 static void bt_pair_layout(SettingsUI *s) {
     int err = s->bt.error[0] && !s->bt_error_dismissed;
     int conn = s->bt.connected;
-    int y = 124;
-    if (err) y = 222;
-    if (conn) {
-        if (s->pg.bt.conn_card) lv_obj_set_pos(s->pg.bt.conn_card, 24, y);
-        y += 176;
+    int y = UI_ROW_L;     /* the switch */
+    if (err && s->pg.bt.err_card) {
+        lv_obj_set_y(s->pg.bt.err_card, y + UI_GAP);
+        y += UI_GAP + s->pg.bt.card_h;
     }
-    if (s->pg.bt.dev_section) lv_obj_set_pos(s->pg.bt.dev_section, 24, y);
-    y += 40;
+    if (conn && s->pg.bt.conn_card) {
+        lv_obj_set_y(s->pg.bt.conn_card, y + UI_GAP);
+        y += UI_GAP + s->pg.bt.card_h;
+    }
+    if (s->pg.bt.dev_section) lv_obj_set_y(s->pg.bt.dev_section, y + 18);
+    y += UI_SECTION_H;
     if (s->pg.bt.dev_empty)
-        lv_obj_set_pos(s->pg.bt.dev_empty, 24, y);
+        lv_obj_set_pos(s->pg.bt.dev_empty, UI_MARGIN, y + UI_GAP);
     for (int i = 0; i < s->pg.bt.dev_count; i++)
         if (s->pg.bt.dev[i].row) {
             lv_obj_set_pos(s->pg.bt.dev[i].row, 0, y);
-            y += 84;
+            y += s->pg.bt.dev[i].h;
         }
 }
 
 static void bt_pair_modal_make(SettingsUI *s) {
-    lv_obj_t *ov = s->bt_modal = ui_obj_new(s->overlay, 0, 0, UI_SCREEN_W,
-                                            UI_CONTENT_H);
-    lv_obj_set_style_bg_color(ov, C_SCRIM, 0);
-    lv_obj_set_style_bg_opa(ov, LV_OPA_70, 0);
-    lv_obj_t *panel = bt_live_card(ov, 60, 220 + UI_PANEL_EXTRA / 2, 360, 260);
-    live_headphone_badge(panel, 152, 24, 56, 32, C_ACCENT);
-    /* The page used to build this modal twice, and the second copy - the
-     * one drawn on top - was the centred one.  Keep one block, centred,
-     * with the pairing target name preferred over the connected one. */
-    lv_obj_t *t = ui_label_new(panel,
-                               s->bt.pairing ? TR(STR_BT_PAIRING)
-                                             : TR(STR_BT_CONNECTING),
-                               s->fonts->text_lg, C_STRONG, 0, 96);
-    lv_obj_set_width(t, 360);
-    lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
     const char *who = s->bt_pair_name[0] ? s->bt_pair_name
                     : (s->bt.current_name[0] ? s->bt.current_name
                                              : TR(STR_BT_DEVICE_FALLBACK));
-    lv_obj_t *dn = ui_label_new(panel, who, s->fonts->text_base, C_TEXT, 24,
-                                134);
-    ui_label_dot(dn, 312, 28, LV_TEXT_ALIGN_CENTER);
-    bt_live_button(s, panel, 24, 196, 312, 44, TR(STR_CLOSE), 0,
-                   live_modal_close_cb, s);
-    s->pg.bt.pair_modal_title = t;
-    s->pg.bt.pair_modal_name = dn;
+    const UiChoice close = { TR(STR_CLOSE), UI_BTN_OUTLINE, live_modal_close_cb, NULL };
+    s->bt_modal = ui_choice_open(s->overlay, s->fonts,
+                                 TR(s->bt.pairing ? STR_BT_PAIRING : STR_BT_CONNECTING),
+                                 who, &close, 1, NULL, s);
+    lv_obj_t *card = lv_obj_get_child(s->bt_modal, 0);
+    s->pg.bt.pair_modal_title = lv_obj_get_child(card, 0);
+    s->pg.bt.pair_modal_name = lv_obj_get_child(card, 1);
 }
 
 static void bt_adapter_text(SettingsUI *s) {
     int ready = s->bt.powered && s->bt_power_pending <= 0;
-    ui_label_set_if_changed(s->pg.bt.adapter_title, TR(STR_SET_PAGE_BLUETOOTH));
     lv_label_set_text(s->pg.bt.adapter_sub, ready ? TR(STR_BT_ADAPTER_SUB)
                                                   : bt_power_display_text(s));
 }
@@ -459,45 +291,34 @@ static void bt_adapter_text(SettingsUI *s) {
 void build_bt_pair(SettingsUI *s) {
     /* No radio and nothing to report: the switch is all there is to use. */
     int off = !s->bt.powered && !s->bt.initializing && !s->bt.error[0];
-    lv_obj_t *body = ui_obj_new(s->host, 0, 0, UI_SCREEN_W, UI_BODY_H - 84);
+    lv_obj_t *body = ui_obj_new(s->host, 0, 0, UI_SCREEN_W,
+                                UI_BODY_H - UI_BUTTON_H - 2 * UI_MARGIN);
     lv_obj_add_flag(body, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_scroll_dir(body, LV_DIR_VER);
     lv_obj_set_scrollbar_mode(body, LV_SCROLLBAR_MODE_OFF);
     lv_obj_set_style_pad_bottom(body, 16, 0);
     s->pg.bt.pair_body = body;
 
-    lv_obj_t *adapter = bt_live_card(body, 24, 12, 432, 96);
-    live_headphone_badge(adapter, 18, 24, 48, 28, C_ACCENT);
-    SettingsRow top;
-    memset(&top, 0, sizeof(top));
-    top.row = adapter;
-    s->pg.bt.adapter_title = ui_label_new(adapter, "", s->fonts->text_base,
-                                          C_STRONG, 82, 22);
-    ui_label_dot(s->pg.bt.adapter_title, 248, 26, LV_TEXT_ALIGN_LEFT);
-    s->pg.bt.adapter_sub = ui_label_new(adapter, "", s->fonts->text_sm, C_DIM,
-                                        82, 52);
-    ui_label_dot(s->pg.bt.adapter_sub, 248, 24, LV_TEXT_ALIGN_LEFT);
+    UiRowParams p = { .icon = LV_SYMBOL_BLUETOOTH, .title = TR(STR_SET_PAGE_BLUETOOTH),
+                      .sub = "" };
+    SettingsRow top = ui_row(body, 0, s->fonts, &p);
+    s->pg.bt.adapter_sub = top.sub;
     s->pg.bt.power_switch = settings_make_switch(s, &top, bt_power_display_on(s),
                                                  bt_power_switch_cb);
-    lv_obj_set_pos(s->pg.bt.power_switch, 348, 31);
     settings_switch_whole_row(&top, s->pg.bt.power_switch);
     bt_adapter_text(s);
 
     if (off) {
         s->pg.bt.pair_body = NULL;   /* a status change rebuilds the page */
         if (s->bt_power_pending > 0) return;
-        lv_obj_t *hint = ui_label_new(body, TR(STR_BT_OFF_HINT),
-                                      s->fonts->text_sm, C_DIM, 60, 160);
-        lv_obj_set_width(hint, 360);
-        lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
-        lv_obj_set_style_text_align(hint, LV_TEXT_ALIGN_CENTER, 0);
+        (void)ui_note(body, top.h, s->fonts, TR(STR_BT_OFF_HINT), C_DIM);
         return;
     }
 
     if (s->bt.initializing) {
         s->pg.bt.init_label = ui_label_new(body, TR(STR_BT_INITIALIZING),
                                            s->fonts->text_base, C_TEXT,
-                                           24, 140);
+                                           UI_MARGIN, top.h + UI_MARGIN);
         return;
     }
 
@@ -506,7 +327,8 @@ void build_bt_pair(SettingsUI *s) {
 
     {
         s->pg.bt.dev_section = ui_label_new(body, TR(STR_BT_AVAIL_DEVICES),
-                                            s->fonts->text_sm, C_DIM, 24, 0);
+                                                s->fonts->text_xs, C_DIM,
+                                                UI_MARGIN, 0);
         int shown = 0;
         for (int i = 0; i < s->bt.device_count && shown < SETTINGS_BT_MAX; i++) {
             if (!bt_dev_is_source_target(&s->bt.devices[i])) continue;
@@ -520,9 +342,11 @@ void build_bt_pair(SettingsUI *s) {
         s->pg.bt.dev_count = shown;
     }
 
-    lv_obj_t *scan = bt_live_button(s, s->host, 24, UI_BODY_H - 72, 432, 52,
-                                    s->bt.scanning ? TR(STR_BT_STOP_SCAN) : TR(STR_BT_SCAN_NEARBY),
-                                    0, live_scan_cb, s);
+    lv_obj_t *scan = ui_button(
+        s->host, UI_MARGIN, UI_BODY_H - UI_BUTTON_H - UI_MARGIN,
+        UI_SCREEN_W - 2 * UI_MARGIN, UI_BUTTON_H,
+        s->bt.scanning ? TR(STR_BT_STOP_SCAN) : TR(STR_BT_SCAN_NEARBY),
+        s->fonts->text_md, UI_BTN_ACCENT, live_scan_cb, s);
     s->pg.bt.scan_btn = scan;
     s->pg.bt.scan_label = lv_obj_get_child(scan, 0);
 
@@ -601,8 +425,8 @@ void refresh_bt(SettingsUI *s) {
     {
         if (!s->pg.bt.dev_section)
             s->pg.bt.dev_section = ui_label_new(body, TR(STR_BT_AVAIL_DEVICES),
-                                                s->fonts->text_sm, C_DIM,
-                                                24, 0);
+                                                s->fonts->text_xs, C_DIM,
+                                                UI_MARGIN, 0);
         int want = 0;
         for (int i = 0; i < s->bt.device_count && want < SETTINGS_BT_MAX; i++) {
             if (!bt_dev_is_source_target(&s->bt.devices[i])) continue;

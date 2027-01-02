@@ -21,6 +21,10 @@
 #include "shared/platform.h"
 #include "shared/power.h"
 #include "frontends/lvgl/ui/ui_volume_types.h"
+#include "frontends/lvgl/ui/ui_cards.h"
+#include "frontends/lvgl/ui/ui_controls.h"
+#include "frontends/lvgl/ui/ui_dialog.h"
+#include "frontends/lvgl/ui/ui_rows.h"
 #include "frontends/lvgl/ui/ui_shell.h"
 #include "frontends/lvgl/ui/ui_theme.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
@@ -81,14 +85,7 @@ typedef enum {
 
 typedef struct TouchTest TouchTest;
 
-typedef struct {
-    lv_obj_t *row;
-    lv_obj_t *icon;
-    lv_obj_t *title;
-    lv_obj_t *sub;
-    lv_obj_t *value;
-    lv_obj_t *chevron;
-} SettingsRow;
+typedef UiRow SettingsRow;
 
 /* In-device volume-step calibration state.  The page plays a synthetic tone
  * and matches DAC steps by ear while the exact PCM trim is the ruler.  Four
@@ -214,9 +211,10 @@ typedef struct {
  * are read while another page is active, and aliasing them would be a bug.
  */
 typedef struct {              /* PAGE_ROOT */
+    SettingsRow sound;
+    SettingsRow connections;
     SettingsRow storage;
-    SettingsRow power;
-    lv_obj_t *scan_bar;
+    SettingsRow region;
 } SettingsRootRefs;
 
 typedef struct {              /* PAGE_CONNECTIVITY */
@@ -257,7 +255,6 @@ typedef struct {              /* PAGE_STATS */
 
 typedef struct {              /* PAGE_USB / PAGE_USB_DAC */
     lv_obj_t *switch_;
-    lv_obj_t *state;
     int updating;
     SettingsRow dac_latency;
     SettingsRow dac_version;
@@ -265,6 +262,7 @@ typedef struct {              /* PAGE_USB / PAGE_USB_DAC */
 
 typedef struct {              /* PAGE_DISPLAY / PAGE_GPU */
     SettingsRow brightness;
+    lv_obj_t *bright_slider;
     SettingsRow dim;
     SettingsRow off;
     SettingsRow off_power;
@@ -329,7 +327,6 @@ typedef struct {              /* PAGE_BLUETOOTH and its sub-pages */
     SettingsRow menu_auto;
     /* --state preview / in-place refresh (page_bt.c). */
     lv_obj_t *pair_body;
-    lv_obj_t *adapter_title;
     lv_obj_t *adapter_sub;
     lv_obj_t *err_card;
     lv_obj_t *err_text;
@@ -338,12 +335,8 @@ typedef struct {              /* PAGE_BLUETOOTH and its sub-pages */
     lv_obj_t *conn_line;
     lv_obj_t *dev_section;
     lv_obj_t *dev_empty;
-    struct {
-        lv_obj_t *row;
-        lv_obj_t *icon;
-        lv_obj_t *name;
-        lv_obj_t *state;
-    } dev[SETTINGS_BT_MAX];
+    int card_h;                  /* both cards above are equally high */
+    SettingsRow dev[SETTINGS_BT_MAX];
     int dev_count;
     lv_obj_t *scan_btn;
     lv_obj_t *scan_label;
@@ -471,6 +464,7 @@ struct SettingsUI {
     int pending_scroll;            /* -1: preserve current, >=0: target */
     int depth;
     int visible;
+    int still;                     /* dimmed, off or covered: nothing moves */
 
     SettingsStatus status;
 
@@ -586,7 +580,6 @@ typedef enum {
 typedef struct {
     UiStrId title_id;
     UiStrId sub_id;
-    UiStrId section_id;
     const int *values;
     const UiStrId *label_ids;
     const char *const *labels;
@@ -598,12 +591,14 @@ const char *option_label(const PowerOptionTable *t, int value);
 
 /* ---- row builders (settings_ui.c) ---------------------------------- */
 int add_section(SettingsUI *s, int y, const char *text);
-SettingsRow add_row(SettingsUI *s, int y, int h, const char *icon,
-                    const char *title, const char *sub, const char *value,
-                    int chevron, lv_event_cb_t cb, void *user);
-void empty_page(SettingsUI *s);
+/* Adds the row at *y and moves *y below it; the row knows its own height. */
+SettingsRow add_row(SettingsUI *s, int *y, const char *icon, const char *title,
+                    const char *sub, const char *value, int chevron,
+                    lv_event_cb_t cb, void *user);
 void show_toast(SettingsUI *s, const char *text);
-/* Standard settings switch on the right of a row. */
+/* Main button between the margins.  Returns the y below it. */
+int settings_page_button(SettingsUI *s, int y, const char *text,
+                         UiButtonKind kind, lv_event_cb_t cb);
 lv_obj_t *settings_make_switch(SettingsUI *s, SettingsRow *r, int checked,
                                lv_event_cb_t cb);
 void back_cb(lv_event_t *e);
@@ -682,10 +677,6 @@ void web_close_modals(SettingsUI *s);
 int  web_modal_active(const SettingsUI *s);
 int  web_handle_back(SettingsUI *s);
 /* 1 Hz in-place update of the Bluetooth page/rows (REF-12). */
-lv_obj_t *bt_live_card(lv_obj_t *parent, int x, int y, int w, int h);
-lv_obj_t *bt_live_button(SettingsUI *s, lv_obj_t *parent, int x, int y,
-                         int w, int h, const char *text, int filled,
-                         lv_event_cb_t cb, void *user);
 void bt_live_sink_cb(lv_event_t *e);
 const char *bt_auto_off_label(int seconds);
 int bt_power_display_on(const SettingsUI *s);

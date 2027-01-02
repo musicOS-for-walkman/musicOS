@@ -59,12 +59,13 @@ int main(void) {
             CHECK(C_ACCENT_RGB == ui_theme_accent_rgb((UiAccent)a));
             CHECK(contrast(C_ACCENT_RGB, C_BG_RGB) >= 4.5);
             CHECK(contrast(C_ACCENT_HI_RGB, C_BG_RGB) >= 3.0);
+            CHECK(contrast(C_ON_ACCENT_RGB, C_ACCENT_RGB) >= 4.5);
             CHECK(C_ACCENT_RGB != C_SCOPE_R_RGB);
             /* Nothing but the accent roles and the right trace may move. */
             for (int c = 0; c < UI_C_COUNT; c++)
                 if (c != UI_C_ACCENT && c != UI_C_ACCENT_ROW &&
                     c != UI_C_ACCENT_HI && c != UI_C_ACCENT_EDGE &&
-                    c != UI_C_SCOPE_R)
+                    c != UI_C_SCOPE_R && c != UI_C_ON_ACCENT)
                     CHECK(ui_theme_rgb((UiColorId)c) == base[c]);
         }
     }
@@ -81,6 +82,7 @@ int main(void) {
             CHECK(C_ACCENT_RGB == ui_theme_readable(rgb));
             CHECK(contrast(C_ACCENT_RGB, C_BG_RGB) >= 4.49);
             CHECK(C_ACCENT_RGB != C_SCOPE_R_RGB);
+            CHECK(contrast(C_ON_ACCENT_RGB, C_ACCENT_RGB) >= 4.5);
             if (contrast(rgb, C_BG_RGB) >= 4.51) CHECK(C_ACCENT_RGB == rgb);
         }
     }

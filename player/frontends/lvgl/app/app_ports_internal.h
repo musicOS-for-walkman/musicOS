@@ -10,6 +10,8 @@
 
 void app_settings_on_toast(void *ctx, const char *text);
 void app_close_eq(PlayerUI *ui);
+/* The equalizer profile in use, "" when none. */
+const char *app_eq_profile_name(PlayerUI *ui);
 void app_close_btsink(PlayerUI *ui);
 void app_mark_resync(void);
 int app_settings_get_usbdac_latency(void *ctx);

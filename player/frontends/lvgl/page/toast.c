@@ -23,17 +23,17 @@ Toast *toast_create(lv_obj_t *parent, const UiFonts *fonts) {
     if (!t) return NULL;
 
     lv_obj_t *l = ui_label_new_overflow(parent, "", fonts->text_xs, C_TEXT, 0, 0);
-    lv_obj_set_style_bg_color(l, C_ELEV, 0);
+    lv_obj_set_style_bg_color(l, C_TRACK, 0);
     lv_obj_set_style_bg_opa(l, LV_OPA_COVER, 0);
     lv_obj_set_style_border_width(l, 1, 0);
-    lv_obj_set_style_border_color(l, C_LINE, 0);
-    lv_obj_set_style_radius(l, 3, 0);
-    lv_obj_set_style_pad_left(l, 16, 0);
-    lv_obj_set_style_pad_right(l, 16, 0);
-    lv_obj_set_style_pad_top(l, 9, 0);
-    lv_obj_set_style_pad_bottom(l, 9, 0);
+    lv_obj_set_style_border_color(l, C_DIVIDER, 0);
+    lv_obj_set_style_radius(l, UI_RADIUS_M, 0);
+    lv_obj_set_style_pad_left(l, UI_MARGIN, 0);
+    lv_obj_set_style_pad_right(l, UI_MARGIN, 0);
+    lv_obj_set_style_pad_top(l, 16, 0);
+    lv_obj_set_style_pad_bottom(l, 16, 0);
     lv_label_set_long_mode(l, LV_LABEL_LONG_CLIP);
-    lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -22);
+    lv_obj_align(l, LV_ALIGN_BOTTOM_MID, 0, -UI_MARGIN);
     ui_set_hidden(l, 1);
 
     t->label = l;
@@ -46,7 +46,7 @@ void toast_show(Toast *t, const char *text) {
     if (!t || !t->label) return;
     lv_label_set_text(t->label, text);
     ui_set_hidden(t->label, 0);
-    lv_obj_align(t->label, LV_ALIGN_BOTTOM_MID, 0, -22);
+    lv_obj_align(t->label, LV_ALIGN_BOTTOM_MID, 0, -UI_MARGIN);
     if (t->timer) {
         lv_timer_reset(t->timer);
         lv_timer_resume(t->timer);

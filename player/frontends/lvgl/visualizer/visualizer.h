@@ -1,13 +1,12 @@
-/* visualizer/visualizer.h - full-screen audio visualizer page.
+/* visualizer/visualizer.h - three ways to watch the music.
  *
- * The main-menu "可视化" tile opens a small chooser.  Picking a mode enters a
- * full-screen overlay that covers the global status bar.  The overlay has no
- * controls and no page stack: the only touch gesture it accepts is a
- * double-tap, which returns to the player.  Playback continues underneath, so
- * the visualizer is a view of the current stream, not a player mode.
+ * The "Visualizer" tile opens a page with a card for each view.  A view covers
+ * the whole screen.  One tap brings out the controls (back, the three views,
+ * the position in the song, the playback buttons); they leave after a few
+ * seconds without a touch.  A double tap leaves for the player.
  *
- * The page never touches ALSA.  It reads the writer-side tap
- * (audio_read_pcm_stereo()) and draws into one software canvas.
+ * Playback goes on underneath: a visualizer shows the current stream and is
+ * not a player mode.  It never touches ALSA, it reads the writer-side tap.
  */
 #ifndef PLAYER_VISUALIZER_H
 #define PLAYER_VISUALIZER_H
@@ -27,9 +26,13 @@ typedef enum {
 typedef struct {
     char title[128];
     char artist[128];
-    int elapsed;
-    int duration;
+    char album[128];
+    char codec[16];         /* FLAC */
+    char format[48];        /* 96 kHz / 24 bit */
+    int64_t position_ms;    /* as last reported, not guessed */
+    int duration;           /* s */
     int playing;
+    int mode;               /* see ui_transport_set_mode() */
     int sample_rate;
 } VisPlayback;
 
@@ -39,22 +42,29 @@ typedef struct {
 } VisOptions;
 
 typedef struct {
-    /* Called before the chooser/full-screen layer needs playback metadata. */
     void (*get_playback)(void *ctx, VisPlayback *out);
-    /* Full-screen entered/left.  ui.c uses these for the entry toast; `mode`
-     * is a VisualizerMode, so the tape view can use its own landscape
-     * banner instead of a portrait toast. */
-    void (*on_enter)(void *ctx, int mode);
-    void (*on_exit)(void *ctx, int mode);
-    /* 1 while the display is paused (screen off); skip canvas work then. */
+    /* The page with the three cards opened or closed. */
+    void (*on_page)(void *ctx, int open);
+    /* A view covers everything: 1 before it opens, 0 after it closed.  What is
+     * below can stop drawing. */
+    void (*on_cover)(void *ctx, int covered);
+    /* 1 while the display is paused (screen off). */
     int (*display_paused)(void *ctx);
     /* Current display/visualizer options from the settings page. */
     void (*get_options)(void *ctx, VisOptions *out);
+    void (*on_toggle)(void *ctx);
+    void (*on_prev)(void *ctx);
+    void (*on_next)(void *ctx);
+    void (*on_mode)(void *ctx);
+    void (*on_queue)(void *ctx);    /* called after the visualizer has closed */
+    void (*on_seek)(void *ctx, int64_t position_ms);
     void *ctx;
 } VisualizerHooks;
 
-/* `screen` is the LVGL screen root: the visualizer must cover the status bar. */
-Visualizer *visualizer_ui_create(lv_obj_t *screen, const UiFonts *fonts,
+/* `screen` is the LVGL screen root: a view must cover the status bar.
+ * `content` is the page layer below it. */
+Visualizer *visualizer_ui_create(lv_obj_t *screen, lv_obj_t *content,
+                                 const UiFonts *fonts,
                                  const VisualizerHooks *hooks);
 void visualizer_ui_open_chooser(Visualizer *v);
 /* 1 while the chooser or the full-screen layer is visible. */
@@ -62,23 +72,25 @@ int visualizer_ui_is_open(const Visualizer *v);
 int visualizer_ui_is_fullscreen(const Visualizer *v);
 int visualizer_ui_wants_max_fps(const Visualizer *v);
 int visualizer_ui_keep_screen_on(const Visualizer *v);
-/* Close the full-screen layer (e.g. before opening a global modal that must
- * be visible).  No-op when not full-screen. */
+/* Close the view and the page behind it (e.g. before opening a global modal
+ * that must be visible).  No-op when not full-screen. */
 void visualizer_ui_close_full(Visualizer *v);
 void visualizer_ui_destroy(Visualizer *v);
 
-/* Deterministic --dump states: "scope", "fft"/"spectrum", "tape".  Opens the
- * full-screen layer with synthetic PCM and one fixed frame; never used by the
- * live UI. */
+/* Deterministic --dump states: "chooser", "scope", "fft"/"spectrum", "tape",
+ * with "-keys" for the controls and "-paused".  Synthetic PCM, one picture that
+ * stands still; never used by the live UI. */
 void visualizer_ui_set_demo(Visualizer *v, const char *which);
 
 /* --bench-visualizer only: force the 30 fps cap on/off regardless of the
  * settings page (high_fps < 0 restores the settings-driven value). */
 void visualizer_ui_set_bench_fps(Visualizer *v, int high_fps);
 
-/* GPU FFT scene: 1 while it owns the whole surface, and the per-frame tick
- * the app loop calls when it does.  Returns 1 when a frame was presented. */
+/* 1 while a view draws on the GPU, and the per-frame tick the app loop calls
+ * then.  Returns 1 when a frame was presented. */
 int  visualizer_ui_gpu_active(const Visualizer *v);
+/* 1 while the picture stands still: the loop can look less often. */
+int  visualizer_ui_gpu_idle(const Visualizer *v);
 int  visualizer_ui_gpu_frame(Visualizer *v, double now_ms);
 /* --dump and the host harness must keep the software canvas. */
 void visualizer_ui_set_gpu_allowed(Visualizer *v, int on);

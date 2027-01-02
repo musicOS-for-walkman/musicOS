@@ -1,7 +1,9 @@
 /* page_nowplaying.c - see page_nowplaying.h. */
 #include "frontends/lvgl/page/nowplaying.h"
+#include "frontends/lvgl/ui/gpu_home.h"
 #include "frontends/lvgl/ui/ui_scale.h"
 #include "frontends/lvgl/ui/ui_theme.h"
+#include "frontends/lvgl/ui/ui_transport.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
 
 #include <math.h>
@@ -9,11 +11,18 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Play modes, mirrored from ui.c: the repeat glyph depends on them. */
-#define MODE_PAUSE   0
-#define MODE_SEQ     1
-#define MODE_SHUFFLE 2
-#define MODE_ONE     3
+/* Widths of the text beside the cover: in the middle, and with the two
+ * buttons of the mini row at the right edge. */
+#define META_W       (UI_SCREEN_W - 2 * UI_MARGIN - UI_COVER_COMPACT - META_GAP)
+#define META_W_MINI  200
+#define META_GAP     20
+#define WIDE         (UI_SCREEN_W - 2 * UI_MARGIN)
+
+/* Inside the transport block: the bar, the times under it, then the buttons. */
+#define BAR_Y        20
+#define BAR_H        5
+#define TIMES_Y      (BAR_Y + 16)
+#define THUMB        18
 
 struct NowPlaying {
     lv_obj_t *layer;   /* the player layer this view lives in */
@@ -31,36 +40,29 @@ struct NowPlaying {
 
     /* metadata, expanded sheet (under the cover) */
     lv_obj_t *meta_expanded;
-    lv_obj_t *me_album;
     lv_obj_t *me_title;
     lv_obj_t *me_title_view;
     lv_obj_t *me_title_strip;
     lv_obj_t *me_title_dup;
     lv_obj_t *me_mask[2];
-    lv_obj_t *me_artist;
+    lv_obj_t *me_sub;           /* artist and album */
 
     /* transport */
     lv_obj_t *transport;
-    lv_obj_t *controls;
     lv_obj_t *elapsed_label;
     lv_obj_t *total_label;
     lv_obj_t *format_expanded;
+    lv_obj_t *format_tap;       /* over it; the line itself is too low */
     lv_obj_t *progress_bar;
     lv_obj_t *progress_thumb;
     lv_obj_t *seek_area;
-    lv_obj_t *btn_shuffle;
-    lv_obj_t *shuffle_icon;
-    lv_obj_t *btn_prev;
-    lv_obj_t *btn_play;
-    lv_obj_t *play_icon;
-    lv_obj_t *btn_next;
-    lv_obj_t *btn_repeat;
-    lv_obj_t *repeat_icon;
-    lv_obj_t *repeat_badge;
+    UiTransport buttons;
+    UiTransportHooks keys;
 
     /* A long title only scrolls while playing on a lit screen. */
     int playing_cache;
     int dimmed;
+    int narrow;             /* the compact text makes room for the buttons */
     int marquee_total[2];   /* px per loop, compact/expanded; 0 = title fits */
     int marquee_running[2];
 
@@ -82,26 +84,23 @@ static lv_obj_t *make_mask_group(lv_obj_t *parent, int x, int w, int h, int righ
     lv_obj_set_style_bg_grad_color(m, C_BG, 0);
     lv_obj_set_style_bg_grad_dir(m, LV_GRAD_DIR_HOR, 0);
     lv_obj_set_style_bg_grad_stop(m, 255, 0);
-    if (right) {
-        lv_obj_set_style_bg_opa(m, 0, 0);
-        lv_obj_set_style_bg_grad_opa(m, 255, 0);
-    } else {
-        lv_obj_set_style_bg_opa(m, 255, 0);
-        lv_obj_set_style_bg_grad_opa(m, 0, 0);
-    }
+    /* Not bg_opa: LVGL skips a background whose own opacity is 0. */
+    lv_obj_set_style_bg_opa(m, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_main_opa(m, right ? 0 : 255, 0);
+    lv_obj_set_style_bg_grad_opa(m, right ? 255 : 0, 0);
     ui_set_hidden(m, 1);
     return m;
 }
 
-static void make_marquee(const UiFonts *fonts, lv_obj_t *parent, int x, int y,
+static void make_marquee(const lv_font_t *font, lv_obj_t *parent, int x, int y,
                          int w, int h, lv_obj_t **view_out, lv_obj_t **strip_out,
                          lv_obj_t **label_out, lv_obj_t **dup_out, lv_obj_t **masks) {
     lv_obj_t *view = ui_obj_new(parent, x, y, w, h);
     lv_obj_set_overflow_visible(view, false);
     lv_obj_set_style_clip_corner(view, true, 0);
     lv_obj_t *strip = ui_obj_new(view, 0, 2, w, h);
-    lv_obj_t *l1 = ui_label_new_overflow(strip, "", fonts->text_xl, C_TEXT_STRONG, 0, 0);
-    lv_obj_t *l2 = ui_label_new_overflow(strip, "", fonts->text_xl, C_TEXT_STRONG, 0, 0);
+    lv_obj_t *l1 = ui_label_new_overflow(strip, "", font, C_TEXT_STRONG, 0, 0);
+    lv_obj_t *l2 = ui_label_new_overflow(strip, "", font, C_TEXT_STRONG, 0, 0);
     /* Keep glyph overflow on the labels so descenders are not clipped by the
      * label box. The viewport below clips the marquee horizontally. */
     lv_obj_set_height(l1, h - 2);
@@ -166,15 +165,13 @@ static void set_marquee_title(NowPlaying *v, int expanded, const char *text) {
     /* LVGL reports display units; the layout below and every setter work in
      * design units, so convert once here. */
     int tw = ui_un((int)lv_obj_get_self_width(l1));
-    int vw = ui_un((int)lv_obj_get_width(view));
+    int vw = expanded ? WIDE : v->narrow ? META_W_MINI : META_W;
     if (tw <= vw) {
         ui_set_hidden(l2, 1);
         ui_set_hidden(masks[0], 1);
         ui_set_hidden(masks[1], 1);
         lv_obj_set_width(strip, vw);
-        /* The expanded layout centers its title; don't inherit the compact
-         * marquee's left origin. */
-        lv_obj_set_pos(l1, expanded ? (vw - tw) / 2 : 0, 0);
+        lv_obj_set_pos(l1, 0, 0);
         lv_obj_set_pos(l2, 0, 0);
         return;
     }
@@ -191,33 +188,21 @@ static void set_marquee_title(NowPlaying *v, int expanded, const char *text) {
     marquee_apply(v, expanded);
 }
 
+/* 1:17, and "−2:17" for what is left. */
+static void set_time(lv_obj_t *label, int s, int left) {
+    if (s < 0) s = 0;
+    lv_label_set_text_fmt(label, "%s%d:%02d", left && s ? "\xE2\x88\x92" : "",
+                          s / 60, s % 60);
+}
+
 /* ------------------------------------------------------------------ */
 /* builders                                                            */
 /* ------------------------------------------------------------------ */
 
-static void cb_toggle(lv_event_t *e) {
-    NowPlaying *v = (NowPlaying *)lv_event_get_user_data(e);
-    if (v && v->hooks.on_toggle) v->hooks.on_toggle(v->hooks.ctx);
-}
-
-static void cb_prev(lv_event_t *e) {
-    NowPlaying *v = (NowPlaying *)lv_event_get_user_data(e);
-    if (v && v->hooks.on_prev) v->hooks.on_prev(v->hooks.ctx);
-}
-
-static void cb_next(lv_event_t *e) {
-    NowPlaying *v = (NowPlaying *)lv_event_get_user_data(e);
-    if (v && v->hooks.on_next) v->hooks.on_next(v->hooks.ctx);
-}
-
-static void cb_list(lv_event_t *e) {
-    NowPlaying *v = (NowPlaying *)lv_event_get_user_data(e);
-    if (v && v->hooks.on_list) v->hooks.on_list(v->hooks.ctx);
-}
-
-static void cb_mode(lv_event_t *e) {
-    NowPlaying *v = (NowPlaying *)lv_event_get_user_data(e);
-    if (v && v->hooks.on_mode) v->hooks.on_mode(v->hooks.ctx);
+static void place_thumb(NowPlaying *v, int per_mille) {
+    lv_obj_set_pos(v->progress_thumb,
+                   UI_MARGIN + WIDE * per_mille / 1000 - THUMB / 2,
+                   BAR_Y + (BAR_H - THUMB) / 2);
 }
 
 static void cb_seek(lv_event_t *e) {
@@ -243,130 +228,89 @@ static void cb_seek(lv_event_t *e) {
         v->hooks.on_seek_preview(v->hooks.ctx, x, w);
 }
 
-static void make_meta_compact(NowPlaying *v) {
-    lv_obj_t *m = ui_obj_new(v->layer, 200, 16, 264, 168);
-    v->meta_compact = m;
+/* Title, artist and album from the top of the cover, the format on its bottom
+ * edge. */
+static void cb_format(lv_event_t *e) {
+    NowPlaying *v = lv_event_get_user_data(e);
+    if (v->hooks.on_format) v->hooks.on_format(v->hooks.ctx);
+}
 
-    v->mc_album = ui_label_new_overflow(m, "", v->fonts->text_sm, C_MUTED, 0, 8);
-    ui_label_dot_overflow(v->mc_album, 264, 22, LV_TEXT_ALIGN_LEFT);
-    make_marquee(v->fonts, m, 0, 32, 264, 64,
+static lv_obj_t *format_tap(NowPlaying *v, lv_obj_t *parent, int x, int y, int w, int h) {
+    lv_obj_t *o = ui_obj_new(parent, x, y, w, h);
+    lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+    ui_mark_interactive(o);
+    lv_obj_add_event_cb(o, cb_format, LV_EVENT_CLICKED, v);
+    return o;
+}
+
+static void make_meta_compact(NowPlaying *v) {
+    const UiFonts *f = v->fonts;
+    lv_obj_t *m = ui_obj_new(v->layer, UI_MARGIN + UI_COVER_COMPACT + META_GAP,
+                             8, META_W, UI_COVER_COMPACT);
+    v->meta_compact = m;
+    make_marquee(f->text_lg, m, 0, 0, META_W, 42,
                  &v->mc_title_view, &v->mc_title_strip, &v->mc_title, &v->mc_title_dup,
                  v->mc_mask);
-    v->mc_artist = ui_label_new_overflow(m, "", v->fonts->text_md, C_MUTED, 0, 98);
-    ui_label_dot_overflow(v->mc_artist, 264, 26, LV_TEXT_ALIGN_LEFT);
-    v->mc_format = ui_label_new_overflow(m, "", v->fonts->text_xs, C_DIM, 0, 136);
-    lv_label_set_recolor(v->mc_format, true);
-    ui_label_dot_overflow(v->mc_format, 264, 24, LV_TEXT_ALIGN_LEFT);
+    v->mc_artist = ui_label_new_overflow(m, "", f->text_sm, C_MUTED, 0, 40);
+    ui_label_dot_overflow(v->mc_artist, META_W, 27, LV_TEXT_ALIGN_LEFT);
+    v->mc_album = ui_label_new_overflow(m, "", f->text_sm, C_DIM, 0, 68);
+    ui_label_dot_overflow(v->mc_album, META_W, 27, LV_TEXT_ALIGN_LEFT);
+    v->mc_format = ui_label_new_overflow(m, "", f->text_xs, C_MUTED, 0,
+                                         UI_COVER_COMPACT - 22);
+    ui_label_dot_overflow(v->mc_format, META_W, 25, LV_TEXT_ALIGN_LEFT);
+    (void)format_tap(v, m, 0, UI_COVER_COMPACT - 48, META_W, 48);
 }
 
 static void make_meta_expanded(NowPlaying *v) {
-    lv_obj_t *m = ui_obj_new(v->layer, 16, 216, 448, 98);
+    lv_obj_t *m = ui_obj_new(v->layer, UI_MARGIN, 0, WIDE, 84);
     v->meta_expanded = m;
-
-    v->me_album = ui_label_new_overflow(m, "", v->fonts->text_xs, C_MUTED, 0, 0);
-    ui_label_dot_overflow(v->me_album, 448, 22, LV_TEXT_ALIGN_CENTER);
-    make_marquee(v->fonts, m, 0, 18, 448, 64,
+    make_marquee(v->fonts->text_xl, m, 0, 0, WIDE, 50,
                  &v->me_title_view, &v->me_title_strip, &v->me_title, &v->me_title_dup,
                  v->me_mask);
-    v->me_artist = ui_label_new_overflow(m, "", v->fonts->text_base, C_MUTED, 0, 65);
-    ui_label_dot_overflow(v->me_artist, 448, 24, LV_TEXT_ALIGN_CENTER);
+    v->me_sub = ui_label_new_overflow(m, "", v->fonts->text_base, C_MUTED, 0, 50);
+    ui_label_dot_overflow(v->me_sub, WIDE, 29, LV_TEXT_ALIGN_LEFT);
 }
 
 static void make_transport(NowPlaying *v) {
-    lv_obj_t *tr = ui_obj_new(v->layer, 16, 214, 448, 132);
+    const UiFonts *f = v->fonts;
+    lv_obj_t *tr = ui_obj_new(v->layer, 0, 0, UI_SCREEN_W, 200);
     v->transport = tr;
 
-    v->elapsed_label = ui_label_new_overflow(tr, "01:42", v->fonts->text_xs, C_MUTED, 0, 0);
-    v->total_label = ui_label_new_overflow(tr, "04:18", v->fonts->text_xs, C_DIM, 0, 0);
-    lv_obj_align(v->total_label, LV_ALIGN_TOP_RIGHT, 0, 0);
-
-    v->format_expanded = ui_label_new_overflow(tr, "", v->fonts->text_xs, C_DIM, 0, 0);
-    lv_label_set_recolor(v->format_expanded, true);
+    v->elapsed_label = ui_label_new_overflow(tr, "0:00", f->text_xs, C_DIM,
+                                             UI_MARGIN, TIMES_Y);
+    v->total_label = ui_label_new_overflow(tr, "0:00", f->text_xs, C_DIM, 0, 0);
+    lv_obj_align(v->total_label, LV_ALIGN_TOP_RIGHT, -UI_MARGIN, TIMES_Y);
+    v->format_expanded = ui_label_new_overflow(tr, "", f->text_xs, C_MUTED, 0, 0);
     lv_label_set_long_mode(v->format_expanded, LV_LABEL_LONG_CLIP);
-    lv_obj_set_width(v->format_expanded, 280);
+    lv_obj_set_width(v->format_expanded, 270);
     lv_obj_set_style_text_align(v->format_expanded, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(v->format_expanded, LV_ALIGN_TOP_MID, 0, 0);
+    lv_obj_align(v->format_expanded, LV_ALIGN_TOP_MID, 0, TIMES_Y);
     ui_set_hidden(v->format_expanded, 1);
 
-    v->progress_bar = lv_bar_create(tr);
-    lv_obj_set_pos(v->progress_bar, 0, 28);
-    lv_obj_set_size(v->progress_bar, 448, 2);
-    lv_bar_set_range(v->progress_bar, 0, 1000);
-    lv_bar_set_value(v->progress_bar, 0, LV_ANIM_OFF);
-    lv_obj_set_style_bg_color(v->progress_bar, C_TRACK, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(v->progress_bar, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_radius(v->progress_bar, 1, LV_PART_MAIN);
-    lv_obj_set_style_bg_color(v->progress_bar, C_ACCENT, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_opa(v->progress_bar, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_radius(v->progress_bar, 1, LV_PART_INDICATOR);
-
-    v->progress_thumb = ui_obj_new(tr, 160, 25, 8, 8);
+    v->progress_bar = ui_progress(tr, UI_MARGIN, BAR_Y, WIDE, 0);
+    v->progress_thumb = ui_obj_new(tr, 0, 0, THUMB, THUMB);
     lv_obj_set_style_radius(v->progress_thumb, LV_RADIUS_CIRCLE, 0);
-    lv_obj_set_style_bg_color(v->progress_thumb, C_TEXT, 0);
+    lv_obj_set_style_bg_color(v->progress_thumb, C_STRONG, 0);
     lv_obj_set_style_bg_opa(v->progress_thumb, LV_OPA_COVER, 0);
+    place_thumb(v, 0);
 
-    v->seek_area = ui_obj_new(tr, 0, 18, 448, 26);
+    v->seek_area = ui_obj_new(tr, UI_MARGIN, 0, WIDE, 52);
     lv_obj_add_flag(v->seek_area, LV_OBJ_FLAG_CLICKABLE);
     ui_mark_interactive(v->seek_area);
     lv_obj_add_event_cb(v->seek_area, cb_seek, LV_EVENT_PRESSED, v);
     lv_obj_add_event_cb(v->seek_area, cb_seek, LV_EVENT_PRESSING, v);
     lv_obj_add_event_cb(v->seek_area, cb_seek, LV_EVENT_RELEASED, v);
 
-    lv_obj_t *controls = ui_obj_new(tr, 8, 60, 432, 72);
-    v->controls = controls;
-    lv_obj_set_flex_flow(controls, LV_FLEX_FLOW_ROW);
-    lv_obj_set_flex_align(controls, LV_FLEX_ALIGN_SPACE_BETWEEN,
-                          LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_column(controls, 0, 0);
+    /* On top of the lower part of the seek area, only while it is shown. */
+    v->format_tap = format_tap(v, tr, (UI_SCREEN_W - 270) / 2, TIMES_Y - 2, 270, 38);
+    ui_set_hidden(v->format_tap, 1);
 
-    v->btn_shuffle = ui_obj_new(controls, 0, 0, 48, 48);
-    lv_obj_add_flag(v->btn_shuffle, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_radius(v->btn_shuffle, LV_RADIUS_CIRCLE, 0);
-    ui_mark_interactive(v->btn_shuffle);
-    lv_obj_add_event_cb(v->btn_shuffle, cb_list, LV_EVENT_CLICKED, v);
-    v->shuffle_icon = ui_label_new_overflow(v->btn_shuffle, LV_SYMBOL_LIST,
-                                            v->fonts->icon_lg, C_DIM, 0, 0);
-    lv_obj_center(v->shuffle_icon);
-
-    v->btn_prev = ui_obj_new(controls, 0, 0, 56, 56);
-    lv_obj_add_flag(v->btn_prev, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_radius(v->btn_prev, LV_RADIUS_CIRCLE, 0);
-    ui_mark_interactive(v->btn_prev);
-    lv_obj_add_event_cb(v->btn_prev, cb_prev, LV_EVENT_CLICKED, v);
-    lv_obj_t *prev_icon = ui_label_new_overflow(v->btn_prev, LV_SYMBOL_PREV,
-                                                v->fonts->icon_xl, C_TEXT, 0, 0);
-    lv_obj_center(prev_icon);
-
-    v->btn_play = ui_obj_new(controls, 0, 0, 72, 72);
-    lv_obj_add_flag(v->btn_play, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_radius(v->btn_play, LV_RADIUS_CIRCLE, 0);
-    ui_mark_interactive(v->btn_play);
-    lv_obj_add_event_cb(v->btn_play, cb_toggle, LV_EVENT_CLICKED, v);
-    v->play_icon = ui_label_new_overflow(v->btn_play, LV_SYMBOL_PAUSE,
-                                         v->fonts->icon_3xl, C_ACCENT, 0, 0);
-    lv_obj_center(v->play_icon);
-
-    v->btn_next = ui_obj_new(controls, 0, 0, 56, 56);
-    lv_obj_add_flag(v->btn_next, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_radius(v->btn_next, LV_RADIUS_CIRCLE, 0);
-    ui_mark_interactive(v->btn_next);
-    lv_obj_add_event_cb(v->btn_next, cb_next, LV_EVENT_CLICKED, v);
-    lv_obj_t *next_icon = ui_label_new_overflow(v->btn_next, LV_SYMBOL_NEXT,
-                                                v->fonts->icon_xl, C_TEXT, 0, 0);
-    lv_obj_center(next_icon);
-
-    v->btn_repeat = ui_obj_new(controls, 0, 0, 48, 48);
-    lv_obj_add_flag(v->btn_repeat, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_style_radius(v->btn_repeat, LV_RADIUS_CIRCLE, 0);
-    ui_mark_interactive(v->btn_repeat);
-    lv_obj_add_event_cb(v->btn_repeat, cb_mode, LV_EVENT_CLICKED, v);
-    v->repeat_icon = ui_label_new_overflow(v->btn_repeat, LV_SYMBOL_LOOP,
-                                           v->fonts->icon_lg, C_DIM, 0, 0);
-    lv_obj_center(v->repeat_icon);
-    v->repeat_badge = ui_label_new_overflow(v->btn_repeat, "×",
-                                            ui_icon(14), C_DIM, 0, 0);
-    lv_obj_align(v->repeat_badge, LV_ALIGN_BOTTOM_RIGHT, -2, 0);
-    ui_set_hidden(v->repeat_badge, 0);
+    v->keys = (UiTransportHooks){
+        .on_list = v->hooks.on_list, .on_prev = v->hooks.on_prev,
+        .on_toggle = v->hooks.on_toggle, .on_next = v->hooks.on_next,
+        .on_mode = v->hooks.on_mode, .ctx = v->hooks.ctx,
+    };
+    ui_transport(&v->buttons, tr, 14, 0, UI_TRANSPORT_W, &v->keys);
 }
 
 /* ------------------------------------------------------------------ */
@@ -389,37 +333,43 @@ NowPlaying *nowplaying_create(lv_obj_t *parent, const UiFonts *fonts,
 }
 
 void nowplaying_set_track(NowPlaying *v, const char *album, const char *title,
-                          const char *artist, const char *format_recolor,
-                          int duration_s) {
+                          const char *artist, const char *codec,
+                          const char *format, int duration_s) {
     if (!v) return;
-    const char *a = album ? album : "";
     const char *t = title ? title : "";
-    const char *ar = artist ? artist : "";
-    const char *fmt = format_recolor ? format_recolor : "";
+    char line[512];
 
-    lv_label_set_text(v->mc_album, a);
     set_marquee_title(v, 0, t);
-    lv_label_set_text(v->mc_artist, ar);
-    lv_label_set_text(v->me_album, a);
     set_marquee_title(v, 1, t);
-    lv_label_set_text(v->me_artist, ar);
+    lv_label_set_text(v->mc_artist, artist ? artist : "");
+    lv_label_set_text(v->mc_album, album ? album : "");
+    nowplaying_credit(line, sizeof(line), artist, album);
+    lv_label_set_text(v->me_sub, line);
 
-    lv_label_set_text(v->mc_format, fmt);
-    lv_label_set_text(v->format_expanded, fmt);
-    lv_label_set_text_fmt(v->total_label, "%02d:%02d", duration_s / 60, duration_s % 60);
+    lv_label_set_text(v->mc_format, format ? format : "");
+    snprintf(line, sizeof(line), "%s %s", codec ? codec : "", format ? format : "");
+    lv_label_set_text(v->format_expanded, line);
+    set_time(v->total_label, duration_s, 1);
+}
+
+void nowplaying_credit(char *buf, size_t cap, const char *artist,
+                       const char *album) {
+    const int both = artist && artist[0] && album && album[0];
+    snprintf(buf, cap, "%s%s%s", artist ? artist : "", both ? " · " : "",
+             album ? album : "");
 }
 
 void nowplaying_clear(NowPlaying *v) {
     if (!v) return;
-    nowplaying_set_track(v, "", "", "", "", 0);
-    lv_label_set_text(v->elapsed_label, "--:--");
-    lv_label_set_text(v->total_label, "--:--");
+    nowplaying_set_track(v, "", "", "", "", "", 0);
+    lv_label_set_text(v->elapsed_label, "-:--");
+    lv_label_set_text(v->total_label, "-:--");
 }
 
 void nowplaying_set_playing(NowPlaying *v, int playing) {
     if (!v) return;
     v->playing_cache = playing;
-    lv_label_set_text(v->play_icon, playing ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
+    ui_transport_set_playing(&v->buttons, playing);
     marquee_apply(v, 0);
     marquee_apply(v, 1);
 }
@@ -439,100 +389,77 @@ void nowplaying_set_progress(NowPlaying *v, int elapsed_s, int duration_s) {
     if (pct > 1000) pct = 1000;
 
     lv_bar_set_value(v->progress_bar, pct, LV_ANIM_OFF);
-    lv_label_set_text_fmt(v->elapsed_label, "%02d:%02d", elapsed_s / 60, elapsed_s % 60);
-    lv_label_set_text_fmt(v->total_label, "%02d:%02d", duration_s / 60, duration_s % 60);
-
-    int tx = (int)((int64_t)448 * elapsed_s / duration_s);
-    /* Keep the 8 px thumb fully inside the track at both ends. */
-    if (tx < 4) tx = 4;
-    if (tx > 444) tx = 444;
-    int ty = ui_un((int)lv_obj_get_y(v->progress_bar)) - 3;
-    lv_obj_set_pos(v->progress_thumb, tx - 4, ty);
+    set_time(v->elapsed_label, elapsed_s, 0);
+    set_time(v->total_label, duration_s - elapsed_s, 1);
+    place_thumb(v, pct);
 }
 
 void nowplaying_set_mode(NowPlaying *v, int play_mode) {
-    if (!v) return;
-    const char *icon = LV_SYMBOL_LOOP;
-    const char *badge = NULL;
-    lv_color_t color = C_DIM;
-    switch (play_mode) {
-    case MODE_PAUSE:
-        icon = LV_SYMBOL_LOOP;
-        badge = "×";
-        color = C_DIM;
-        break;
-    case MODE_SEQ:
-        icon = LV_SYMBOL_RIGHT;
-        color = C_TEXT;
-        break;
-    case MODE_SHUFFLE:
-        icon = LV_SYMBOL_SHUFFLE;
-        color = C_ACCENT;
-        break;
-    case MODE_ONE:
-        icon = LV_SYMBOL_LOOP;
-        badge = "1";
-        color = C_ACCENT;
-        break;
-    }
-    lv_label_set_text(v->repeat_icon, icon);
-    lv_obj_set_style_text_color(v->repeat_icon, color, 0);
-    if (badge) {
-        lv_label_set_text(v->repeat_badge, badge);
-        lv_obj_set_style_text_color(v->repeat_badge, color, 0);
-        ui_set_hidden(v->repeat_badge, 0);
-    } else {
-        ui_set_hidden(v->repeat_badge, 1);
-    }
+    if (v) ui_transport_set_mode(&v->buttons, play_mode);
 }
 
-void nowplaying_set_pull(NowPlaying *v, double pull, int cover_size) {
+/* `opa` 0..1 on one object of the home scene. */
+static void fade(lv_obj_t *o, double opa) {
+    opa = opa < 0 ? 0 : opa > 1 ? 1 : opa;
+    ui_set_layered_opa(o, (lv_opa_t)(opa * 255));
+    ui_set_hidden(o, opa < 0.01);
+}
+
+/* The two buttons of the mini row stand where a long artist or title ends.
+ * Both are shortened when the buttons start to appear. */
+static void set_narrow(NowPlaying *v, int narrow) {
+    if (v->narrow == narrow) return;
+    v->narrow = narrow;
+    const int w = narrow ? META_W_MINI : META_W;
+    lv_obj_set_width(v->mc_title_view, w);
+    lv_obj_set_x(v->mc_mask[1], w - 24);
+    lv_obj_set_width(v->mc_artist, w);
+    /* A title that fits, or that scrolls either way, stays as it is. */
+    const int tw = ui_un((int)lv_obj_get_self_width(v->mc_title));
+    if ((tw > w) != (v->marquee_total[0] > 0)) {
+        char *t = lv_strdup(lv_label_get_text(v->mc_title));
+        if (t) set_marquee_title(v, 0, t);
+        lv_free(t);
+    }
+    gpu_home_mark_dirty(GPU_HOME_DIRTY_META);
+}
+
+void nowplaying_set_pull(NowPlaying *v, double pull, int cover_size,
+                         int cover_y) {
     if (!v) return;
-    double e = pull > 0 ? pull : 0;
-    double ease = pow(e, 1.5);
+    /* The same two numbers as in page/pull.c. */
+    const double down = pull > 0 ? pow(pull, 1.5) : 0;
+    const double m = pull < 0 ? -pull : 0;
 
-    /* Transport row travels down as the sheet expands and keeps its 2 px
-     * gap under the expanded menu sheet, whatever the panel height is. */
-    int transport_top = 200 +
-        (int)((double)(UI_QUICK_TOP_EXPANDED - 134 - 200) * ease);
-    lv_obj_set_pos(v->transport, 16, transport_top);
+    /* Beside the cover.  It gives way to the growing cover, and keeps only the
+     * title and the artist in the mini row. */
+    lv_obj_set_pos(v->meta_compact,
+                   UI_MARGIN + cover_size + META_GAP - (int)(6.0 * m + 0.5),
+                   cover_y);
+    fade(v->meta_compact, 1.0 - 4.0 * down);
+    lv_obj_set_y(v->mc_title_view, (int)(4.0 * m + 0.5));
+    lv_obj_set_y(v->mc_artist, 40 + (int)(4.0 * m + 0.5));
+    fade(v->mc_album, 1.0 - 3.0 * m);
+    fade(v->mc_format, 1.0 - 3.0 * m);
+    set_narrow(v, m > 0.5);
 
-    /* Compact metadata slides right with the growing cover and fades out. */
-    int mx = 200 + (cover_size - 168);
-    lv_obj_set_pos(v->meta_compact, mx, 16);
-    double compact_opa = 1.0 - (e > 0.45 ? (e - 0.45) * 2.86 : 0);
-    if (compact_opa < 0) compact_opa = 0;
-    ui_set_layered_opa(v->meta_compact, (lv_opa_t)(compact_opa * 255));
-    ui_set_hidden(v->meta_compact, compact_opa < 0.01);
+    /* Under the large cover. */
+    const double wide = (down - 0.8) * 5.0;
+    const int extra = (int)(UI_PANEL_EXTRA * down + 0.5);
+    lv_obj_set_y(v->meta_expanded, 174 + (int)(280.0 * down + 0.5) + extra / 2);
+    fade(v->meta_expanded, wide);
+    fade(v->format_expanded, wide);
+    ui_set_hidden(v->format_tap, wide < 1.0);
 
-    /* Expanded metadata sits under the cover.  Album keeps its position;
-     * title and artist are evenly distributed between the album and the
-     * times/format row, which stays on the progress bar's line. */
-    int meta_top = 16 + cover_size + 16;
-    lv_obj_set_pos(v->meta_expanded, 16, meta_top);
-    int meta_h = 98 + (int)(18.0 * ease);
-    lv_obj_set_height(v->meta_expanded, meta_h);
-    /* me_title is inside the marquee strip; move the viewport instead. */
-    lv_obj_set_y(v->me_title_view, 18 + (int)(5.0 * ease));
-    lv_obj_set_y(v->me_artist, 63 + (int)(18.0 * ease));
-
-    int tr_shift = (int)(18.0 * ease);
-    lv_obj_set_y(v->elapsed_label, tr_shift);
-    lv_obj_set_y(v->total_label, tr_shift);
-    lv_obj_set_y(v->format_expanded, tr_shift);
-    lv_obj_set_y(v->progress_bar, 28 + tr_shift);
-    lv_obj_set_y(v->progress_thumb, 25 + tr_shift);
-    lv_obj_set_y(v->seek_area, 18 + tr_shift);
-    lv_obj_set_height(v->seek_area, 26 - (int)(4.0 * ease));
-
-    double exp_opa = e * 5.56 - 4.56;
-    if (exp_opa < 0) exp_opa = 0;
-    if (exp_opa > 1) exp_opa = 1;
-    lv_opa_t expo = (lv_opa_t)(exp_opa * 255);
-    ui_set_layered_opa(v->meta_expanded, expo);
-    ui_set_hidden(v->meta_expanded, exp_opa < 0.01);
-    ui_set_layered_opa(v->format_expanded, expo);
-    ui_set_hidden(v->format_expanded, exp_opa < 0.01);
+    /* Bar, times and buttons. */
+    lv_obj_set_y(v->transport,
+                 172 - BAR_Y + (int)(379.0 * down - 86.0 * m + 0.5) + extra);
+    lv_obj_set_y(v->buttons.row, BAR_Y + 42 + (int)(11.0 * down - 34.0 * m + 0.5));
+    fade(v->buttons.row, 1.0 - 2.0 * m);
+    fade(v->progress_thumb, 1.0 - 2.0 * m);
+    fade(v->elapsed_label, 1.0 - 4.0 * m);
+    fade(v->total_label, 1.0 - 4.0 * m);
+    ui_set_hidden(v->seek_area, m > 0.1);
 }
 
 lv_obj_t *nowplaying_compact_obj(const NowPlaying *v) { return v ? v->meta_compact : NULL; }
@@ -546,7 +473,7 @@ void nowplaying_gpu_parts(const NowPlaying *v, NowPlayingGpuParts *out)
     if (!out) return;
     memset(out, 0, sizeof *out);
     if (!v) return;
-    out->controls = v->controls;
+    out->controls = v->buttons.row;
     out->elapsed = v->elapsed_label;
     out->total = v->total_label;
     out->format = v->format_expanded;
@@ -555,8 +482,7 @@ void nowplaying_gpu_parts(const NowPlaying *v, NowPlayingGpuParts *out)
     out->compact_album = v->mc_album;
     out->compact_artist = v->mc_artist;
     out->compact_format = v->mc_format;
-    out->expanded_album = v->me_album;
-    out->expanded_artist = v->me_artist;
+    out->expanded_sub = v->me_sub;
 }
 
 void nowplaying_gpu_title(const NowPlaying *v, int expanded, NowPlayingTitle *out)

@@ -1,112 +1,59 @@
 #include "frontends/lvgl/btsink/internal.h"
 #include "frontends/lvgl/app/app_runtime.h"
+#include "frontends/lvgl/ui/ui_cards.h"
+#include "frontends/lvgl/ui/ui_rows.h"
+#include "frontends/lvgl/ui/ui_state.h"
 #include "shared/i18n.h"
 
 #include <string.h>
 
 /* ------------------------------------------------------------------ */
-/* shared bits                                                         */
-/* ------------------------------------------------------------------ */
-
-static lv_obj_t *sink_card(lv_obj_t *parent, int x, int y, int w, int h) {
-    lv_obj_t *o = ui_obj_new(parent, x, y, w, h);
-    lv_obj_set_style_bg_color(o, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(o, 8, 0);
-    lv_obj_set_style_border_width(o, 1, 0);
-    lv_obj_set_style_border_color(o, C_LINE, 0);
-    lv_obj_set_style_border_opa(o, LV_OPA_COVER, 0);
-    return o;
-}
-
-static lv_obj_t *icon_box(BtSinkUI *u, const char *symbol, lv_color_t color) {
-    lv_obj_t *box = ui_obj_new(u->body, 192, 86, 96, 96);
-    lv_obj_set_style_bg_color(box, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(box, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(box, 1, 0);
-    lv_obj_set_style_border_color(box, C_LINE, 0);
-    lv_obj_set_style_border_opa(box, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(box, 8, 0);
-    lv_obj_t *icon = ui_label_new(box, symbol, u->fonts->icon_3xl, color, 0, 0);
-    lv_obj_center(icon);
-    return box;
-}
-
-static void centered_label(BtSinkUI *u, const char *text, const lv_font_t *font,
-                           lv_color_t color, int y, int h) {
-    lv_obj_t *l = ui_label_new(u->body, text, font, color, 24, y);
-    btsink_label_wrap(l, 432, h, LV_TEXT_ALIGN_CENTER);
-}
-
-/* ------------------------------------------------------------------ */
 /* idle / unavailable / fault                                          */
 /* ------------------------------------------------------------------ */
 
-void btsink_build_idle(BtSinkUI *u) {
-    icon_box(u, LV_SYMBOL_BLUETOOTH, C_DIM);
-    centered_label(u, TR(STR_BTSINK_IDLE_TITLE), u->fonts->text_lg, C_STRONG, 218, 40);
-    centered_label(u, TR(STR_BTSINK_IDLE_DESC),
-                   u->fonts->text_sm, C_DIM, 266, 36);
+static void state_page(BtSinkUI *u, const char *icon, int warn,
+                       const char *title, const char *text, const char *note,
+                       const char *action) {
+    UiStateParams p = {
+        .icon = icon, .warn = warn,
+        .title = title, .text = text, .note = note,
+        .action = action, .action_cb = btsink_activate_cb,
+        .close = TR(STR_CLOSE), .close_cb = btsink_close_cb,
+        .user = u,
+    };
+    ui_state_page(u->body, u->fonts, &p);
+}
 
-    ui_button(u->body, 120, 356, 240, 56, TR(STR_BTSINK_ENABLE_BTN),
-              u->fonts->text_base, UI_BTN_ACCENT, btsink_activate_cb, u);
-    ui_button(u->body, 120, 428, 240, 48, TR(STR_CLOSE),
-              u->fonts->text_base, UI_BTN_OUTLINE, btsink_close_cb, u);
+void btsink_build_idle(BtSinkUI *u) {
+    state_page(u, LV_SYMBOL_BLUETOOTH, 0, TR(STR_BTSINK_IDLE_TITLE),
+               TR(STR_BTSINK_IDLE_DESC), NULL, TR(STR_BTSINK_ENABLE_BTN));
 }
 
 void btsink_build_unavailable(BtSinkUI *u) {
-    icon_box(u, LV_SYMBOL_WARNING, C_DIM);
-    centered_label(u, TR(STR_BTSINK_UNAVAILABLE), u->fonts->text_lg, C_STRONG, 218, 40);
-    char rloc[160];
-    const char *reason = u->unavailable_reason[0]
-                             ? i18n_localize(u->unavailable_reason, rloc, sizeof(rloc))
-                             : TR(STR_BTSINK_UNSUPPORTED);
-    lv_obj_t *why = ui_label_new(u->body, reason, u->fonts->text_xs, C_DIM, 40, 276);
-    btsink_label_wrap(why, 400, 72, LV_TEXT_ALIGN_CENTER);
-
-    ui_button(u->body, 120, 380, 240, 48, TR(STR_CLOSE),
-              u->fonts->text_base, UI_BTN_OUTLINE, btsink_close_cb, u);
+    char loc[160];
+    state_page(u, LV_SYMBOL_WARNING, 0, TR(STR_BTSINK_UNAVAILABLE),
+               u->unavailable_reason[0]
+                   ? i18n_localize(u->unavailable_reason, loc, sizeof(loc))
+                   : TR(STR_BTSINK_UNSUPPORTED), NULL, NULL);
 }
 
 void btsink_build_error(BtSinkUI *u) {
-    icon_box(u, LV_SYMBOL_WARNING, C_WARN);
-    centered_label(u, TR(STR_BTSINK_UNAVAILABLE), u->fonts->text_lg, C_STRONG, 218, 40);
-
-    char eloc[192];
-    lv_obj_t *why = ui_label_new(u->body,
-        u->status.error[0] ? i18n_localize(u->status.error, eloc, sizeof(eloc))
-                           : TR(STR_BTSINK_SVC_NOT_READY),
-        u->fonts->text_sm, C_DIM, 24, 266);
-    btsink_label_wrap(why, 432, 88, LV_TEXT_ALIGN_CENTER);
-
-    ui_button(u->body, 120, 392, 240, 56, TR(STR_RETRY),
-              u->fonts->text_base, UI_BTN_ACCENT, btsink_activate_cb, u);
-    ui_button(u->body, 120, 464, 240, 48, TR(STR_CLOSE),
-              u->fonts->text_base, UI_BTN_OUTLINE, btsink_close_cb, u);
+    char loc[192];
+    state_page(u, LV_SYMBOL_WARNING, 1, TR(STR_BTSINK_UNAVAILABLE),
+               u->status.error[0]
+                   ? i18n_localize(u->status.error, loc, sizeof(loc))
+                   : TR(STR_BTSINK_SVC_NOT_READY), NULL, TR(STR_RETRY));
 }
 
 void btsink_build_disconnected(BtSinkUI *u) {
-    icon_box(u, LV_SYMBOL_BLUETOOTH, C_DIM);
-    centered_label(u, TR(STR_BTSINK_DISCONNECTED), u->fonts->text_lg, C_STRONG, 218, 40);
-
-    char sub[160], dloc[128];
+    char sub[160], dloc[128], eloc[192];
     snprintf(sub, sizeof(sub), TR(STR_BTSINK_PEER_DISC_FMT),
              u->status.device[0] ? i18n_localize(u->status.device, dloc, sizeof(dloc))
                                  : TR(STR_BTSINK_PEER_FALLBACK));
-    centered_label(u, sub, u->fonts->text_sm, C_DIM, 262, 32);
-
-    if (u->status.error[0]) {
-        char eloc[192];
-        lv_obj_t *why = ui_label_new(u->body,
-                                     i18n_localize(u->status.error, eloc, sizeof(eloc)),
-                                     u->fonts->text_xs, C_DIM, 40, 300);
-        btsink_label_wrap(why, 400, 48, LV_TEXT_ALIGN_CENTER);
-    }
-
-    ui_button(u->body, 120, 376, 240, 56, TR(STR_BTSINK_WAIT_AGAIN),
-              u->fonts->text_base, UI_BTN_ACCENT, btsink_activate_cb, u);
-    ui_button(u->body, 120, 448, 240, 48, TR(STR_CLOSE),
-              u->fonts->text_base, UI_BTN_OUTLINE, btsink_close_cb, u);
+    state_page(u, LV_SYMBOL_BLUETOOTH, 0, TR(STR_BTSINK_DISCONNECTED), sub,
+               u->status.error[0]
+                   ? i18n_localize(u->status.error, eloc, sizeof(eloc)) : NULL,
+               TR(STR_BTSINK_WAIT_AGAIN));
 }
 
 /* ------------------------------------------------------------------ */
@@ -115,72 +62,46 @@ void btsink_build_disconnected(BtSinkUI *u) {
 
 void btsink_build_waiting(BtSinkUI *u) {
     BtSinkStatus *st = &u->status;
-    int y = 16;
-
-    lv_obj_t *card = sink_card(u->body, 24, y, 432, 150);
-    lv_obj_t *icon = ui_label_new(card, LV_SYMBOL_BLUETOOTH,
-                                  u->fonts->icon_3xl, C_ACCENT, 22, 24);
-    (void)icon;
-    lv_obj_t *title = ui_label_new(card, TR(STR_BTSINK_WAITING_TITLE), u->fonts->text_lg,
-                                   C_STRONG, 96, 26);
-    ui_label_dot(title, 300, 32, LV_TEXT_ALIGN_LEFT);
+    int y = UI_GAP;
 
     char name[96];
     snprintf(name, sizeof(name), TR(STR_BTSINK_LOCAL_NAME_FMT),
              st->adapter_name[0] ? st->adapter_name : "musicOS");
-    ui_label_new(card, name, u->fonts->text_sm, C_DIM, 96, 64);
-    ui_label_new(card,
-        st->discoverable ? TR(STR_BTSINK_DISCOVERABLE)
-                         : TR(STR_BTSINK_NOT_DISCOVERABLE),
-        u->fonts->text_xs, st->discoverable ? C_ACCENT : C_WARN, 96, 94);
-    y += 166;
+    UiSummary c = ui_summary(u->body, y, u->fonts, LV_SYMBOL_BLUETOOTH,
+                             TR(STR_BTSINK_WAITING_TITLE), name);
+    y += c.h;
+    y = ui_note(u->body, y, u->fonts,
+                st->discoverable ? TR(STR_BTSINK_DISCOVERABLE)
+                                 : TR(STR_BTSINK_NOT_DISCOVERABLE),
+                st->discoverable ? C_ACCENT : C_WARN) - UI_MARGIN;
+    y = ui_note(u->body, y - UI_GAP / 2, u->fonts, TR(STR_BTSINK_PAIR_HINT), C_MUTED);
 
-    lv_obj_t *hint = ui_label_new(u->body,
-        TR(STR_BTSINK_PAIR_HINT),
-        u->fonts->text_xs, C_DIM, 24, y);
-    btsink_label_wrap(hint, 432, 28, LV_TEXT_ALIGN_LEFT);
-    y += 40;
-
-    ui_label_new(u->body, TR(STR_BTSINK_PAIRED_TITLE), u->fonts->text_sm, C_DIM, 24, y);
-    y += 36;
-
-    if (st->peer_count == 0) {
-        lv_obj_t *none = ui_label_new(u->body,
-            TR(STR_BTSINK_NO_PAIRED),
-            u->fonts->text_xs, C_DIM, 24, y);
-        btsink_label_wrap(none, 432, 28, LV_TEXT_ALIGN_LEFT);
-        y += 40;
-    } else {
-        for (int i = 0; i < st->peer_count && i < BT_SINK_MAX_PEERS; i++) {
-            BtSinkPeer *p = &st->peers[i];
-            char ploc[128];
-            lv_obj_t *row = ui_obj_new(u->body, 0, y, UI_SCREEN_W, 84);
-            lv_obj_t *n = ui_label_new(row,
-                                       p->name[0] ? i18n_localize(p->name, ploc, sizeof(ploc))
-                                                  : TR(STR_BTSINK_BT_DEVICE),
-                                       u->fonts->text_base, C_STRONG, 24, 12);
-            ui_label_dot(n, 316, 26, LV_TEXT_ALIGN_LEFT);
-            ui_label_new(row, p->address, u->fonts->text_xs, C_DIM, 24, 44);
-            if (p->connected) {
-                lv_obj_t *conn = ui_label_new(row, TR(STR_CONNECTED),
-                                              u->fonts->text_xs, C_ACCENT, 216, 44);
-                ui_label_dot(conn, 128, 22, LV_TEXT_ALIGN_LEFT);
-            }
-            lv_obj_t *forget = ui_button(row, UI_SCREEN_W - 24 - 100, 22, 100, 40,
-                                         TR(STR_FORGET), u->fonts->text_sm,
-                                         UI_BTN_OUTLINE, btsink_forget_cb, u);
-            snprintf(u->peer_addr[i], sizeof(u->peer_addr[i]), "%s", p->address);
-            lv_obj_set_user_data(forget, u->peer_addr[i]);
-            btsink_add_line(u->body, y + 83);
-            y += 84;
-        }
+    y = ui_section_label(u->body, y - UI_GAP, u->fonts, TR(STR_BTSINK_PAIRED_TITLE));
+    if (st->peer_count == 0)
+        y = ui_note(u->body, y, u->fonts, TR(STR_BTSINK_NO_PAIRED), C_MUTED);
+    for (int i = 0; i < st->peer_count && i < BT_SINK_MAX_PEERS; i++) {
+        BtSinkPeer *p = &st->peers[i];
+        char ploc[128], sub[80];
+        if (p->connected)
+            snprintf(sub, sizeof(sub), "%s · %s", TR(STR_CONNECTED), p->address);
+        else
+            snprintf(sub, sizeof(sub), "%s", p->address);
+        UiRowParams rp = {
+            .title = p->name[0] ? i18n_localize(p->name, ploc, sizeof(ploc))
+                                : TR(STR_BTSINK_BT_DEVICE),
+            .sub = sub,
+        };
+        UiRow r = ui_row(u->body, y, u->fonts, &rp);
+        if (p->connected) lv_obj_set_style_text_color(r.sub, C_ACCENT, 0);
+        snprintf(u->peer_addr[i], sizeof(u->peer_addr[i]), "%s", p->address);
+        lv_obj_t *forget = ui_row_button(&r, u->fonts, TR(STR_FORGET),
+                                         btsink_forget_cb, u);
+        lv_obj_set_user_data(forget, u->peer_addr[i]);
+        y += r.h;
     }
 
-    if (!st->transport_ready || !st->bluealsa_present || !st->endpoint_ready) {
-        lv_obj_t *note = ui_label_new(u->body, TR(STR_BTSINK_SVC_NOT_READY),
-                                      u->fonts->text_xs, C_WARN, 24, y + 12);
-        btsink_label_wrap(note, 432, 28, LV_TEXT_ALIGN_LEFT);
-    }
+    if (!st->transport_ready || !st->bluealsa_present || !st->endpoint_ready)
+        ui_note(u->body, y, u->fonts, TR(STR_BTSINK_SVC_NOT_READY), C_WARN);
 }
 
 /* ------------------------------------------------------------------ */
@@ -188,39 +109,16 @@ void btsink_build_waiting(BtSinkUI *u) {
 /* ------------------------------------------------------------------ */
 
 void btsink_build_connecting(BtSinkUI *u) {
-    lv_obj_t *sp = lv_spinner_create(u->body);
-    lv_obj_set_pos(sp, 204, 78);
-    lv_obj_set_size(sp, 72, 72);
-    lv_spinner_set_anim_params(sp, 1200, 90);
-    lv_obj_set_style_arc_width(sp, 3, LV_PART_MAIN);
-    lv_obj_set_style_arc_color(sp, C_TRACK, LV_PART_MAIN);
-    lv_obj_set_style_arc_opa(sp, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_arc_width(sp, 3, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(sp, C_ACCENT, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_opa(sp, LV_OPA_COVER, LV_PART_INDICATOR);
-    lv_obj_set_style_bg_opa(sp, LV_OPA_TRANSP, LV_PART_MAIN);
-
-    centered_label(u, TR(STR_BTSINK_CONNECTING_TITLE), u->fonts->text_lg, C_STRONG, 188, 40);
-    char dloc[128];
-    centered_label(u,
-        u->status.device[0] ? i18n_localize(u->status.device, dloc, sizeof(dloc))
-                            : TR(STR_BTSINK_REMOTE_BT_DEV),
-        u->fonts->text_sm, C_DIM, 226, 30);
-
-    const UiStrId steps[3] = {
-        STR_BTSINK_STEP_CONNECT,
-        STR_BTSINK_STEP_CODEC,
-        STR_BTSINK_STEP_OUTPUT
+    const char *steps[3] = {
+        TR(STR_BTSINK_STEP_CONNECT), TR(STR_BTSINK_STEP_CODEC),
+        TR(STR_BTSINK_STEP_OUTPUT)
     };
-    int ys[3] = { 306, 358, 410 };
-    for (int i = 0; i < 3; i++) {
-        lv_obj_t *dot = ui_obj_new(u->body, 60, ys[i] + 12, 8, 8);
-        lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, 0);
-        lv_obj_set_style_bg_color(dot, i < 1 ? C_ACCENT : C_TRACK, 0);
-        lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, 0);
-        ui_label_new(u->body, TR(steps[i]), u->fonts->text_base,
-                     i < 1 ? C_TEXT : C_DIM, 84, ys[i]);
-    }
+    char dloc[128];
+    ui_steps_page(u->body, u->fonts, TR(STR_BTSINK_CONNECTING_TITLE),
+                  u->status.device[0]
+                      ? i18n_localize(u->status.device, dloc, sizeof(dloc))
+                      : TR(STR_BTSINK_REMOTE_BT_DEV),
+                  steps, 3, 1);
 }
 
 /* ------------------------------------------------------------------ */
@@ -272,11 +170,11 @@ void btsink_build_streaming(BtSinkUI *u) {
     ui_label_dot(u->codec_sub, 432, 22, LV_TEXT_ALIGN_LEFT);
     y += 30;
 
-    btsink_add_line(u->body, y);
+    ui_line(u->body, UI_MARGIN, y, UI_SCREEN_W - 2 * UI_MARGIN);
     y += 12;
 
-    lv_obj_t *panel = sink_card(u->body, 24, y, 432, 190);
-    lv_obj_set_style_radius(panel, 6, 0);
+    lv_obj_t *panel = ui_card(u->body, UI_MARGIN, y,
+                              UI_SCREEN_W - 2 * UI_MARGIN, 190);
     u->scope = scope_view_create(panel, u->fonts, C_ACCENT, C_SCOPE_R);
     if (u->scope) {
         scope_view_set_source(u->scope, btsink_scope_read, u);
@@ -286,7 +184,7 @@ void btsink_build_streaming(BtSinkUI *u) {
     }
     y += 202;
 
-    btsink_add_line(u->body, y);
+    ui_line(u->body, UI_MARGIN, y, UI_SCREEN_W - 2 * UI_MARGIN);
     y += 14;
 
     ui_label_new(u->body, TR(STR_BTSINK_SESSION), u->fonts->text_sm, C_DIM, 24, y);
@@ -308,17 +206,12 @@ void btsink_build_streaming(BtSinkUI *u) {
     }
     y += 70;
 
-    btsink_add_line(u->body, y);
-    y += 8;
-
-    lv_obj_t *row = ui_obj_new(u->body, 0, y, UI_SCREEN_W, 72);
-    lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
-    ui_mark_interactive(row);
-    ui_style_pressed(row, C_HOVER);
-    lv_obj_add_event_cb(row, btsink_details_cb, LV_EVENT_CLICKED, u);
-    lv_obj_t *rt = ui_label_new(row, TR(STR_BTSINK_DETAILS), u->fonts->text_base, C_TEXT, 24, 22);
-    ui_label_dot(rt, 360, 28, LV_TEXT_ALIGN_LEFT);
-    ui_label_new(row, LV_SYMBOL_RIGHT, u->fonts->icon_md, C_CHEVRON, 440, 24);
+    ui_line(u->body, UI_MARGIN, y, UI_SCREEN_W - 2 * UI_MARGIN);
+    UiRowParams details = {
+        .title = TR(STR_BTSINK_DETAILS), .chevron = 1,
+        .cb = btsink_details_cb, .user = u,
+    };
+    ui_row(u->body, y, u->fonts, &details);
 
     btsink_update_stream_fields(u);
     if (u->scope) scope_view_tick(u->scope);
@@ -328,13 +221,8 @@ void btsink_build_streaming(BtSinkUI *u) {
 /* details                                                             */
 /* ------------------------------------------------------------------ */
 
-static void detail_row(BtSinkUI *u, int y, const char *title, const char *value) {
-    lv_obj_t *row = ui_obj_new(u->body, 0, y, UI_SCREEN_W, 80);
-    lv_obj_t *t = ui_label_new(row, title, u->fonts->text_base, C_TEXT, 24, 24);
-    ui_label_dot(t, 150, 30, LV_TEXT_ALIGN_LEFT);
-    lv_obj_t *v = ui_label_new(row, value, u->fonts->text_sm, C_MUTED, 180, 28);
-    ui_label_dot(v, 276, 24, LV_TEXT_ALIGN_RIGHT);
-    btsink_add_line(u->body, y + 79);
+static int add_fact(BtSinkUI *u, int y, const char *name, const char *value) {
+    return y + ui_fact_row(u->body, y, u->fonts, name, value, NULL, NULL).h;
 }
 
 static void fmt_time(int ms, char *buf, size_t n) {
@@ -373,24 +261,24 @@ void btsink_build_details(BtSinkUI *u) {
         snprintf(play, sizeof(play), "%s", play_status_label(st->play_status));
     }
 
-    int y = 12;
-    detail_row(u, y, TR(STR_BTSINK_DET_DEVICE),
-               st->device[0] ? i18n_localize(st->device, dloc, sizeof(dloc)) : "—"); y += 80;
-    detail_row(u, y, TR(STR_BTSINK_DET_ADDR), st->address[0] ? st->address : "—"); y += 80;
-    detail_row(u, y, TR(STR_BTSINK_DET_TITLE), st->title[0] ? st->title : "—"); y += 80;
-    detail_row(u, y, TR(STR_BTSINK_DET_ARTIST), st->artist[0] ? st->artist : "—"); y += 80;
-    detail_row(u, y, TR(STR_BTSINK_DET_ALBUM), st->album[0] ? st->album : "—"); y += 80;
-    detail_row(u, y, TR(STR_BTSINK_DET_PLAYBACK), play); y += 80;
-    detail_row(u, y, TR(STR_BTSINK_DET_CODEC),
-               st->codec[0] ? st->codec : TR(STR_BTSINK_CODEC_PENDING)); y += 80;
-    detail_row(u, y, TR(STR_BTSINK_DET_RATE), rate); y += 80;
-    detail_row(u, y, TR(STR_BTSINK_DET_CHANNELS),
+    int y = 0;
+    y = add_fact(u, y, TR(STR_BTSINK_DET_DEVICE),
+               st->device[0] ? i18n_localize(st->device, dloc, sizeof(dloc)) : "—");
+    y = add_fact(u, y, TR(STR_BTSINK_DET_ADDR), st->address[0] ? st->address : "—");
+    y = add_fact(u, y, TR(STR_BTSINK_DET_TITLE), st->title[0] ? st->title : "—");
+    y = add_fact(u, y, TR(STR_BTSINK_DET_ARTIST), st->artist[0] ? st->artist : "—");
+    y = add_fact(u, y, TR(STR_BTSINK_DET_ALBUM), st->album[0] ? st->album : "—");
+    y = add_fact(u, y, TR(STR_BTSINK_DET_PLAYBACK), play);
+    y = add_fact(u, y, TR(STR_BTSINK_DET_CODEC),
+               st->codec[0] ? st->codec : TR(STR_BTSINK_CODEC_PENDING));
+    y = add_fact(u, y, TR(STR_BTSINK_DET_RATE), rate);
+    y = add_fact(u, y, TR(STR_BTSINK_DET_CHANNELS),
                st->channels == 1 ? TR(STR_UAC_MONO)
-               : st->channels >= 2 ? TR(STR_UAC_STEREO) : "—"); y += 80;
-    detail_row(u, y, TR(STR_BTSINK_DET_LATENCY), buffered); y += 80;
-    detail_row(u, y, TR(STR_BTSINK_STAT_DROPS), drops); y += 80;
-    detail_row(u, y, TR(STR_BTSINK_STAT_DATA), data); y += 80;
-    detail_row(u, y, TR(STR_BTSINK_DET_OUTPUT), TR(STR_BTSINK_LOCAL_HP));
+               : st->channels >= 2 ? TR(STR_UAC_STEREO) : "—");
+    y = add_fact(u, y, TR(STR_BTSINK_DET_LATENCY), buffered);
+    y = add_fact(u, y, TR(STR_BTSINK_STAT_DROPS), drops);
+    y = add_fact(u, y, TR(STR_BTSINK_STAT_DATA), data);
+    y = add_fact(u, y, TR(STR_BTSINK_DET_OUTPUT), TR(STR_BTSINK_LOCAL_HP));
 }
 
 /* ------------------------------------------------------------------ */

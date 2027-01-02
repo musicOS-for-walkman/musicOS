@@ -95,7 +95,7 @@ ZIG_ENV   := TMPDIR=$(ZIG_TMP) ZIG_GLOBAL_CACHE_DIR=$(ZIG_CACHE) ZIG_LOCAL_CACHE
 LVGL_SRCS := $(shell find $(LVGL_DIR)/src -name '*.c' 2>/dev/null)
 LVGL_OBJS := $(patsubst $(LVGL_DIR)/src/%.c,$(BUILD)/lvgl/%.o,$(LVGL_SRCS))
 
-.PHONY: all fetch clean lvgl host host-deps wasm wasm-clean airplayd-dev airplayd-host airplay-test shell-dump-regress shell-dump-regress-record power-test display-config-test opt-reset-test audio-test sink-test visualizer-test eq-test jack-test queue-order-test artist-list-test sortname-test home-tiles-test hold-test theme-test volume-cal-test loudness-calc-test loudness-test loudness-target-test mix-test mix-engine-test volume-fader-test tone-test rate-probe rate-probe-host ui-ref ui-ref-dev ref-test ref-audit ui-classic ui-classic-dev classic-audit classic-wheel-test platform-test dsp-proto-test dsp-reverb-dev dsp-reverb-host dsp-mock-provider dsp-bench dsp-reverb-test dsp-host-test dsp-sdk-test
+.PHONY: all fetch clean lvgl host host-deps wasm wasm-clean airplayd-dev airplayd-host airplay-test shell-dump-regress shell-dump-regress-record power-test display-config-test opt-reset-test audio-test sink-test visualizer-test eq-test jack-test queue-order-test artist-list-test rowmap-test sortname-test nfo-test home-tiles-test hold-test theme-test volume-cal-test loudness-calc-test loudness-test loudness-target-test mix-test mix-engine-test volume-fader-test tone-test rate-probe rate-probe-host ui-ref ui-ref-dev ref-test ref-audit ui-classic ui-classic-dev classic-audit classic-wheel-test platform-test dsp-proto-test dsp-reverb-dev dsp-reverb-host dsp-mock-provider dsp-bench dsp-reverb-test dsp-host-test dsp-sdk-test
 
 ifeq ($(LVGL_SRCS),)
 all: fetch
@@ -249,7 +249,7 @@ $(BUILD)/present_selftest.o: frontends/lvgl/app/present_selftest.c platform/incl
 
 # Every translation unit that calls a Mali/EGL symbol must be listed here, or
 # a new call site links against a stub that does not exist yet (P1-07).
-EGL_STUB_SRCS := $(PRESENT) frontends/lvgl/visualizer/gpu_fft.c frontends/lvgl/ui/gpu_browser.c \
+EGL_STUB_SRCS := $(PRESENT) frontends/lvgl/visualizer/gpu_draw.c frontends/lvgl/ui/gpu_browser.c \
                  frontends/lvgl/ui/overlay_tex.c frontends/lvgl/ui/gpu_panel.c \
                  frontends/lvgl/ui/gpu_home.c frontends/lvgl/ui/gl_common.c \
                  frontends/lvgl/ui/ui_theme.c frontends/classic/classic_gpu.c \
@@ -336,23 +336,28 @@ HOST_CORE_CFLAGS := $(filter-out -I$(LVGL_DIR) -I$(LVGL_DIR)/include -I$(LVGL_DI
 HOST_CORE_OBJS   := $(addprefix $(HOST_BUILD)/hcore/,$(HOST_CORE_SRCS:.c=.o))
 HOST_CORE_ARCHIVE := $(HOST_BUILD)/libmusicos_core.a
 SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/shell_ui_events.c \
-                 frontends/lvgl/app/debug_state.c frontends/lvgl/app/shell_dump.c \
+                 frontends/lvgl/app/debug_state.c frontends/lvgl/app/debug_elements.c frontends/lvgl/app/shell_dump.c \
                  frontends/lvgl/app/app_peripherals.c frontends/lvgl/app/app_shell_prefs.c frontends/lvgl/app/app_runtime.c \
                  frontends/lvgl/app/shell_restore.c frontends/lvgl/app/app_ports.c \
                  frontends/lvgl/app/app_settings_wiring.c frontends/lvgl/app/app_browser_wiring.c \
-                 frontends/lvgl/app/app_eq_wiring.c frontends/lvgl/app/app_usbdac_wiring.c \
+                 frontends/lvgl/app/app_eq_wiring.c frontends/lvgl/app/app_path_wiring.c frontends/lvgl/app/app_usbdac_wiring.c \
                  frontends/lvgl/app/app_btsink_wiring.c frontends/lvgl/app/display_lvgl.c \
-                 frontends/lvgl/ui/ui_library.c frontends/lvgl/ui/ui_sortname.c frontends/lvgl/ui/ui_art.c frontends/lvgl/ui/ui_audio.c \
+                 frontends/lvgl/ui/ui_library.c frontends/lvgl/ui/ui_sortname.c \
+                 frontends/lvgl/ui/ui_sortname_pinyin.c frontends/lvgl/ui/ui_sortname_jp.c \
+                 frontends/lvgl/ui/ui_nfo.c frontends/lvgl/ui/ui_art.c frontends/lvgl/ui/ui_audio.c \
                  frontends/lvgl/ui/ui.c frontends/lvgl/ui/ui_playback.c frontends/lvgl/ui/ui_volume_bt.c \
+                 frontends/lvgl/ui/ui_visualizer.c frontends/lvgl/ui/ui_transport.c \
                  frontends/lvgl/ui/ui_module_dummy.c \
-                 frontends/lvgl/ui/ui_fonts.c frontends/lvgl/ui/ui_scale.c frontends/lvgl/ui/ui_input.c \
-                 frontends/lvgl/ui/ui_list.c frontends/lvgl/ui/ui_dialog.c frontends/lvgl/ui/ui_shell.c \
+                 frontends/lvgl/ui/ui_fonts.c frontends/lvgl/ui/ui_scale.c frontends/lvgl/ui/ui_key.c frontends/lvgl/ui/ui_numpad.c frontends/lvgl/ui/ui_textpad.c \
+                 frontends/lvgl/ui/ui_list.c frontends/lvgl/ui/ui_rowmap.c frontends/lvgl/ui/ui_list_row.c frontends/lvgl/ui/gpu_row.c \
+                 frontends/lvgl/ui/ui_dialog.c frontends/lvgl/ui/ui_shell.c \
+                 frontends/lvgl/ui/ui_controls.c frontends/lvgl/ui/ui_rows.c frontends/lvgl/ui/ui_ticker.c frontends/lvgl/ui/ui_unlock.c frontends/lvgl/ui/ui_level.c frontends/lvgl/ui/ui_cards.c frontends/lvgl/ui/ui_state.c frontends/lvgl/ui/ui_sheet.c \
+                 frontends/lvgl/ui/ui_pick.c frontends/lvgl/ui/ui_tune.c frontends/lvgl/ui/ui_path_step.c frontends/lvgl/ui/ui_tick_ring.c frontends/lvgl/ui/ui_effects.c \
                  frontends/lvgl/ui/ui_theme.c frontends/lvgl/ui/ui_widgets.c \
                  frontends/lvgl/ui/ui_transition.c frontends/lvgl/ui/ui_gpu_bridge.c \
                  frontends/lvgl/ui/power_ui.c frontends/lvgl/ui/web_confirm_ui.c \
                  frontends/lvgl/ui/bt_addon_ui.c frontends/lvgl/ui/dsp_addon_ui.c \
-                 frontends/lvgl/ui/fonts/symbols_56.c frontends/lvgl/ui/fonts/symbols_64.c \
-                 frontends/lvgl/ui/fonts/symbols_80.c \
+                 frontends/lvgl/ui/fonts/icons.c frontends/lvgl/ui/fonts/icons_2x.c \
                  frontends/lvgl/ui/assets/note_icon.c frontends/lvgl/ui/assets/airplay_icon.c \
                  frontends/lvgl/ui/assets/wifi_icon.c \
                  frontends/lvgl/ui/cover_thumbs.c \
@@ -365,21 +370,22 @@ SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/s
                  frontends/lvgl/page/nowplaying.c frontends/lvgl/page/trackinfo.c \
                  frontends/lvgl/page/lockscreen.c frontends/lvgl/page/sync_screen.c \
                  frontends/lvgl/ui/ui_sync.c \
-                 frontends/lvgl/page/quick.c frontends/lvgl/page/mini.c \
+                 frontends/lvgl/page/quick.c frontends/lvgl/page/mini.c frontends/lvgl/page/signal_path.c \
                  frontends/lvgl/page/toast.c frontends/lvgl/page/home_tiles.c frontends/lvgl/page/pull.c \
                  frontends/lvgl/app/indev_lvgl.c \
                  frontends/lvgl/browser/browser.c frontends/lvgl/browser/browser_sheets.c \
-                 frontends/lvgl/browser/m3u.c frontends/lvgl/browser/artist_image.c \
+                 frontends/lvgl/browser/m3u.c frontends/lvgl/browser/artist_image.c frontends/lvgl/browser/about.c \
                  frontends/lvgl/browser/artists.c frontends/lvgl/browser/library.c \
                  frontends/lvgl/browser/origin.c frontends/lvgl/browser/queue.c frontends/lvgl/browser/files.c frontends/lvgl/browser/items.c frontends/lvgl/browser/letters.c \
-                 frontends/lvgl/settings/ui.c frontends/lvgl/settings/page_system.c frontends/lvgl/settings/page_accent.c frontends/lvgl/settings/page_accent_custom.c frontends/lvgl/settings/page_home_tiles.c \
+                 frontends/lvgl/browser/rows.c frontends/lvgl/browser/page_top.c frontends/lvgl/browser/collection.c \
+                 frontends/lvgl/settings/ui.c frontends/lvgl/settings/page_root.c frontends/lvgl/settings/page_system.c frontends/lvgl/settings/page_accent.c frontends/lvgl/settings/page_accent_custom.c frontends/lvgl/settings/page_home_tiles.c \
                  frontends/lvgl/settings/page_sound.c frontends/lvgl/settings/page_dsp.c frontends/lvgl/settings/page_dsp_addon.c frontends/lvgl/settings/page_cal.c \
                  frontends/lvgl/settings/page_bt.c frontends/lvgl/settings/page_bt_menu.c frontends/lvgl/settings/page_bt_codec.c frontends/lvgl/settings/page_wifi.c frontends/lvgl/settings/page_airplay.c frontends/lvgl/settings/page_web.c frontends/lvgl/settings/page_region.c frontends/lvgl/settings/page_connectivity.c frontends/lvgl/settings/page_info.c frontends/lvgl/settings/page_licenses.c \
                  frontends/lvgl/settings/page_logs.c frontends/lvgl/settings/page_opt.c frontends/lvgl/settings/page_storage.c \
                  frontends/lvgl/settings/registry.c frontends/lvgl/settings/status.c \
                  frontends/lvgl/settings/nvp.c frontends/lvgl/settings/touch_test.c \
                  frontends/lvgl/eq/eq_ui.c frontends/lvgl/eq/eq_curve.c \
-                 frontends/lvgl/eq/eq_simple.c frontends/lvgl/eq/eq_pro.c \
+                 frontends/lvgl/eq/eq_sound.c frontends/lvgl/eq/eq_pro.c frontends/lvgl/eq/eq_debug.c \
                  frontends/lvgl/eq/eq_frontend.c frontends/lvgl/eq/eq_edit.c \
                  frontends/lvgl/eq/eq_profiles.c \
                  frontends/lvgl/usbdac/ui.c frontends/lvgl/usbdac/shell.c frontends/lvgl/usbdac/pages.c \
@@ -387,7 +393,9 @@ SHELL_UI_SRCS := frontends/lvgl/app/musicos_shell_ui_main.c frontends/lvgl/app/s
                  frontends/lvgl/visualizer/ui.c frontends/lvgl/visualizer/canvas.c \
                  frontends/lvgl/visualizer/spectrum.c frontends/lvgl/visualizer/view_scope.c \
                  frontends/lvgl/visualizer/view_fft.c frontends/lvgl/visualizer/view_tape.c \
-                 frontends/lvgl/visualizer/gpu_fft.c \
+                 frontends/lvgl/visualizer/gpu_draw.c frontends/lvgl/visualizer/scene.c \
+                 frontends/lvgl/visualizer/paint.c frontends/lvgl/visualizer/cassette.c \
+                 frontends/lvgl/visualizer/controls.c frontends/lvgl/visualizer/chooser.c \
                  shared/wire/eq_math.c shared/eq_profile.c \
                  shared/display_config.c shared/region_config.c shared/power_config.c \
                  shared/i18n.c \
@@ -628,10 +636,10 @@ WASM_LVGL_OBJS := $(patsubst $(LVGL_DIR)/src/%.c,$(WASM_BUILD)/lvgl/%.o,$(LVGL_S
 # and platform/wasm/present_sdl2.c provides no present_gpu_* implementation.
 HOST_GPU_SRCS := frontends/lvgl/ui/gpu_home.c frontends/lvgl/ui/gpu_browser.c \
                  frontends/lvgl/ui/gpu_panel.c frontends/lvgl/ui/gl_common.c \
-                 frontends/lvgl/ui/overlay_tex.c frontends/lvgl/visualizer/gpu_fft.c
+                 frontends/lvgl/ui/overlay_tex.c frontends/lvgl/visualizer/gpu_draw.c
 WASM_GPU_SRCS := frontends/lvgl/ui/gpu_home_stub.c frontends/lvgl/ui/gpu_browser_stub.c \
                  frontends/lvgl/ui/gpu_panel_stub.c frontends/lvgl/ui/gl_common_stub.c \
-                 frontends/lvgl/ui/overlay_tex_stub.c frontends/lvgl/visualizer/gpu_fft_stub.c
+                 frontends/lvgl/ui/overlay_tex_stub.c frontends/lvgl/visualizer/gpu_draw_stub.c
 
 # The browser has no AF_UNIX transport.  The daemon itself runs in-process on
 # the same core, hooked to the shell through RpcInproc (daemon/core/daemon.c inproc
@@ -641,9 +649,7 @@ WASM_CORE_SRCS := $(filter-out $(WASM_CORE_EXCLUDE),$(HOST_CORE_SRCS))
 WASM_CORE_CFLAGS := $(filter-out -I$(LVGL_DIR) -I$(LVGL_DIR)/include -I$(LVGL_DIR)/src -DLV_CONF_INCLUDE_SIMPLE,$(WASM_FLAGS))
 # The wasm frontend is the same full-UI shell as desktop, with wasm presenter
 # and input drivers (always 1x / 480x800, so drop 2x-only symbol font faces).
-WASM_2X_FONT_SRCS := frontends/lvgl/ui/fonts/symbols_56.c \
-                     frontends/lvgl/ui/fonts/symbols_64.c \
-                     frontends/lvgl/ui/fonts/symbols_80.c
+WASM_2X_FONT_SRCS := frontends/lvgl/ui/fonts/icons_2x.c
 WASM_SHELL_UI_SRCS := $(filter-out $(HOST_GPU_SRCS) $(WIRESRCS) $(HOST_CORE_SRCS) $(WASM_2X_FONT_SRCS),$(SHELL_UI_SRCS))
 WASM_APP_SRCS  := $(WASM_SHELL_UI_SRCS) platform/inproc/shell_inproc.c \
                   platform/sim/bt_sim.c platform/sim/wifi_sim.c platform/sim/airplay_sim.c platform/sim/btsink_sim.c platform/sim/usbdac_sim.c \
@@ -1797,7 +1803,10 @@ queue-order-test: tests/queue_order_test.c daemon/core/queue_order.c daemon/core
 ARTIST_LIST_TEST_BIN := artist_list_test
 ARTIST_LIST_TEST_SRCS := frontends/lvgl/browser/artists.c frontends/lvgl/browser/library.c \
                          frontends/lvgl/browser/items.c frontends/lvgl/browser/origin.c \
+                         frontends/lvgl/browser/collection.c frontends/lvgl/browser/rows.c \
+                         frontends/lvgl/ui/ui_rowmap.c frontends/lvgl/ui/ui_list_row.c \
                          frontends/lvgl/ui/ui_library.c frontends/lvgl/ui/ui_sortname.c \
+                         frontends/lvgl/ui/ui_sortname_pinyin.c frontends/lvgl/ui/ui_sortname_jp.c \
                          daemon/core/session_path.c shared/i18n.c shared/fsutil.c shared/log.c
 
 artist-list-test: tests/artist_list_test.c $(ARTIST_LIST_TEST_SRCS) frontends/lvgl/browser/internal.h
@@ -1805,14 +1814,35 @@ artist-list-test: tests/artist_list_test.c $(ARTIST_LIST_TEST_SRCS) frontends/lv
 	  -o $(ARTIST_LIST_TEST_BIN) tests/artist_list_test.c $(ARTIST_LIST_TEST_SRCS)
 	./$(ARTIST_LIST_TEST_BIN)
 
+# Places of list rows and of the heading at the top:
+#   make rowmap-test
+ROWMAP_TEST_BIN := rowmap_test
+
+rowmap-test: tests/rowmap_test.c frontends/lvgl/ui/ui_rowmap.c frontends/lvgl/ui/ui_rowmap.h
+	$(HOST_CC) -O2 -g -Wall -Wextra -I. -o $(ROWMAP_TEST_BIN) \
+	  tests/rowmap_test.c frontends/lvgl/ui/ui_rowmap.c
+	./$(ROWMAP_TEST_BIN)
+
 # Library name order and A-Z sections:
 #   make sortname-test
 SORTNAME_TEST_BIN := sortname_test
 
-sortname-test: tests/sortname_test.c frontends/lvgl/ui/ui_sortname.c frontends/lvgl/ui/ui_sortname.h
+SORTNAME_SRCS := frontends/lvgl/ui/ui_sortname.c frontends/lvgl/ui/ui_sortname_pinyin.c \
+                 frontends/lvgl/ui/ui_sortname_jp.c
+
+sortname-test: tests/sortname_test.c $(SORTNAME_SRCS) frontends/lvgl/ui/ui_sortname.h frontends/lvgl/ui/ui_sortname_cjk.h
 	$(HOST_CC) -O2 -g -Wall -Wextra -I. -o $(SORTNAME_TEST_BIN) \
-	  tests/sortname_test.c frontends/lvgl/ui/ui_sortname.c
+	  tests/sortname_test.c $(SORTNAME_SRCS)
 	./$(SORTNAME_TEST_BIN)
+
+# album.nfo and artist.nfo:
+#   make nfo-test
+NFO_TEST_BIN := nfo_test
+
+nfo-test: tests/nfo_test.c frontends/lvgl/ui/ui_nfo.c frontends/lvgl/ui/ui_nfo.h
+	$(HOST_CC) -O1 -g -Wall -Wextra -fsanitize=address,undefined -D_GNU_SOURCE -I. \
+	  -o $(NFO_TEST_BIN) tests/nfo_test.c frontends/lvgl/ui/ui_nfo.c
+	./$(NFO_TEST_BIN)
 
 # Main-menu tile order, visibility and stored form:
 #   make home-tiles-test
@@ -1916,7 +1946,7 @@ SAN_TESTS := audio-policy-test power-test display-config-test opt-reset-test jac
              audio-test mix-engine-test sink-test volume-test \
              loudness-target-test volume-cal-test loudness-calc-test \
              loudness-test mix-test volume-fader-test tone-test \
-             visualizer-test eq-test queue-order-test artist-list-test sortname-test home-tiles-test hold-test theme-test settings-test settings-features-test \
+             visualizer-test eq-test queue-order-test artist-list-test rowmap-test sortname-test nfo-test home-tiles-test hold-test theme-test settings-test settings-features-test \
              frontend-prefs-test library-root-test \
              artwork-test png-test json-test rpc-test mf-test launcher-test \
              tap-test sfx-shm-test dsp-proto-test dsp-reverb-test dsp-host-test dsp-sdk-test platform-test classic-wheel-test

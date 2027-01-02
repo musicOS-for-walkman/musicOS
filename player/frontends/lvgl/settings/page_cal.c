@@ -22,9 +22,6 @@
 #include <stdio.h>
 #include <string.h>
 
-#define CAL_ROW_H 88
-#define CAL_TRIM_ROW_H 64
-
 static int cal_a_step(const SettingsCal *c) {
     int step = VOLUME_CAL_ANCHOR_BASE + c->anchor * VOLUME_CAL_ANCHOR_STEP;
     if (step > 120) step = 120;
@@ -295,10 +292,8 @@ static void cal_save_cb(lv_event_t *e) {
     show_toast(s, TR(STR_SET_CAL_TOAST_SAVED));
 }
 
-static void add_trim_row(SettingsUI *s, int y, int idx, const char *title) {
-    SettingsCal *c = &s->cal;
-    (void)c;
-    SettingsRow r = add_row(s, y, CAL_TRIM_ROW_H, NULL, title, NULL, NULL, 0,
+static void add_trim_row(SettingsUI *s, int *y, int idx, const char *title) {
+    SettingsRow r = add_row(s, y, NULL, title, NULL, NULL, 0,
                             cal_trim_cb, s);
     if (r.row) lv_obj_set_user_data(r.row, (void *)(intptr_t)idx);
 }
@@ -309,7 +304,7 @@ void build_cal(SettingsUI *s) {
     if (c->route < 0 || c->route >= VOLUME_CAL_ROUTE_COUNT) c->route = 0;
     if (c->trim_db <= 0.0) c->trim_db = 10.0;
 
-    int y = 12;
+    int y = 0;
     y = add_section(s, y, TR(STR_SET_CAL_SEC_TARGET));
 
     for (int r = 0; r < VOLUME_CAL_ROUTE_COUNT; r++) {
@@ -321,52 +316,38 @@ void build_cal(SettingsUI *s) {
                  TR(high ? STR_SET_SND_HIGH_GAIN : STR_SET_CAL_NORMAL_GAIN));
         i18n_localize(ui_volume_cal_route_name((VolumeCalRoute)r),
                       rname, sizeof(rname));
-        SettingsRow row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_AUDIO,
+        SettingsRow row = add_row(s, &y, NULL,
                                   rname, sub, "", 0, cal_route_cb, s);
         if (row.row) lv_obj_set_user_data(row.row, (void *)(intptr_t)r);
         c->route_rows[r] = row;
-        y += CAL_ROW_H;
     }
 
-    y = add_section(s, y + 8, TR(STR_SET_CAL_SEC_GUIDE));
-    lv_obj_t *hint = ui_label_new(
-        s->host, TR(STR_SET_CAL_GUIDE_TEXT),
-        s->fonts->text_base, C_DIM, 24, y + 4);
-    lv_obj_set_width(hint, 432);
-    lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_line_space(hint, 6, 0);
-    c->hint = hint;
-    y += 148;
+    y = add_section(s, y, TR(STR_SET_CAL_SEC_GUIDE));
+    y = ui_note(s->host, y - UI_GAP, s->fonts, TR(STR_SET_CAL_GUIDE_TEXT), C_DIM);
 
-    c->start_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_PLAY, TR(STR_SET_CAL_TONE),
+    c->start_row = add_row(s, &y, NULL, TR(STR_SET_CAL_TONE),
                            NULL, TR(STR_SET_CAL_START), 0,
                            cal_start_cb, s);
-    y += CAL_ROW_H + 8;
 
-    c->a_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_AUDIO, TR(STR_SET_CAL_A_REF),
+    c->a_row = add_row(s, &y, NULL, TR(STR_SET_CAL_A_REF),
                        "PCM 0 dB", "", 0, cal_a_cb, s);
-    y += CAL_ROW_H;
-    c->b_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_AUDIO, TR(STR_SET_CAL_B_CMP),
+    c->b_row = add_row(s, &y, NULL, TR(STR_SET_CAL_B_CMP),
                        TR(STR_SET_CAL_B_SUB), "", 0, cal_b_cb, s);
-    y += CAL_ROW_H + 8;
 
-    c->trim_row = add_row(s, y, CAL_TRIM_ROW_H, NULL, TR(STR_SET_CAL_B_TRIM),
+    c->trim_row = add_row(s, &y, NULL, TR(STR_SET_CAL_B_TRIM),
                           NULL, "10.0 dB", 0, NULL, NULL);
-    y += CAL_TRIM_ROW_H;
-    add_trim_row(s, y, 0, "−1.0 dB"); y += CAL_TRIM_ROW_H;
-    add_trim_row(s, y, 1, "−0.1 dB"); y += CAL_TRIM_ROW_H;
-    add_trim_row(s, y, 2, "+0.1 dB"); y += CAL_TRIM_ROW_H;
-    add_trim_row(s, y, 3, "+1.0 dB"); y += CAL_TRIM_ROW_H + 8;
+    add_trim_row(s, &y, 0, "−1.0 dB");
+    add_trim_row(s, &y, 1, "−0.1 dB");
+    add_trim_row(s, &y, 2, "+0.1 dB");
+    add_trim_row(s, &y, 3, "+1.0 dB");
 
-    c->match_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_OK, TR(STR_SET_CAL_MATCH_DONE),
+    c->match_row = add_row(s, &y, NULL, TR(STR_SET_CAL_MATCH_DONE),
                            NULL, "", 0, cal_match_cb, s);
-    y += CAL_ROW_H;
-    c->save_row = add_row(s, y, CAL_ROW_H, LV_SYMBOL_SAVE, TR(STR_SET_CAL_SAVE),
+    c->save_row = add_row(s, &y, NULL, TR(STR_SET_CAL_SAVE),
                           NULL, "", 0,
                           cal_save_cb, s);
-    y += CAL_ROW_H + 12;
 
-    c->status = ui_label_new(s->host, "", s->fonts->text_base, C_MUTED, 24, y);
+    c->status = ui_label_new(s->host, "", s->fonts->text_base, C_MUTED, 24, y + UI_GAP);
     lv_obj_set_width(c->status, 432);
     lv_label_set_long_mode(c->status, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_line_space(c->status, 4, 0);

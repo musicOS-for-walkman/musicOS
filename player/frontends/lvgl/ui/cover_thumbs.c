@@ -559,10 +559,10 @@ void cover_thumb_create(CoverThumb *t, lv_obj_t *parent, int x, int y, int size)
     memset(t, 0, sizeof(*t));
 
     lv_obj_t *frame = ui_obj_new(parent, x, y, size, size);
+    lv_obj_remove_flag(frame, LV_OBJ_FLAG_CLICKABLE);   /* the row takes it */
     lv_obj_set_style_bg_color(frame, C_ART_BG, 0);
     lv_obj_set_style_bg_opa(frame, LV_OPA_COVER, 0);
-    /* Song-list art is full-bleed: no vertical margin and square corners at
-     * row height.  Small variants keep the rounded look. */
+    /* Song-list art is full-bleed with square corners; smaller is rounded. */
     lv_obj_set_style_radius(frame, size >= 80 ? 0 : 4, 0);
     lv_obj_set_style_clip_corner(frame, true, 0);
     t->frame = frame;

@@ -1,10 +1,10 @@
 /* page_volume.h - the fullscreen volume popup (ADR-0091 D7).
  *
- * The status-bar volume button opens a full-screen popup: a digital output
- * level meter + master fader, plus the two mix source faders and the overload
+ * The status-bar volume button opens a page below the status bar: the volume as
+ * a large number and a vertical scale, the output level meter, plus the two mix source faders and the overload
  * lamp while a mix session is active.  State only - no interaction prose.
  *
- * Focus model: the focused fader row is highlighted and the hardware volume
+ * Focus model: the focused fader is the bright one and the hardware volume
  * keys adjust it via volume_pop_key(); closed, the keys mean "master".
  */
 #ifndef PLAYER_PAGE_VOLUME_H
@@ -33,6 +33,7 @@ typedef struct {
      * route's trim (the two rows show different numbers, review P2). */
     int  (*trim_db_x100)(void *ctx);
     int  (*ext_trim_db_x100)(void *ctx);
+    int  (*loudness_on)(void *ctx);
     void (*toggle_loudness)(void *ctx);
     /* Output level 0..100 ((dBFS+60)/60) and the overload latch. */
     int  (*get_level)(void *ctx);

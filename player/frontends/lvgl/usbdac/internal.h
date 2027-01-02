@@ -37,14 +37,6 @@ enum {
 
 
 
-typedef struct {
-    lv_obj_t *row;
-    lv_obj_t *title;
-    lv_obj_t *sub;
-    lv_obj_t *value;
-    lv_obj_t *chevron;
-} DetailRow;
-
 struct UsbDacUI {
     const UiFonts *fonts;
     UsbDacHooks hooks;
@@ -100,14 +92,12 @@ extern const int BUF_PRESETS[5];
 extern const int SCOPE_PRESETS[6];
 
 /* ---- usbdac_ui.c ---- */
-void usbdac_add_line(lv_obj_t *parent, int y) ;
 void usbdac_build_unavailable(UsbDacUI *u) ;
 void usbdac_close_page(UsbDacUI *u) ;
 void usbdac_demo_active(UsbDacStatus *st) ;
 void usbdac_fmt_data(int mb, char *buf, size_t n) ;
 void usbdac_fmt_rate(const UsbDacStatus *st, char *buf, size_t n) ;
 void usbdac_fmt_uptime(int seconds, char *buf, size_t n) ;
-void usbdac_label_wrap(lv_obj_t *l, int w, int h, lv_text_align_t align) ;
 void usbdac_set_status(UsbDacUI *u, UsbDacState state) ;
 void usbdac_update_header(UsbDacUI *u) ;
 void usbdac_build(UsbDacUI *u) ;
@@ -125,23 +115,18 @@ void usbdac_ui_tick(UsbDacUI *u) ;
 /* ---- usbdac_shell.c ---- */
 void usbdac_ask_exit(UsbDacUI *u) ;
 void usbdac_buf_chip_cb(lv_event_t *e) ;
-void usbdac_chip_style(lv_obj_t *chip, int selected) ;
 void usbdac_dialog_cancel_cb(lv_event_t *e) ;
 void usbdac_dialog_hide(UsbDacUI *u) ;
 void usbdac_dialog_ok_cb(lv_event_t *e) ;
 void usbdac_dialog_show(UsbDacUI *u, const char *title, const char *body) ;
 void usbdac_left_cb(lv_event_t *e) ;
-lv_obj_t *make_chip(UsbDacUI *u, lv_obj_t *parent, int x, int y,
-                           const char *text, lv_event_cb_t cb) ;
 void usbdac_make_shell(UsbDacUI *u, lv_obj_t *parent) ;
 void usbdac_right_cb(lv_event_t *e) ;
 void usbdac_scope_chip_cb(lv_event_t *e) ;
-void usbdac_settings_card_cb(lv_event_t *e) ;
 void usbdac_settings_create(UsbDacUI *u, lv_obj_t *ov) ;
 void usbdac_settings_hide(UsbDacUI *u) ;
 void usbdac_settings_hide_cb(lv_event_t *e) ;
 void usbdac_settings_refresh(UsbDacUI *u) ;
-void usbdac_settings_shade_cb(lv_event_t *e) ;
 void usbdac_settings_show(UsbDacUI *u) ;
 
 /* ---- usbdac_ui.c ---- */
@@ -150,8 +135,6 @@ void usbdac_update_active_fields(UsbDacUI *u) ;
 
 /* ---- usbdac_pages.c ---- */
 void usbdac_activate_cb(lv_event_t *e) ;
-void add_detail_row(UsbDacUI *u, int y, const char *title,
-                           const char *value) ;
 void usbdac_build_active(UsbDacUI *u, int streaming) ;
 void usbdac_build_connecting(UsbDacUI *u) ;
 void usbdac_build_details(UsbDacUI *u) ;

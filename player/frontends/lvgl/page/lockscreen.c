@@ -3,27 +3,28 @@
 #include "frontends/lvgl/ui/assets/note_icon.h"
 #include "frontends/lvgl/ui/ui_scale.h"
 #include "frontends/lvgl/ui/ui_theme.h"
+#include "frontends/lvgl/ui/ui_unlock.h"
 #include "frontends/lvgl/ui/ui_widgets.h"
 #include "shared/i18n.h"
 #include "shared/log.h"
 #include "shared/region_config.h"
+#include "frontends/lvgl/ui/ui_motion.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
 
-#define LOCK_COVER_SZ    360
-#define SLIDE_W          360
-#define SLIDE_H          64
-#define SLIDE_PAD        6
-#define SLIDE_THUMB_SZ   52
-#define SLIDE_MAX_X      (SLIDE_W - SLIDE_THUMB_SZ - SLIDE_PAD)
-#define SLIDE_SPAN       (SLIDE_MAX_X - SLIDE_PAD)
-#define LOCK_TRACK_Y     (UI_CONTENT_H - 108)
-#define LOCK_SPLIT_Y     (LOCK_TRACK_Y - 36)
-#define LOCK_BOT_H       (UI_CONTENT_H - LOCK_SPLIT_Y)
-#define UNLOCK_ANIM_MS   240
+/* The lower part holds the slider; the two parts leave in opposite ways. */
+#define LOCK_BOT_H       110
+#define LOCK_SPLIT_Y     (UI_CONTENT_H - LOCK_BOT_H)
+#define LOCK_SLIDER_Y    16
+/* The taller panel puts half of its extra space above the clock. */
+#define LOCK_CLOCK_Y     (8 + UI_PANEL_EXTRA / 2)
+#define LOCK_CLOCK_H     84
+#define LOCK_COVER_SZ    UI_COVER_EXPANDED
+#define LOCK_COVER_Y     (LOCK_CLOCK_Y + LOCK_CLOCK_H + 12)
+#define LOCK_TITLE_Y     (LOCK_COVER_Y + LOCK_COVER_SZ + 14)
 
 struct LockScreen {
     const UiFonts *fonts;
@@ -33,14 +34,15 @@ struct LockScreen {
     lv_obj_t *top_pane;
     lv_obj_t *bot_pane;
     lv_obj_t *time_label;
+    lv_obj_t *ampm_label;      /* only with the 12-hour clock */
     lv_obj_t *date_label;
     lv_obj_t *cover_frame;
     lv_obj_t *cover_ph;
     lv_obj_t *cover_img;
 
-    lv_obj_t *track;
-    lv_obj_t *hint_label;
-    lv_obj_t *thumb;
+    lv_obj_t *title_label;
+    lv_obj_t *credit_label;
+    UiUnlock *slider;
 
     lv_draw_buf_t *top_snap;
     lv_draw_buf_t *bot_snap;
@@ -51,11 +53,6 @@ struct LockScreen {
     char time_text[24];
     char date_text[64];
     int visible;
-
-    int dragging;
-    int drag_start_px;
-    int thumb_start_x;
-    int thumb_x;
 };
 
 static const UiStrId k_wday_ids[7] = {
@@ -68,41 +65,6 @@ static const UiStrId k_mon_ids[12] = {
     STR_MON_05, STR_MON_06, STR_MON_07, STR_MON_08,
     STR_MON_09, STR_MON_10, STR_MON_11, STR_MON_12
 };
-
-static void set_thumb_pos(LockScreen *ls, int x) {
-    if (x < SLIDE_PAD) x = SLIDE_PAD;
-    if (x > SLIDE_MAX_X) x = SLIDE_MAX_X;
-    ls->thumb_x = x;
-    lv_obj_set_x(ls->thumb, x);
-
-    int progress = (x - SLIDE_PAD) * 255 / SLIDE_SPAN;
-    int opa = 255 - (progress * 3) / 2;
-    if (opa < 0) opa = 0;
-    if (opa > 255) opa = 255;
-    lv_obj_set_style_text_opa(ls->hint_label, (lv_opa_t)opa, 0);
-}
-
-static void thumb_snap_anim_cb(void *var, int32_t v) {
-    set_thumb_pos((LockScreen *)var, (int)v);
-}
-
-static void reset_slider(LockScreen *ls, int animate) {
-    lv_anim_delete(ls, thumb_snap_anim_cb);
-    ls->dragging = 0;
-    lv_obj_set_style_bg_color(ls->thumb, C_STRONG, 0);
-    if (!animate || ls->thumb_x == SLIDE_PAD) {
-        set_thumb_pos(ls, SLIDE_PAD);
-        return;
-    }
-    lv_anim_t a;
-    lv_anim_init(&a);
-    lv_anim_set_var(&a, ls);
-    lv_anim_set_values(&a, ls->thumb_x, SLIDE_PAD);
-    lv_anim_set_duration(&a, 180);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
-    lv_anim_set_exec_cb(&a, thumb_snap_anim_cb);
-    lv_anim_start(&a);
-}
 
 static void unlock_anim_exec_cb(void *var, int32_t v) {
     LockScreen *ls = (LockScreen *)var;
@@ -157,10 +119,6 @@ static void unlock_anim_done_cb(lv_anim_t *a) {
 
 static void start_unlock_anim(LockScreen *ls) {
     if (!ls || ls->unlocking) return;
-    lv_anim_delete(ls, thumb_snap_anim_cb);
-    ls->dragging = 0;
-    set_thumb_pos(ls, SLIDE_MAX_X);
-
     if (ls->hooks.on_unlock_start) ls->hooks.on_unlock_start(ls->hooks.ctx);
 
     lv_obj_update_layout(ls->top_pane);
@@ -200,55 +158,23 @@ static void start_unlock_anim(LockScreen *ls) {
     lv_anim_set_var(&a, ls);
     lv_anim_set_user_data(&a, ls);
     lv_anim_set_values(&a, 0, 1000);
-    lv_anim_set_duration(&a, UNLOCK_ANIM_MS);
-    lv_anim_set_path_cb(&a, lv_anim_path_ease_out);
+    lv_anim_set_duration(&a, UI_T_SLOW);
+    lv_anim_set_path_cb(&a, UI_EASE_OUT);
     lv_anim_set_exec_cb(&a, unlock_anim_exec_cb);
     lv_anim_set_completed_cb(&a, unlock_anim_done_cb);
     lv_anim_start(&a);
     LOG_I("ui", "lockscreen unlock anim\n");
 }
 
-static void track_input_cb(lv_event_t *e) {
-    LockScreen *ls = (LockScreen *)lv_event_get_user_data(e);
-    if (!ls || !ls->visible || ls->unlocking) return;
-    lv_event_code_t code = lv_event_get_code(e);
-    lv_indev_t *indev = lv_event_get_indev(e);
-
-    if (code == LV_EVENT_PRESSED) {
-        if (!indev) return;
-        lv_point_t pt;
-        lv_indev_get_point(indev, &pt);
-        lv_area_t a;
-        lv_obj_get_coords(ls->track, &a);
-        int local_x = ui_un(pt.x - a.x1);
-        /* Accept drag starting on or just next to the thumb handle. */
-        if (local_x > ls->thumb_x + SLIDE_THUMB_SZ + 40) return;
-        lv_anim_delete(ls, thumb_snap_anim_cb);
-        ls->dragging = 1;
-        ls->drag_start_px = pt.x;
-        ls->thumb_start_x = ls->thumb_x;
-        lv_obj_set_style_bg_color(ls->thumb, C_ACCENT, 0);
-    } else if (code == LV_EVENT_PRESSING) {
-        if (!ls->dragging || !indev) return;
-        lv_point_t pt;
-        lv_indev_get_point(indev, &pt);
-        int dx = ui_un(pt.x - ls->drag_start_px);
-        set_thumb_pos(ls, ls->thumb_start_x + dx);
-    } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
-        if (!ls->dragging) return;
-        int unlocked = (ls->thumb_x >= SLIDE_PAD + (SLIDE_SPAN * 65) / 100);
-        ls->dragging = 0;
-        if (unlocked) {
-            start_unlock_anim(ls);
-        } else {
-            reset_slider(ls, 1);
-        }
-    }
+static void slider_done_cb(void *ctx) {
+    LockScreen *ls = (LockScreen *)ctx;
+    if (ls->visible) start_unlock_anim(ls);
 }
 
 static void refresh_clock(LockScreen *ls) {
     char tbuf[24];
     char dbuf[64];
+    const char *ampm = "";
     const char *pinned = getenv("MUSICOS_CLOCK_OVERRIDE");
     time_t now = time(NULL);
     struct tm tm;
@@ -261,8 +187,8 @@ static void refresh_clock(LockScreen *ls) {
     } else {
         int h12 = tm.tm_hour % 12;
         if (h12 == 0) h12 = 12;
-        snprintf(tbuf, sizeof(tbuf), "%d:%02d %s", h12, tm.tm_min,
-                 tm.tm_hour >= 12 ? "PM" : "AM");
+        snprintf(tbuf, sizeof(tbuf), "%d:%02d", h12, tm.tm_min);
+        ampm = tm.tm_hour >= 12 ? "PM" : "AM";
     }
 
     int mon = tm.tm_mon;
@@ -276,6 +202,7 @@ static void refresh_clock(LockScreen *ls) {
         snprintf(ls->time_text, sizeof(ls->time_text), "%s", tbuf);
         lv_label_set_text(ls->time_label, tbuf);
     }
+    ui_label_set_if_changed(ls->ampm_label, ampm);
     if (strcmp(dbuf, ls->date_text) != 0) {
         snprintf(ls->date_text, sizeof(ls->date_text), "%s", dbuf);
         lv_label_set_text(ls->date_label, dbuf);
@@ -306,22 +233,28 @@ LockScreen *lockscreen_create(lv_obj_t *parent, const UiFonts *fonts,
     lv_obj_set_style_bg_opa(ls->bot_pane, LV_OPA_COVER, 0);
     lv_obj_set_clickable(ls->bot_pane, false);
 
-    int top_y = 36 + UI_PANEL_EXTRA / 4;
-    ls->time_label = ui_label_new(ls->top_pane, "--:--", fonts->text_xl, C_STRONG, 0, top_y);
-    lv_obj_set_width(ls->time_label, UI_SCREEN_W);
-    lv_obj_set_style_text_align(ls->time_label, LV_TEXT_ALIGN_CENTER, 0);
+    /* Clock and date stand on one line above the cover.  The large face keeps
+     * its digits above a 13 px base line. */
+    lv_obj_t *clock = ui_obj_new(ls->top_pane, UI_MARGIN - 3, LOCK_CLOCK_Y,
+                                 UI_SCREEN_W - 2 * UI_MARGIN, LOCK_CLOCK_H);
+    lv_obj_set_flex_flow(clock, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(clock, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END,
+                          LV_FLEX_ALIGN_END);
+    lv_obj_set_style_pad_column(clock, 10, 0);
+    ls->time_label = ui_label_new(clock, "--:--", fonts->letter, C_STRONG, 0, 0);
+    lv_obj_set_style_text_letter_space(ls->time_label, -3, 0);
+    ls->ampm_label = ui_label_new(clock, "", fonts->text_md, C_MUTED, 0, 0);
+    lv_obj_set_style_pad_bottom(ls->ampm_label, 7, 0);
 
-    ls->date_label = ui_label_new(ls->top_pane, "", fonts->text_base, C_MUTED, 0, top_y + 58);
-    lv_obj_set_width(ls->date_label, UI_SCREEN_W);
-    lv_obj_set_style_text_align(ls->date_label, LV_TEXT_ALIGN_CENTER, 0);
+    ls->date_label = ui_label_new(ls->top_pane, "", fonts->text_base, C_MUTED, 0, 0);
+    lv_obj_align(ls->date_label, LV_ALIGN_TOP_RIGHT, -UI_MARGIN,
+                 LOCK_CLOCK_Y + LOCK_CLOCK_H - 7 - 29);
 
-    int date_bottom = top_y + 84;
-    int cover_y = date_bottom + (LOCK_SPLIT_Y - date_bottom - LOCK_COVER_SZ) / 2;
-    int cover_x = (UI_SCREEN_W - LOCK_COVER_SZ) / 2;
-    ls->cover_frame = ui_obj_new(ls->top_pane, cover_x, cover_y, LOCK_COVER_SZ, LOCK_COVER_SZ);
+    ls->cover_frame = ui_obj_new(ls->top_pane, UI_MARGIN, LOCK_COVER_Y,
+                                 LOCK_COVER_SZ, LOCK_COVER_SZ);
     lv_obj_set_style_bg_color(ls->cover_frame, C_ART_BG, 0);
     lv_obj_set_style_bg_opa(ls->cover_frame, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(ls->cover_frame, 8, 0);
+    lv_obj_set_style_radius(ls->cover_frame, UI_RADIUS_M, 0);
     lv_obj_set_style_clip_corner(ls->cover_frame, true, 0);
 
     ls->cover_ph = lv_image_create(ls->cover_frame);
@@ -339,40 +272,15 @@ LockScreen *lockscreen_create(lv_obj_t *parent, const UiFonts *fonts,
     lv_image_set_inner_align(ls->cover_img, LV_IMAGE_ALIGN_COVER);
     ui_set_hidden(ls->cover_img, 1);
 
-    int track_x = (UI_SCREEN_W - SLIDE_W) / 2;
-    int track_y = LOCK_TRACK_Y - LOCK_SPLIT_Y;
-    ls->track = ui_obj_new(ls->bot_pane, track_x, track_y, SLIDE_W, SLIDE_H);
-    lv_obj_set_style_bg_color(ls->track, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(ls->track, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(ls->track, 1, 0);
-    lv_obj_set_style_border_color(ls->track, C_LINE, 0);
-    lv_obj_set_style_border_opa(ls->track, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(ls->track, SLIDE_H / 2, 0);
-    lv_obj_set_clickable(ls->track, true);
-    ui_mark_interactive(ls->track);
+    ls->title_label = ui_label_new(ls->top_pane, "", fonts->text_xl, C_STRONG,
+                                   UI_MARGIN, LOCK_TITLE_Y);
+    ui_label_dot(ls->title_label, LOCK_COVER_SZ, 46, LV_TEXT_ALIGN_LEFT);
+    ls->credit_label = ui_label_new(ls->top_pane, "", fonts->text_base, C_MUTED,
+                                    UI_MARGIN, LOCK_TITLE_Y + 46);
+    ui_label_dot(ls->credit_label, LOCK_COVER_SZ, 29, LV_TEXT_ALIGN_LEFT);
 
-    ls->hint_label = ui_label_new(ls->track, TR(STR_LOCK_SLIDE_UNLOCK),
-                                  fonts->text_base, C_DIM, 64, 18);
-    lv_obj_set_width(ls->hint_label, SLIDE_W - 88);
-    lv_obj_set_style_text_align(ls->hint_label, LV_TEXT_ALIGN_CENTER, 0);
-
-    ls->thumb = ui_obj_new(ls->track, SLIDE_PAD, SLIDE_PAD,
-                           SLIDE_THUMB_SZ, SLIDE_THUMB_SZ);
-    lv_obj_set_style_bg_color(ls->thumb, C_STRONG, 0);
-    lv_obj_set_style_bg_opa(ls->thumb, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(ls->thumb, SLIDE_THUMB_SZ / 2, 0);
-    lv_obj_set_clickable(ls->thumb, false);
-
-    lv_obj_t *arrow = ui_label_new(ls->thumb, LV_SYMBOL_RIGHT, fonts->icon_md,
-                                   C_BG, 0, 0);
-    lv_obj_center(arrow);
-
-    lv_obj_add_event_cb(ls->track, track_input_cb, LV_EVENT_PRESSED, ls);
-    lv_obj_add_event_cb(ls->track, track_input_cb, LV_EVENT_PRESSING, ls);
-    lv_obj_add_event_cb(ls->track, track_input_cb, LV_EVENT_RELEASED, ls);
-    lv_obj_add_event_cb(ls->track, track_input_cb, LV_EVENT_PRESS_LOST, ls);
-
-    ls->thumb_x = SLIDE_PAD;
+    ls->slider = ui_unlock_new(ls->bot_pane, LOCK_SLIDER_Y, fonts,
+                               TR(STR_LOCK_SLIDE_UNLOCK), slider_done_cb, ls);
     ui_set_hidden(ov, 1);
     return ls;
 }
@@ -380,7 +288,7 @@ LockScreen *lockscreen_create(lv_obj_t *parent, const UiFonts *fonts,
 void lockscreen_show(LockScreen *ls) {
     if (!ls) return;
     cleanup_unlock_anim(ls);
-    reset_slider(ls, 0);
+    ui_unlock_reset(ls->slider, 0);
     refresh_clock(ls);
     ls->visible = 1;
     ui_set_hidden(ls->overlay, 0);
@@ -391,8 +299,7 @@ void lockscreen_show(LockScreen *ls) {
 void lockscreen_hide(LockScreen *ls) {
     if (!ls || !ls->visible) return;
     cleanup_unlock_anim(ls);
-    lv_anim_delete(ls, thumb_snap_anim_cb);
-    ls->dragging = 0;
+    ui_unlock_reset(ls->slider, 0);
     ls->visible = 0;
     ui_set_hidden(ls->overlay, 1);
     LOG_I("ui", "lockscreen hide\n");
@@ -411,6 +318,13 @@ void lockscreen_tick(LockScreen *ls) {
     refresh_clock(ls);
 }
 
+void lockscreen_set_track(LockScreen *ls, const char *title,
+                          const char *credit) {
+    if (!ls) return;
+    lv_label_set_text(ls->title_label, title ? title : "");
+    lv_label_set_text(ls->credit_label, credit ? credit : "");
+}
+
 void lockscreen_set_cover_dsc(LockScreen *ls, const lv_image_dsc_t *dsc) {
     if (!ls || !ls->cover_img) return;
     if (!dsc) {
@@ -427,7 +341,6 @@ void lockscreen_set_cover_dsc(LockScreen *ls, const lv_image_dsc_t *dsc) {
 void lockscreen_destroy(LockScreen *ls) {
     if (!ls) return;
     cleanup_unlock_anim(ls);
-    lv_anim_delete(ls, thumb_snap_anim_cb);
     if (ls->cover_img) lv_image_set_src(ls->cover_img, NULL);
     if (ls->overlay) lv_obj_delete(ls->overlay);
     free(ls);

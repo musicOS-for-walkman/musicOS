@@ -54,23 +54,23 @@ static const char *const MIX_BITS_LABELS[] = {
 };
 
 const PowerOptionTable OPTION_TABLES[9] = {
-    {STR_SET_OPT_DIM, STR_SET_OPT_DIM_SUB, STR_SET_SEC_SCREEN,
+    {STR_SET_OPT_DIM, STR_SET_OPT_DIM_SUB,
      DIM_SECONDS, DIM_LABEL_IDS, NULL, 7},
-    {STR_SET_OPT_SCREEN_OFF, STR_NONE, STR_SET_SEC_SCREEN,
+    {STR_SET_OPT_SCREEN_OFF, STR_NONE,
      OFF_SECONDS, OFF_LABEL_IDS, NULL, 7},
-    {STR_SET_OPT_IDLE_SHUTDOWN, STR_NONE, STR_SET_OPT_IDLE_SHUTDOWN,
+    {STR_SET_OPT_IDLE_SHUTDOWN, STR_NONE,
      SHUTDOWN_SECONDS, SHUTDOWN_LABEL_IDS, NULL, 7},
-    {STR_SET_OPT_LOW_BATT, STR_NONE, STR_SET_SEC_LOW_BATT,
+    {STR_SET_OPT_LOW_BATT, STR_NONE,
      LOW_BATTERY_PCT, LOW_BATTERY_LABEL_IDS, LOW_BATTERY_LABELS, 5},
-    {STR_SET_OPT_BRIGHTNESS, STR_NONE, STR_SET_SEC_SCREEN,
+    {STR_SET_OPT_BRIGHTNESS, STR_NONE,
      BRIGHTNESS_PCT, NULL, BRIGHTNESS_LABELS, 5},
-    {STR_SET_OPT_OFF_POWER, STR_SET_OPT_OFF_POWER_SUB, STR_SET_SEC_SCREEN,
+    {STR_SET_OPT_OFF_POWER, STR_SET_OPT_OFF_POWER_SUB,
      OFF_SECONDS, OFF_LABEL_IDS, NULL, 7},
-    {STR_SET_OPT_PERF_MODE, STR_NONE, STR_SET_SEC_PERF,
+    {STR_SET_OPT_PERF_MODE, STR_NONE,
      PERF_VALUES, PERF_LABEL_IDS, NULL, 3},
-    {STR_SET_OPT_MIX_RATE, STR_SET_OPT_MIX_REENTER, STR_SET_SEC_MIX,
+    {STR_SET_OPT_MIX_RATE, STR_SET_OPT_MIX_REENTER,
      MIX_RATE_VALUES, NULL, MIX_RATE_LABELS, 3},
-    {STR_SET_OPT_MIX_BITS, STR_SET_OPT_MIX_REENTER, STR_SET_SEC_MIX,
+    {STR_SET_OPT_MIX_BITS, STR_SET_OPT_MIX_REENTER,
      MIX_BITS_VALUES, NULL, MIX_BITS_LABELS, 3},
 };
 
@@ -104,16 +104,15 @@ static int apply_display(SettingsUI *s, DisplayConfig next) {
 /* Per-scene copy for the hardware-acceleration page.  Index 0 is the master
  * switch; the remaining rows follow DisplayGpuField. */
 static const struct {
-    const char *icon;
     UiStrId title_id;
     UiStrId sub_id;
 } GPU_ROWS[DISPLAY_GPU_FIELD_COUNT] = {
-    { LV_SYMBOL_VIDEO, STR_SET_PAGE_GPU, STR_SET_GPU_MASTER_SUB },
-    { LV_SYMBOL_HOME, STR_SET_GPU_HOME, STR_NONE },
-    { LV_SYMBOL_LIST, STR_SET_GPU_LIST, STR_NONE },
-    { LV_SYMBOL_PLAY, STR_SET_GPU_QUEUE, STR_NONE },
-    { LV_SYMBOL_SETTINGS, STR_SET_GPU_SETTINGS, STR_NONE },
-    { LV_SYMBOL_VIDEO, STR_SET_GPU_VIS, STR_SET_GPU_VIS_SUB },
+    { STR_SET_PAGE_GPU, STR_SET_GPU_MASTER_SUB },
+    { STR_SET_GPU_HOME, STR_NONE },
+    { STR_SET_GPU_LIST, STR_NONE },
+    { STR_SET_GPU_QUEUE, STR_NONE },
+    { STR_SET_GPU_SETTINGS, STR_NONE },
+    { STR_SET_GPU_VIS, STR_SET_GPU_VIS_SUB },
 };
 
 /* "开启 · 3/5" or "关闭"; the summary sits on the display page's entry row. */
@@ -165,33 +164,26 @@ static void gpu_switch_cb(lv_event_t *e) {
 
 void build_gpu(SettingsUI *s) {
     load_display(s);
-    int y = 12;
-    y = add_section(s, y, TR(STR_SET_GPU_SEC_MASTER));
-    SettingsRow r = add_row(s, y, 116, GPU_ROWS[0].icon,
+    int y = 0;
+    SettingsRow r = add_row(s, &y, NULL,
                             TR(GPU_ROWS[0].title_id),
                             GPU_ROWS[0].sub_id != STR_NONE ? TR(GPU_ROWS[0].sub_id) : NULL,
                             NULL, 0, NULL, NULL);
-    ui_label_dot(r.title, 280, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(r.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
     s->pg.display.gpu_master = settings_make_switch(
         s, &r, s->display.hw_accel ? 1 : 0, gpu_switch_cb);
     lv_obj_set_user_data(s->pg.display.gpu_master, (void *)(intptr_t)0);
     s->pg.display.gpu_switches[0] = s->pg.display.gpu_master;
-    y += 116;
 
+    y += UI_GROUP_GAP;
     for (int i = 1; i < DISPLAY_GPU_FIELD_COUNT; i++) {
         const char *sub = GPU_ROWS[i].sub_id != STR_NONE ? TR(GPU_ROWS[i].sub_id) : NULL;
-        int rh = sub ? 96 : 84;
-        r = add_row(s, y, rh, GPU_ROWS[i].icon, TR(GPU_ROWS[i].title_id),
+        r = add_row(s, &y, NULL, TR(GPU_ROWS[i].title_id),
                     sub, NULL, 0, NULL, NULL);
-        ui_label_dot(r.title, 280, 34, LV_TEXT_ALIGN_LEFT);
-        if (r.sub) ui_label_dot(r.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
         lv_obj_t *sw = settings_make_switch(
             s, &r, display_config_get_field(&s->display, i) ? 1 : 0,
             gpu_switch_cb);
         lv_obj_set_user_data(sw, (void *)(intptr_t)i);
         s->pg.display.gpu_switches[i] = sw;
-        y += rh;
     }
 }
 
@@ -441,164 +433,148 @@ static const char *opt_sub(const PowerOptionTable *t) {
     return t->sub_id != STR_NONE ? TR(t->sub_id) : NULL;
 }
 
+/* power.conf keeps five brightness levels, so the slider has five stops.  The
+ * screen follows while the finger moves; no toast, the screen is the answer. */
+#define BRIGHTNESS_STEPS ((int)(sizeof(BRIGHTNESS_PCT) / sizeof(BRIGHTNESS_PCT[0])))
+
+static int brightness_step(int pct) {
+    int i = BRIGHTNESS_STEPS - 1;
+    while (i > 0 && BRIGHTNESS_PCT[i] > pct) i--;
+    return i;
+}
+
+static void brightness_cb(lv_event_t *e) {
+    SettingsUI *s = (SettingsUI *)lv_event_get_user_data(e);
+    lv_obj_t *sl = lv_event_get_current_target_obj(e);
+    if (!s || !s->hooks.set_power) return;
+    /* Whoever drags needs LVGL to draw, as with the switches. */
+    if (s->hooks.pause_gpu) s->hooks.pause_gpu(s->hooks.ctx, 400.0);
+    if (lv_event_get_code(e) != LV_EVENT_VALUE_CHANGED) return;
+    PowerConfig next = s->power;
+    next.backlight_pct = BRIGHTNESS_PCT[lv_slider_get_value(sl)];
+    if (next.backlight_pct == s->power.backlight_pct) return;
+    if (s->hooks.set_power(s->hooks.ctx, &next) < 0) {
+        show_toast(s, TR(STR_SET_TOAST_PWR_SAVE_ERR));
+        load_power(s);
+    } else {
+        s->power = next;
+    }
+    refresh_display(s);
+}
+
+static SettingsRow display_option_row(SettingsUI *s, int *y, int kind, int value) {
+    const PowerOptionTable *t = &OPTION_TABLES[kind];
+    SettingsRow r = add_row(s, y, NULL, TR(t->title_id), opt_sub(t),
+                            option_label(t, value), 1, option_nav_cb, s);
+    lv_obj_set_user_data(r.row, (void *)(intptr_t)kind);
+    return r;
+}
+
+static lv_obj_t *switch_row(SettingsUI *s, int *y, UiStrId title, UiStrId sub,
+                            int on, lv_event_cb_t cb) {
+    SettingsRow r = add_row(s, y, NULL, TR(title), sub != STR_NONE ? TR(sub) : NULL,
+                            NULL, 0, NULL, NULL);
+    return settings_make_switch(s, &r, on ? 1 : 0, cb);
+}
+
 void build_display(SettingsUI *s) {
     load_power(s);
     load_display(s);
-    const PowerOptionTable *bright = &OPTION_TABLES[OPT_BRIGHTNESS];
-    const PowerOptionTable *dim = &OPTION_TABLES[OPT_DIM];
-    const PowerOptionTable *off = &OPTION_TABLES[OPT_SCREEN_OFF_TIME];
+    SettingsDisplayRefs *g = &s->pg.display;
 
-    int y = 12;
-    y = add_section(s, y, TR(STR_SET_SEC_SCREEN));
-    s->pg.display.brightness = add_row(
-        s, y, 84, LV_SYMBOL_EYE_OPEN, TR(STR_SET_OPT_BRIGHTNESS), opt_sub(bright),
-        option_label(bright, s->power.backlight_pct), 1, option_nav_cb, s);
-    lv_obj_set_user_data(s->pg.display.brightness.row,
-                         (void *)(intptr_t)OPT_BRIGHTNESS);
-    y += 84;
+    int y = 0;
+    g->brightness = ui_slider_row(
+        s->host, y, s->fonts, TR(STR_SET_OPT_BRIGHTNESS),
+        option_label(&OPTION_TABLES[OPT_BRIGHTNESS], s->power.backlight_pct), 0,
+        0, BRIGHTNESS_STEPS - 1, brightness_step(s->power.backlight_pct),
+        &g->bright_slider);
+    lv_obj_add_event_cb(g->bright_slider, brightness_cb, LV_EVENT_PRESSED, s);
+    lv_obj_add_event_cb(g->bright_slider, brightness_cb, LV_EVENT_VALUE_CHANGED, s);
+    y += g->brightness.h;
 
-    s->pg.display.dim = add_row(s, y, 100, LV_SYMBOL_EYE_OPEN, TR(STR_SET_OPT_DIM),
-                             opt_sub(dim), option_label(dim, s->power.dim_after_s),
-                             1, option_nav_cb, s);
-    lv_obj_set_user_data(s->pg.display.dim.row, (void *)(intptr_t)OPT_DIM);
-    y += 100;
+    y = add_section(s, y, TR(STR_SET_SEC_IDLE));
+    g->dim = display_option_row(s, &y, OPT_DIM, s->power.dim_after_s);
+    g->off = display_option_row(s, &y, OPT_SCREEN_OFF_TIME, s->power.screen_off_after_s);
+    g->off_power = display_option_row(s, &y, OPT_SCREEN_OFF_ON_POWER,
+                                      s->power.screen_off_on_power_s);
+    g->vis_awake = switch_row(s, &y, STR_SET_DISP_VIS_AWAKE, STR_NONE,
+                              s->power.vis_keep_awake, display_vis_awake_cb);
+    g->lockscreen = switch_row(
+        s, &y, STR_SET_DISP_LOCKSCREEN, STR_NONE,
+        s->hooks.get_lockscreen ? s->hooks.get_lockscreen(s->hooks.ctx) : 1,
+        display_lockscreen_cb);
 
-    s->pg.display.off = add_row(s, y, 84, LV_SYMBOL_EYE_CLOSE, TR(STR_SET_OPT_SCREEN_OFF),
-                             opt_sub(off), option_label(off, s->power.screen_off_after_s),
-                             1, option_nav_cb, s);
-    lv_obj_set_user_data(s->pg.display.off.row, (void *)(intptr_t)OPT_SCREEN_OFF_TIME);
-    y += 84;
-
-    const PowerOptionTable *off_power = &OPTION_TABLES[OPT_SCREEN_OFF_ON_POWER];
-    s->pg.display.off_power = add_row(
-        s, y, 100, LV_SYMBOL_POWER, TR(STR_SET_OPT_OFF_POWER),
-        opt_sub(off_power),
-        option_label(off_power, s->power.screen_off_on_power_s),
-        1, option_nav_cb, s);
-    lv_obj_set_user_data(s->pg.display.off_power.row,
-                         (void *)(intptr_t)OPT_SCREEN_OFF_ON_POWER);
-    y += 100;
-
-    int ls_on = s->hooks.get_lockscreen ? s->hooks.get_lockscreen(s->hooks.ctx) : 1;
-    SettingsRow lsr = add_row(s, y, 84, LV_SYMBOL_EYE_CLOSE,
-                              TR(STR_SET_DISP_LOCKSCREEN), NULL, NULL, 0, NULL, NULL);
-    ui_label_dot(lsr.title, 280, 34, LV_TEXT_ALIGN_LEFT);
-    s->pg.display.lockscreen = settings_make_switch(s, &lsr, ls_on ? 1 : 0,
-                                                    display_lockscreen_cb);
-    y += 84;
-
+    y = add_section(s, y, TR(STR_SET_SEC_APPEARANCE));
 #ifndef MUSICOS_WASM
     /* The web demo has no process to re-exec and its MEMFS is gone on
      * reload, so the toggle would only lie about persisting. */
-    y = add_section(s, y + 12, TR(STR_SET_SEC_APPEARANCE));
-    int theme_light = s->hooks.get_theme
-                          ? s->hooks.get_theme(s->hooks.ctx)
-                          : (ui_theme_mode() == UI_THEME_LIGHT);
-    SettingsRow theme = add_row(s, y, 104, LV_SYMBOL_IMAGE, TR(STR_SET_DISP_LIGHT_THEME),
-                                TR(STR_SET_DISP_RESTART_SUB),
-                                NULL, 0, NULL, NULL);
-    ui_label_dot(theme.title, 280, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(theme.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
-    s->pg.display.theme = settings_make_switch(
-        s, &theme, theme_light ? 1 : 0, display_theme_cb);
-    y += 104;
     y = accent_add_row(s, y);
-
+    g->theme = switch_row(s, &y, STR_SET_DISP_LIGHT_THEME, STR_SET_DISP_RESTART_SUB,
+                          s->hooks.get_theme ? s->hooks.get_theme(s->hooks.ctx)
+                                             : ui_theme_mode() == UI_THEME_LIGHT,
+                          display_theme_cb);
     /* ADR-0089: prepend the stock Walkman faces (SST UI + DFHei + SSTJpPro)
      * to the font chain.  The faces are created once with the labels, so the
      * switch restarts the player like the theme one does. */
-    int font_oem = s->hooks.get_font_oem ? s->hooks.get_font_oem(s->hooks.ctx) : 0;
-    SettingsRow font = add_row(s, y, 104, LV_SYMBOL_LIST, TR(STR_SET_DISP_OEM_FONT),
-                               TR(STR_SET_DISP_RESTART_SUB), NULL, 0, NULL, NULL);
-    ui_label_dot(font.title, 280, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(font.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
-    s->pg.display.font = settings_make_switch(
-        s, &font, font_oem ? 1 : 0, display_font_oem_cb);
-    y += 104;
-
+    g->font = switch_row(s, &y, STR_SET_DISP_OEM_FONT, STR_SET_DISP_RESTART_SUB,
+                         s->hooks.get_font_oem ? s->hooks.get_font_oem(s->hooks.ctx) : 0,
+                         display_font_oem_cb);
+#endif
+    y = home_tiles_add_row(s, y);
+#ifndef MUSICOS_WASM
     if (s->hooks.switch_frontend &&
         access("/usr/bin/musicos-ui-classic", X_OK) == 0) {
-        add_row(s, y, 104, LV_SYMBOL_AUDIO, TR(STR_SET_DISP_CLASSIC),
+        add_row(s, &y, NULL, TR(STR_SET_DISP_CLASSIC),
                 TR(STR_SET_DISP_CLASSIC_SUB), TR(STR_SET_DISP_SWITCH), 1,
                 display_classic_cb, s);
-        y += 104;
     }
 #endif
 
-#ifdef MUSICOS_WASM
-    y = add_section(s, y + 12, TR(STR_SET_SEC_APPEARANCE));
-#endif
-    y = home_tiles_add_row(s, y);
-
-    y = add_section(s, y + 12, TR(STR_SET_SEC_GRAPHICS));
+    y = add_section(s, y, TR(STR_SET_SEC_GRAPHICS));
+    g->vis_fps = switch_row(s, &y, STR_SET_DISP_VIS_FPS, STR_SET_DISP_VIS_FPS_SUB,
+                            s->power.vis_high_fps, display_vis_fps_cb);
     char gpu_value[32];
     display_gpu_summary(&s->display, gpu_value, sizeof(gpu_value));
-    s->pg.display.gpu = add_row(s, y, 84, LV_SYMBOL_VIDEO, TR(STR_SET_PAGE_GPU),
-                            NULL, gpu_value, 1,
-                            nav_row_cb, s);
-    lv_obj_set_user_data(s->pg.display.gpu.row, (void *)(intptr_t)PAGE_GPU);
-    y += 84;
-
-    y = add_section(s, y + 12, TR(STR_SET_SEC_VIS));
-    SettingsRow r = add_row(s, y, 104, LV_SYMBOL_VIDEO, TR(STR_SET_DISP_VIS_FPS),
-                            TR(STR_SET_DISP_VIS_FPS_SUB), NULL, 0, NULL, NULL);
-    ui_label_dot(r.title, 280, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(r.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
-    s->pg.display.vis_fps = settings_make_switch(
-        s, &r, s->power.vis_high_fps ? 1 : 0, display_vis_fps_cb);
-    y += 104;
-
-    r = add_row(s, y, 84, LV_SYMBOL_EYE_OPEN, TR(STR_SET_DISP_VIS_AWAKE),
-                NULL, NULL, 0, NULL, NULL);
-    ui_label_dot(r.title, 280, 34, LV_TEXT_ALIGN_LEFT);
-    s->pg.display.vis_awake = settings_make_switch(
-        s, &r, s->power.vis_keep_awake ? 1 : 0, display_vis_awake_cb);
+    g->gpu = add_row(s, &y, NULL, TR(STR_SET_PAGE_GPU), NULL, gpu_value, 1,
+                     nav_row_cb, s);
+    lv_obj_set_user_data(g->gpu.row, (void *)(intptr_t)PAGE_GPU);
 }
 
 void build_power(SettingsUI *s) {
     load_power(s);
     const PowerOptionTable *idle = &OPTION_TABLES[OPT_IDLE_SHUTDOWN];
 
-    int y = 12;
+    int y = 0;
     y = add_section(s, y, TR(STR_SET_SEC_POWER_OFF));
-    s->pg.power.idle = add_row(s, y, 84, LV_SYMBOL_POWER, TR(STR_SET_OPT_IDLE_SHUTDOWN),
+    s->pg.power.idle = add_row(s, &y, NULL, TR(STR_SET_OPT_IDLE_SHUTDOWN),
                             opt_sub(idle),
                             option_label(idle, s->power.auto_shutdown_s),
                             1, option_nav_cb, s);
     lv_obj_set_user_data(s->pg.power.idle.row, (void *)(intptr_t)OPT_IDLE_SHUTDOWN);
-    y += 84;
 
     const PowerOptionTable *low = &OPTION_TABLES[OPT_LOW_BATTERY];
-    s->pg.power.low_battery = add_row(s, y, 84, LV_SYMBOL_WARNING, TR(STR_SET_OPT_LOW_BATT),
+    s->pg.power.low_battery = add_row(s, &y, NULL, TR(STR_SET_OPT_LOW_BATT),
                                    opt_sub(low),
                                    option_label(low, s->power.low_battery_off_pct),
                                    1, option_nav_cb, s);
     lv_obj_set_user_data(s->pg.power.low_battery.row, (void *)(intptr_t)OPT_LOW_BATTERY);
-    y += 84;
 
-    SettingsRow r = add_row(s, y, 104, LV_SYMBOL_PLAY, TR(STR_SET_PWR_COUNT_PLAYING),
+    SettingsRow r = add_row(s, &y, NULL, TR(STR_SET_PWR_COUNT_PLAYING),
                             TR(STR_SET_PWR_COUNT_PLAYING_SUB), NULL, 0,
                             NULL, NULL);
-    ui_label_dot(r.title, 280, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(r.sub, 280, 28, LV_TEXT_ALIGN_LEFT);
     s->pg.power.playback_sw = settings_make_switch(
         s, &r, s->power.playback_counts_as_activity ? 0 : 1,
         power_playback_switch_cb);
-    y += 104;
 
-    r = add_row(s, y, 104, LV_SYMBOL_PAUSE, TR(STR_SET_PWR_AUTO_SUSPEND),
+    r = add_row(s, &y, NULL, TR(STR_SET_PWR_AUTO_SUSPEND),
                 TR(STR_SET_PWR_AUTO_SUSPEND_SUB), NULL, 0, NULL, NULL);
-    ui_label_dot(r.title, 296, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(r.sub, 296, 28, LV_TEXT_ALIGN_LEFT);
     s->pg.power.autosuspend_sw = settings_make_switch(
         s, &r, s->power.auto_suspend ? 1 : 0, power_autosuspend_switch_cb);
-    y += 104;
 
-    y = add_section(s, y + 12, TR(STR_SET_SEC_BATTERY));
+    y = add_section(s, y, TR(STR_SET_SEC_BATTERY));
     int pct_on = s->hooks.get_battery_pct ? s->hooks.get_battery_pct(s->hooks.ctx) : 1;
-    r = add_row(s, y, 84, LV_SYMBOL_BATTERY_FULL, TR(STR_SET_PWR_BATT_PCT),
+    r = add_row(s, &y, NULL, TR(STR_SET_PWR_BATT_PCT),
                 NULL, NULL, 0, NULL, NULL);
-    ui_label_dot(r.title, 296, 34, LV_TEXT_ALIGN_LEFT);
     s->pg.power.battery_pct_sw = settings_make_switch(
         s, &r, pct_on ? 1 : 0, power_battery_pct_switch_cb);
 }
@@ -610,21 +586,17 @@ void build_option(SettingsUI *s) {
     const PowerOptionTable *t = &OPTION_TABLES[kind];
     int current = option_value(s, kind);
 
-    int y = 12;
-    y = add_section(s, y, TR(t->section_id));
+    int y = 0;
     for (int i = 0; i < t->count; i++) {
         /* 关闭屏幕时间 must be >= 变暗时间; hide the impossible choices rather
          * than silently clamping the user's pick. */
         if ((kind == OPT_SCREEN_OFF_TIME || kind == OPT_SCREEN_OFF_ON_POWER) &&
             t->values[i] != 0 && t->values[i] < s->power.dim_after_s)
             continue;
-        SettingsRow r = add_row(s, y, 88, NULL, option_item_label(t, i), NULL, NULL, 0,
+        SettingsRow r = add_row(s, &y, NULL, option_item_label(t, i), NULL, NULL, 0,
                                 option_row_cb, s);
         lv_obj_set_user_data(r.row, (void *)(intptr_t)t->values[i]);
-        ui_label_dot(r.title, 360, 34, LV_TEXT_ALIGN_LEFT);
-        if (t->values[i] == current)
-            ui_label_new(r.row, LV_SYMBOL_OK, s->fonts->icon_lg, C_ACCENT, 424, 28);
-        y += 88;
+        if (t->values[i] == current) ui_row_mark(&r);
     }
 }
 
@@ -642,6 +614,9 @@ void refresh_display(SettingsUI *s) {
         lv_label_set_text(s->pg.display.brightness.value,
                           option_label(&OPTION_TABLES[OPT_BRIGHTNESS],
                                        s->power.backlight_pct));
+    if (s->pg.display.bright_slider && !lv_slider_is_dragged(s->pg.display.bright_slider))
+        lv_slider_set_value(s->pg.display.bright_slider,
+                            brightness_step(s->power.backlight_pct), LV_ANIM_OFF);
     if (s->pg.display.dim.value)
         lv_label_set_text(s->pg.display.dim.value,
                           option_label(&OPTION_TABLES[OPT_DIM],
@@ -707,13 +682,10 @@ static void playback_persist_switch_cb(lv_event_t *e) {
 }
 
 void build_playback(SettingsUI *s) {
-    int y = 12;
-    y = add_section(s, y, TR(STR_SET_SEC_STARTUP));
-    SettingsRow r = add_row(s, y, 116, LV_SYMBOL_PLAY, TR(STR_SET_PLAY_PERSIST),
+    int y = 0;
+    SettingsRow r = add_row(s, &y, NULL, TR(STR_SET_PLAY_PERSIST),
                             TR(STR_SET_PLAY_PERSIST_SUB), NULL, 0,
                             NULL, NULL);
-    ui_label_dot(r.title, 280, 34, LV_TEXT_ALIGN_LEFT);
-    ui_label_dot(r.sub, 300, 28, LV_TEXT_ALIGN_LEFT);
     int on = s->hooks.get_persist_playback &&
              s->hooks.get_persist_playback(s->hooks.ctx);
     s->pg.power.persist_sw = settings_make_switch(s, &r, on,

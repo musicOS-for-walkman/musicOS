@@ -28,6 +28,7 @@ struct StatusBar {
      * status part dirty on every pull relayout. */
     char state_icon_text[8];
     char state_label_text[128];
+    int secondary;      /* the label shows a title, not "Playing" */
 
     lv_obj_t *volume_btn;
     lv_obj_t *volume_icon;
@@ -81,6 +82,21 @@ struct StatusBar {
 /* left cluster                                                        */
 /* ------------------------------------------------------------------ */
 
+/* "Playing" / "Paused" only repeats the icon beside it, so it goes when there
+ * is no room for the whole word; a title or a mode's status shortens. */
+static void fit_state_label(StatusBar *b) {
+    int word = !b->aux_active && !b->secondary;
+    int cut = word && ui_text_width(b->state_label, b->state_label_text) >
+                          ui_un((int)lv_obj_get_width(b->state_label));
+    lv_opa_t opa = cut ? LV_OPA_TRANSP : LV_OPA_COVER;
+    if (lv_obj_get_style_text_opa(b->state_label, LV_PART_MAIN) != opa)
+        lv_obj_set_style_text_opa(b->state_label, opa, 0);
+}
+
+static void state_size_cb(lv_event_t *e) {
+    fit_state_label((StatusBar *)lv_event_get_user_data(e));
+}
+
 void statusbar_set_aux(StatusBar *b, const char *text) {
     if (!b) return;
     if (!text) {
@@ -101,6 +117,7 @@ void statusbar_set_aux(StatusBar *b, const char *text) {
     lv_label_set_text(b->state_icon, LV_SYMBOL_USB);
     lv_obj_set_style_text_color(b->state_icon, C_ACCENT, 0);
     lv_label_set_text(b->state_label, b->aux_text);
+    fit_state_label(b);
     lv_obj_set_style_text_color(b->state_label, C_TEXT_STRONG, 0);
 }
 
@@ -131,6 +148,8 @@ int statusbar_set_transport(StatusBar *b, int playing, int secondary,
         lv_label_set_text(b->state_label, label);
         changed = 1;
     }
+    b->secondary = secondary;
+    fit_state_label(b);
     lv_color_t color = secondary ? C_TEXT_STRONG : C_MUTED;
     if (!lv_color_eq(lv_obj_get_style_text_color(b->state_label, 0), color)) {
         lv_obj_set_style_text_color(b->state_label, color, 0);
@@ -242,33 +261,39 @@ static void update_battery(StatusBar *b) {
     ui_set_hidden(b->battery_bolt, !charging);
 }
 
+/* Frame dumps pin the clock so the pixels are comparable and the regression
+ * mask can stay narrow (ADR-0100 Phase 3 review P2). */
+static const char *pinned_clock(void) {
+    const char *pinned = getenv("MUSICOS_CLOCK_OVERRIDE");
+    return pinned && strlen(pinned) == 5 ? pinned : NULL;
+}
+
+void statusbar_clock_text(char *buf, size_t cap) {
+    if (pinned_clock()) {
+        snprintf(buf, cap, "%s", pinned_clock());
+        return;
+    }
+    time_t now = time(NULL);
+    struct tm tm;
+    localtime_r(&now, &tm);
+    if (region_config_clock_24h()) {
+        snprintf(buf, cap, "%02d:%02d", tm.tm_hour, tm.tm_min);
+        return;
+    }
+    int h12 = tm.tm_hour % 12;
+    snprintf(buf, cap, "%d:%02d %s", h12 ? h12 : 12, tm.tm_min,
+             tm.tm_hour >= 12 ? "PM" : "AM");
+}
+
 static void update_clock(StatusBar *b) {
     char buf[16];
-    /* Frame dumps pin the clock so the status-bar pixels are comparable and
-     * the regression mask can stay narrow (ADR-0100 Phase 3 review P2). */
-    const char *pinned = getenv("MUSICOS_CLOCK_OVERRIDE");
-    int has_pin = (pinned && strlen(pinned) == 5);
-    int show = !b->lock_mode && (has_pin || region_config_statusbar_clock());
+    int show = !b->lock_mode && (pinned_clock() || region_config_statusbar_clock());
     if (b->clock_visible != show) {
         b->clock_visible = show;
         ui_set_hidden(b->clock_label, !show);
     }
     if (!show) return;
-    if (has_pin) {
-        snprintf(buf, sizeof(buf), "%s", pinned);
-    } else {
-        time_t now = time(NULL);
-        struct tm tm;
-        localtime_r(&now, &tm);
-        if (region_config_clock_24h()) {
-            snprintf(buf, sizeof(buf), "%02d:%02d", tm.tm_hour, tm.tm_min);
-        } else {
-            int h12 = tm.tm_hour % 12;
-            if (h12 == 0) h12 = 12;
-            snprintf(buf, sizeof(buf), "%d:%02d %s", h12, tm.tm_min,
-                     tm.tm_hour >= 12 ? "PM" : "AM");
-        }
-    }
+    statusbar_clock_text(buf, sizeof(buf));
     /* lv_label_set_text() invalidates even when the text is identical, and the
      * tick runs every second: the settled GPU home page would repaint itself
      * once a second for a label that did not change (2026-11-26 F-03). */
@@ -357,6 +382,20 @@ void statusbar_scan_debug(StatusBar *b, int x) {
 /* construction                                                        */
 /* ------------------------------------------------------------------ */
 
+int statusbar_volume_reachable(const StatusBar *b) {
+    if (!b || !b->volume_btn) return 0;
+    lv_obj_update_layout(b->volume_btn);
+    lv_area_t a;
+    lv_obj_get_coords(b->volume_btn, &a);
+    lv_point_t p = { (a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2 };
+    lv_obj_t *layers[] = { lv_layer_sys(), lv_layer_top(), lv_screen_active() };
+    for (int i = 0; i < 3; i++) {
+        lv_obj_t *hit = lv_indev_search_obj(layers[i], &p);
+        if (hit) return hit == b->volume_btn;
+    }
+    return 0;
+}
+
 static void volume_cb(lv_event_t *e) {
     StatusBar *b = (StatusBar *)lv_event_get_user_data(e);
     if (b && b->hooks.on_volume) b->hooks.on_volume(b->hooks.ctx);
@@ -376,16 +415,13 @@ StatusBar *statusbar_create(lv_obj_t *root, const UiFonts *fonts,
     lv_obj_t *bar = ui_obj_new(root, 0, 0, UI_SCREEN_W, UI_STATUS_H);
     lv_obj_set_style_bg_color(bar, C_BG, 0);
     lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_side(bar, LV_BORDER_SIDE_BOTTOM, 0);
-    lv_obj_set_style_border_width(bar, 1, 0);
-    lv_obj_set_style_border_color(bar, C_LINE_SOFT, 0);
     /* Flex row: the state label grows into whatever space the right-hand
      * cluster leaves, so its width never has to be hardcoded. */
     lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_SPACE_BETWEEN,
                           LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-    lv_obj_set_style_pad_left(bar, 20, 0);
-    lv_obj_set_style_pad_right(bar, 20, 0);
+    lv_obj_set_style_pad_left(bar, UI_MARGIN, 0);
+    lv_obj_set_style_pad_right(bar, UI_MARGIN, 0);
     lv_obj_set_style_pad_column(bar, 8, 0);
     b->bar = bar;
 
@@ -395,14 +431,15 @@ StatusBar *statusbar_create(lv_obj_t *root, const UiFonts *fonts,
     lv_obj_set_style_text_align(b->state_icon, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_set_style_translate_y(b->state_icon, 2, 0);
 
-    b->state_label = ui_label_new_overflow(bar, TR(STR_PAGE_PLAYING), fonts->text_md,
+    b->state_label = ui_label_new_overflow(bar, TR(STR_PAGE_PLAYING), fonts->text_xs,
                                           C_MUTED, 0, 0);
     lv_label_set_long_mode(b->state_label, LV_LABEL_LONG_DOT);
-    lv_obj_set_height(b->state_label, 30);
+    lv_obj_set_height(b->state_label, 26);
     lv_obj_set_flex_grow(b->state_label, 1);
     lv_obj_set_style_text_align(b->state_label, LV_TEXT_ALIGN_LEFT, 0);
     lv_obj_clear_flag(b->state_label, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
-    lv_obj_set_style_translate_y(b->state_label, 3, 0);
+    lv_obj_set_style_translate_y(b->state_label, 1, 0);
+    lv_obj_add_event_cb(b->state_label, state_size_cb, LV_EVENT_SIZE_CHANGED, b);
 
     lv_obj_t *right = ui_obj_new(bar, 0, 0, LV_SIZE_CONTENT, UI_STATUS_H);
     lv_obj_set_flex_flow(right, LV_FLEX_FLOW_ROW);
@@ -426,13 +463,13 @@ StatusBar *statusbar_create(lv_obj_t *root, const UiFonts *fonts,
     b->volume_icon = ui_label_new_overflow(b->volume_btn, LV_SYMBOL_VOLUME_MAX,
                                            fonts->icon_md, C_MUTED, 0, 0);
     lv_obj_set_style_translate_y(b->volume_icon, 2, 0);
-    b->volume_label = ui_label_new_overflow(b->volume_btn, "42", fonts->text_sm,
+    b->volume_label = ui_label_new_overflow(b->volume_btn, "42", fonts->text_xs,
                                             C_MUTED, 0, 0);
     /* Three digits; the rest goes to the state text beside a charging bolt. */
     lv_obj_set_width(b->volume_label, 34);
     lv_obj_set_style_text_align(b->volume_label, LV_TEXT_ALIGN_CENTER, 0);
 
-    b->clock_label = ui_label_new_overflow(right, "--:--", fonts->text_sm,
+    b->clock_label = ui_label_new_overflow(right, "--:--", fonts->text_xs,
                                            C_MUTED, 0, 0);
 
     b->bt_box = ui_obj_new(right, 0, 0, 22, 22);
@@ -461,7 +498,7 @@ StatusBar *statusbar_create(lv_obj_t *root, const UiFonts *fonts,
     ui_set_hidden(b->airplay_box, 1);
     ui_set_hidden(b->airplay_dot, 1);
 
-    lv_obj_t *bat_group = ui_obj_new(right, 0, 0, LV_SIZE_CONTENT, 16);
+    lv_obj_t *bat_group = ui_obj_new(right, 0, 0, LV_SIZE_CONTENT, 26);
     b->battery_box = bat_group;
     lv_obj_set_flex_flow(bat_group, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(bat_group, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER,
@@ -490,7 +527,7 @@ StatusBar *statusbar_create(lv_obj_t *root, const UiFonts *fonts,
     lv_obj_set_style_bg_color(nub, C_BATTERY_LINE, 0);
     lv_obj_set_style_bg_opa(nub, LV_OPA_COVER, 0);
 
-    b->battery_label = ui_label_new_overflow(bat_group, "--%", fonts->text_sm,
+    b->battery_label = ui_label_new_overflow(bat_group, "--%", fonts->text_xs,
                                              C_MUTED, 0, 0);
     /* Both clusters start hidden and are published by their owners: the
      * battery gauge by update_battery() (no battery -> stays hidden), the

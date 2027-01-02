@@ -147,8 +147,7 @@ static void open_time_editor_cb(lv_event_t *e) {
 }
 
 void build_region(SettingsUI *s) {
-    int y = 12;
-    const int rh = 92;
+    int y = 0;
     SettingsNvpInfo nvp;
     nvp_read_info(&nvp);
 
@@ -156,66 +155,56 @@ void build_region(SettingsUI *s) {
 
     y = add_section(s, y, TR(STR_SET_REGION_SEC_LANG));
     s->pg.region.lang_row =
-        add_row(s, y, 84, NULL, TR(STR_SET_REGION_LANGUAGE), NULL,
+        add_row(s, &y, NULL, TR(STR_SET_REGION_LANGUAGE), NULL,
                 active_locale_label(&s->region), 1, nav_row_cb, s);
     lv_obj_set_user_data(s->pg.region.lang_row.row,
                          (void *)(intptr_t)PAGE_REGION_LANG);
-    y += 84;
-    add_row(s, y, 84, NULL, TR(STR_SET_REGION_FACTORY), NULL, nvp.region,
+    add_row(s, &y, NULL, TR(STR_SET_REGION_FACTORY), NULL, nvp.region,
             0, NULL, NULL);
-    y += 84 + 16;
 
     y = add_section(s, y, TR(STR_SET_REGION_SEC_TIME));
     char date_buf[32], time_buf[32];
     format_clock_pair(s->region.clock_24h, date_buf, sizeof(date_buf),
                       time_buf, sizeof(time_buf));
     s->pg.region.clock_row =
-        add_row(s, y, rh, NULL, TR(STR_SET_REGION_NOW), date_buf,
+        add_row(s, &y, NULL, TR(STR_SET_REGION_NOW), date_buf,
                 time_buf, 0, NULL, NULL);
-    y += rh;
 
     s->pg.region.tz_row =
-        add_row(s, y, rh, NULL, TR(STR_SET_REGION_TZ), tz,
+        add_row(s, &y, NULL, TR(STR_SET_REGION_TZ), tz,
                 region_tz_label(tz), 1, nav_row_cb, s);
     lv_obj_set_user_data(s->pg.region.tz_row.row, (void *)(intptr_t)PAGE_REGION_TZ);
-    y += rh;
 
-    SettingsRow c24 = add_row(s, y, 84, NULL, TR(STR_SET_REGION_24H),
+    SettingsRow c24 = add_row(s, &y, NULL, TR(STR_SET_REGION_24H),
                               NULL, NULL, 0, NULL, NULL);
     s->pg.region.clock_24h_sw =
         settings_make_switch(s, &c24, s->region.clock_24h, clock_24h_switch_cb);
-    y += 84;
 
-    SettingsRow sbc = add_row(s, y, 84, NULL, TR(STR_SET_REGION_SB_CLOCK),
+    SettingsRow sbc = add_row(s, &y, NULL, TR(STR_SET_REGION_SB_CLOCK),
                               NULL, NULL, 0, NULL, NULL);
-    ui_label_dot(sbc.title, 300, 34, LV_TEXT_ALIGN_LEFT);
     s->pg.region.sb_clock_sw =
         settings_make_switch(s, &sbc, s->region.statusbar_clock,
                              sb_clock_switch_cb);
-    y += 84;
 
-    SettingsRow manual = add_row(s, y, 84, NULL, TR(STR_SET_REGION_MANUAL_TIME),
+    SettingsRow manual = add_row(s, &y, NULL, TR(STR_SET_REGION_MANUAL_TIME),
                                  NULL, NULL, 1,
                                  open_time_editor_cb, s);
     lv_obj_set_user_data(manual.row, (void *)(intptr_t)PAGE_REGION_TIME);
-    y += 84 + 16;
 
     y = add_section(s, y, TR(STR_SET_REGION_SEC_NTP));
-    SettingsRow nauto = add_row(s, y, 84, NULL, TR(STR_SET_REGION_NTP_AUTO),
+    SettingsRow nauto = add_row(s, &y, NULL, TR(STR_SET_REGION_NTP_AUTO),
                                 NULL, NULL, 0,
                                 NULL, NULL);
     s->pg.region.ntp_auto_sw =
         settings_make_switch(s, &nauto, s->region.ntp_auto, ntp_auto_switch_cb);
-    y += rh;
 
     char ntp_sub[128];
     format_ntp_sub(&s->region, ntp_sub, sizeof(ntp_sub));
     s->pg.region.ntp_row =
-        add_row(s, y, rh, NULL, TR(STR_SET_REGION_NTP_NOW), ntp_sub,
+        add_row(s, &y, NULL, TR(STR_SET_REGION_NTP_NOW), ntp_sub,
                 TR(s->region.ntp_syncing ? STR_SET_REGION_NTP_SYNCING
                                          : STR_SET_REGION_NTP_SYNC_BTN),
                 0, ntp_sync_now_cb, s);
-    y += rh + 24;
 
     ui_obj_new(s->host, 0, y, 1, 16);
 }
@@ -289,8 +278,7 @@ static void lang_pick_cb(lv_event_t *e) {
 }
 
 void build_region_lang(SettingsUI *s) {
-    int y = 12;
-    const int rh = 86;
+    int y = 0;
     I18nLang cur = i18n_lang();
     if (!i18n_has_override() && s->region.locale[0])
         (void)i18n_parse_lang(s->region.locale, &cur);
@@ -305,22 +293,15 @@ void build_region_lang(SettingsUI *s) {
     };
     for (int i = 0; i < I18N_LANG_COUNT; i++) {
         int active = (cur == k_langs[i].lang);
-        SettingsRow r = add_row(s, y, rh, NULL,
+        SettingsRow r = add_row(s, &y, NULL,
                                 i18n_lang_native_name(k_langs[i].lang),
                                 k_langs[i].sub,
-                                active ? "✓" : "", 0, lang_pick_cb, s);
+                                NULL, 0, lang_pick_cb, s);
         lv_obj_set_user_data(r.row, (void *)(intptr_t)k_langs[i].lang);
-        if (active && r.value)
-            lv_obj_set_style_text_color(r.value, C_ACCENT, 0);
-        y += rh;
+        if (active) ui_row_mark(&r);
     }
 
-    y += 16;
-    lv_obj_t *hint = ui_label_new(s->host, TR(STR_SET_REGION_LANG_RESTART_HINT),
-                                  s->fonts->text_xs, C_DIM, 24, y);
-    lv_obj_set_width(hint, UI_SCREEN_W - 48);
-    lv_label_set_long_mode(hint, LV_LABEL_LONG_WRAP);
-    y += 72;
+    y = ui_note(s->host, y, s->fonts, TR(STR_SET_REGION_LANG_RESTART_HINT), C_DIM);
     ui_obj_new(s->host, 0, y, 1, 24);
 }
 
@@ -345,8 +326,7 @@ static void tz_pick_cb(lv_event_t *e) {
 }
 
 void build_region_tz(SettingsUI *s) {
-    int y = 12;
-    const int rh = 86;
+    int y = 0;
     const char *cur = s->region.timezone[0] ? s->region.timezone : "Asia/Shanghai";
     int count = 0;
     const RegionTzEntry *list = region_tz_list(&count);
@@ -355,13 +335,11 @@ void build_region_tz(SettingsUI *s) {
     for (int i = 0; i < count; i++) {
         int active = strcmp(cur, list[i].iana) == 0;
         char val[32];
-        snprintf(val, sizeof(val), "%s%s", active ? "✓ " : "", list[i].offset);
-        SettingsRow r = add_row(s, y, rh, NULL, region_tz_entry_label(&list[i]),
+        snprintf(val, sizeof(val), "%s", list[i].offset);
+        SettingsRow r = add_row(s, &y, NULL, region_tz_entry_label(&list[i]),
                                 list[i].iana, val, 0, tz_pick_cb, s);
         lv_obj_set_user_data(r.row, (void *)(intptr_t)i);
-        if (active && r.value)
-            lv_obj_set_style_text_color(r.value, C_ACCENT, 0);
-        y += rh;
+        if (active) ui_row_mark(&r);
     }
     ui_obj_new(s->host, 0, y, 1, 24);
 }
@@ -467,13 +445,7 @@ void build_region_time(SettingsUI *s) {
     }
 
     int y = 16;
-    lv_obj_t *card = ui_obj_new(s->host, 24, y, UI_SCREEN_W - 48, 80);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 6, 0);
+    lv_obj_t *card = ui_card(s->host, UI_MARGIN, y, UI_SCREEN_W - 2 * UI_MARGIN, 80);
     s->pg.region.time_preview =
         ui_label_new(card, "", s->fonts->text_lg, C_ACCENT, 0, 24);
     lv_obj_set_width(s->pg.region.time_preview, UI_SCREEN_W - 48);
@@ -484,32 +456,26 @@ void build_region_time(SettingsUI *s) {
         STR_UNIT_YEAR, STR_UNIT_MONTH, STR_UNIT_DAY,
         STR_UNIT_HOUR, STR_UNIT_MINUTE
     };
-    const int rh = 76;
     for (int i = 0; i < 5; i++) {
-        SettingsRow r = add_row(s, y, rh, NULL, TR(k_names[i]), NULL, NULL, 0,
+        SettingsRow r = add_row(s, &y, NULL, TR(k_names[i]), NULL, NULL, 0,
                                 NULL, NULL);
-        lv_obj_t *bminus = ui_button(r.row, 210, 14, 68, 48, "−",
-                                     s->fonts->text_lg, UI_BTN_OUTLINE,
+        lv_obj_t *bminus = ui_button(r.row, 212, (r.h - UI_ROW_S) / 2, UI_TOUCH,
+                                     UI_ROW_S, "−", s->fonts->text_lg, UI_BTN_TONAL,
                                      time_step_cb, s);
         lv_obj_set_user_data(bminus, (void *)(intptr_t)((i << 1) | 0));
 
         lv_obj_t *val = ui_label_new(r.row, "", s->fonts->text_lg, C_STRONG,
-                                     286, 22);
+                                     288, 20);
         lv_obj_set_width(val, 92);
         lv_obj_set_style_text_align(val, LV_TEXT_ALIGN_CENTER, 0);
         s->pg.region.time_vals[i] = val;
 
-        lv_obj_t *bplus = ui_button(r.row, 386, 14, 68, 48, "+",
-                                    s->fonts->text_lg, UI_BTN_OUTLINE,
+        lv_obj_t *bplus = ui_button(r.row, 384, (r.h - UI_ROW_S) / 2, UI_TOUCH,
+                                    UI_ROW_S, "+", s->fonts->text_lg, UI_BTN_TONAL,
                                     time_step_cb, s);
         lv_obj_set_user_data(bplus, (void *)(intptr_t)((i << 1) | 1));
-        y += rh;
     }
-
-    y += 20;
-    ui_button(s->host, 24, y, UI_SCREEN_W - 48, 60, TR(STR_SET_REGION_APPLY_TIME),
-              s->fonts->text_base, UI_BTN_ACCENT, time_apply_cb, s);
-    y += 84;
-    ui_obj_new(s->host, 0, y, 1, 16);
+    (void)settings_page_button(s, y + UI_MARGIN, TR(STR_SET_REGION_APPLY_TIME),
+                               UI_BTN_ACCENT, time_apply_cb);
     time_edit_refresh_labels(s);
 }

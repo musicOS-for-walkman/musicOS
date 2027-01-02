@@ -1,8 +1,7 @@
 /* visualizer/canvas.h - tiny software drawing surface for the visualizer.
  *
- * A 480x800 LVGL canvas is one image and one object, so the scope, spectrum
- * and cassette can repaint many primitives without creating hundreds of
- * widgets.  The buffer is ARGB8888 and is written directly; call
+ * One LVGL canvas is one image and one object, so a view or a card of the
+ * library can repaint many shapes without creating hundreds of widgets.  The buffer is ARGB8888 and is written directly; call
  * vis_canvas_flush() once after a frame so LVGL uploads it.
  */
 #ifndef PLAYER_VISUALIZER_CANVAS_H
@@ -28,34 +27,10 @@ void vis_canvas_destroy(VisCanvas *c);
 void vis_canvas_clear(VisCanvas *c, uint32_t rgb);
 void vis_canvas_flush(VisCanvas *c);
 
-void vis_canvas_px(VisCanvas *c, int x, int y, uint32_t rgb);
 void vis_canvas_px_blend(VisCanvas *c, int x, int y, uint32_t rgb, int alpha);
-void vis_canvas_hline(VisCanvas *c, int x0, int x1, int y, uint32_t rgb);
-void vis_canvas_vline(VisCanvas *c, int x, int y0, int y1, uint32_t rgb);
-void vis_canvas_line(VisCanvas *c, int x0, int y0, int x1, int y1, uint32_t rgb);
-void vis_canvas_line_w(VisCanvas *c, int x0, int y0, int x1, int y1,
-                       uint32_t rgb, int width);
 void vis_canvas_fill_rect(VisCanvas *c, int x, int y, int w, int h, uint32_t rgb);
-void vis_canvas_fill_rect_blend(VisCanvas *c, int x, int y, int w, int h,
-                                uint32_t rgb, int alpha);
-void vis_canvas_rect(VisCanvas *c, int x, int y, int w, int h, uint32_t rgb);
 void vis_canvas_fill_round_rect(VisCanvas *c, int x, int y, int w, int h,
                                 int radius, uint32_t rgb);
-void vis_canvas_round_rect(VisCanvas *c, int x, int y, int w, int h,
-                           int radius, uint32_t rgb);
-void vis_canvas_fill_circle(VisCanvas *c, int cx, int cy, int r, uint32_t rgb);
-void vis_canvas_circle(VisCanvas *c, int cx, int cy, int r, uint32_t rgb);
-void vis_canvas_ring(VisCanvas *c, int cx, int cy, int r_out, int r_in,
-                     uint32_t rgb);
-void vis_canvas_fill_vgradient(VisCanvas *c, int x, int y, int w, int h,
-                               uint32_t top, uint32_t bottom);
-/* Rotate a full ARGB canvas 90 deg clockwise into a swapped-size destination
- * (used by the landscape cassette deck). */
-void vis_canvas_rotate_90(const VisCanvas *src, VisCanvas *dst);
-/* Same rotation, offset into a taller destination (WM1A's 480x854 panel
- * keeps the 800 px wide cassette scene centred with 27 px bars). */
-void vis_canvas_rotate_90_at(const VisCanvas *src, VisCanvas *dst,
-                             int dx, int dy);
 
 /* One text layer for all labels of a frame (FreeType through LVGL's draw
  * engine, then the pixels live in the canvas). */

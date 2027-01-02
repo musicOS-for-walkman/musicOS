@@ -50,15 +50,7 @@ static lv_obj_t *lic_section(lv_obj_t *col, const lv_font_t *font,
 }
 
 static lv_obj_t *lic_card(lv_obj_t *col) {
-    lv_obj_t *card = lv_obj_create(col);
-    lv_obj_remove_style_all(card);
-    lv_obj_set_size(card, 432, LV_SIZE_CONTENT);
-    lv_obj_set_style_bg_color(card, C_ELEV, 0);
-    lv_obj_set_style_bg_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(card, 1, 0);
-    lv_obj_set_style_border_color(card, C_LINE, 0);
-    lv_obj_set_style_border_opa(card, LV_OPA_COVER, 0);
-    lv_obj_set_style_radius(card, 6, 0);
+    lv_obj_t *card = ui_card(col, 0, 0, 432, LV_SIZE_CONTENT);
     lv_obj_set_style_pad_ver(card, 16, 0);
     lv_obj_set_style_pad_hor(card, 18, 0);
     lv_obj_set_layout(card, LV_LAYOUT_FLEX);

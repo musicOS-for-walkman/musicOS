@@ -110,27 +110,22 @@ static void bt_auto_off_cb(lv_event_t *e) {
 }
 
 void build_bluetooth(SettingsUI *s) {
-    int y = 12;
-    const int rh = 84;
-    y = add_section(s, y, TR(STR_BT_TITLE));
-    SettingsRow r = add_row(s, y, 92, LV_SYMBOL_BLUETOOTH, TR(STR_BT_TITLE),
+    int y = 0;
+    SettingsRow r = add_row(s, &y, NULL, TR(STR_BT_TITLE),
                             bt_power_display_text(s),
                             NULL, 0, NULL, NULL);
     s->pg.bt.menu_power = r;
     s->pg.bt.power_switch = settings_make_switch(s, &r, bt_power_display_on(s),
                                                  bt_power_switch_cb);
     settings_switch_whole_row(&r, s->pg.bt.power_switch);
-    y += 92;
 
-    r = add_row(s, y, rh, NULL, TR(STR_BT_SOURCE),
+    r = add_row(s, &y, NULL, TR(STR_BT_SOURCE),
                 NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_BT_SOURCE);
-    y += rh;
 
-    r = add_row(s, y, rh, NULL, TR(STR_BT_SINK),
+    r = add_row(s, &y, NULL, TR(STR_BT_SINK),
                 NULL, NULL, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_BT_SINK);
-    y += rh;
 
     SettingsBtAddonCaps caps;
     read_bt_addon_caps(&caps);
@@ -148,12 +143,11 @@ void build_bluetooth(SettingsUI *s) {
         else if (!strcmp(raw_pref, "SBC"))
             pref_codec = "SBC";
     }
-    r = add_row(s, y, rh, NULL, TR(STR_BT_A2DP_CODEC),
+    r = add_row(s, &y, NULL, TR(STR_BT_A2DP_CODEC),
                 NULL, pref_codec, 1, nav_row_cb, s);
     lv_obj_set_user_data(r.row, (void *)(intptr_t)PAGE_BT_CODEC);
-    y += rh;
 
-    r = add_row(s, y, rh, NULL, TR(STR_BT_AUTO_OFF),
+    r = add_row(s, &y, NULL, TR(STR_BT_AUTO_OFF),
                 NULL, bt_auto_off_label(s->bt.auto_off_s),
                 1, nav_row_cb, s);
     s->pg.bt.menu_auto = r;
@@ -173,39 +167,27 @@ static void bt_add_paired_rows(SettingsUI *s, int y, int for_sink) {
         } else {
             if (d->a2dp_source && !d->a2dp_sink) continue;
         }
-        lv_obj_t *row = ui_obj_new(s->host, 0, y, UI_SCREEN_W, 96);
-        lv_obj_t *name = ui_label_new(row, d->name[0] ? d->name : TR(STR_BT_DEVICE_FALLBACK),
-                                      s->fonts->text_lg, C_STRONG, 24, 15);
-        ui_label_dot(name, 308, 34, LV_TEXT_ALIGN_LEFT);
-        ui_label_new(row, d->address, s->fonts->text_sm, C_DIM, 24, 54);
         int is_conn = for_sink
             ? (s->bt.sink_connected && !strcmp(d->address, s->bt.sink_addr))
             : (d->connected ||
                (s->bt.connected && !strcmp(d->address, s->bt.current)));
-        if (is_conn) {
-            lv_obj_t *conn = ui_label_new(row, TR(STR_CONNECTED),
-                                          s->fonts->text_xs, C_ACCENT, 208, 56);
-            ui_label_dot(conn, 128, 22, LV_TEXT_ALIGN_LEFT);
-        }
-        lv_obj_t *forget = bt_live_button(s, row, UI_SCREEN_W - 24 - 108, 26,
-                                          108, 44, TR(STR_FORGET), 0,
-                                          bt_forget_cb, s);
-        lv_obj_set_user_data(forget, d->address);
-        lv_obj_t *line = ui_obj_new(row, 24, 95, UI_SCREEN_W - 48, 1);
-        lv_obj_set_style_bg_color(line, C_LINE_SOFT, 0);
-        lv_obj_set_style_bg_opa(line, LV_OPA_COVER, 0);
-        y += 96;
+        SettingsRow r = add_row(s, &y, NULL,
+                                d->name[0] ? d->name : TR(STR_BT_DEVICE_FALLBACK),
+                                is_conn ? TR(STR_CONNECTED) : d->address, NULL,
+                                0, NULL, NULL);
+        if (is_conn) lv_obj_set_style_text_color(r.sub, C_ACCENT, 0);
+        lv_obj_set_user_data(ui_row_button(&r, s->fonts, TR(STR_FORGET),
+                                           bt_forget_cb, s), d->address);
         shown++;
     }
     if (!shown)
-        ui_label_new(s->host, TR(STR_BT_NO_PAIRED), s->fonts->text_sm,
-                     C_DIM, 24, y + 8);
+        (void)ui_note(s->host, y - UI_GAP, s->fonts, TR(STR_BT_NO_PAIRED), C_DIM);
 }
 
 void build_bt_source(SettingsUI *s) {
-    int y = 12;
+    int y = 0;
     if (!s->bt.available || !s->bt.powered) {
-        lv_obj_t *card = bt_live_card(s->host, 24, y, 432, 112);
+        lv_obj_t *card = ui_card(s->host, UI_MARGIN, y + UI_GAP, UI_SCREEN_W - 2 * UI_MARGIN, 112);
         ui_label_new(card, TR(STR_BT_NOT_ENABLED), s->fonts->text_lg, C_STRONG, 20, 18);
         ui_label_new(card, TR(STR_BT_TURN_ON_FIRST), s->fonts->text_sm,
                      C_DIM, 20, 58);
@@ -217,29 +199,24 @@ void build_bt_source(SettingsUI *s) {
 }
 
 void build_bt_sink(SettingsUI *s) {
-    int y = 12;
-    bt_live_button(s, s->host, 24, y, 432, 52, TR(STR_BT_OPEN_SINK), 1,
-                   bt_live_sink_cb, s);
-    y += 72;
+    int y = 0;
+    ui_button(s->host, UI_MARGIN, y + UI_GAP, UI_SCREEN_W - 2 * UI_MARGIN,
+              UI_BUTTON_H, TR(STR_BT_OPEN_SINK), s->fonts->text_md,
+              UI_BTN_ACCENT, bt_live_sink_cb, s);
+    y += UI_BUTTON_H + 2 * UI_GAP;
 
     y = add_section(s, y, TR(STR_BT_PAIRED_DEVICES));
     bt_add_paired_rows(s, y, 1);
 }
 
 void build_bt_auto_off(SettingsUI *s) {
-    int y = 12;
+    int y = 0;
     y = add_section(s, y, TR(STR_BT_IDLE_AFTER_DISC));
     for (int i = 0; i < 6; i++) {
         int active = (BT_AUTO_OFF_VALUES[i] == s->bt.auto_off_s);
-        SettingsRow r = add_row(s, y, 84, NULL, TR(BT_AUTO_OFF_IDS[i]), NULL,
+        SettingsRow r = add_row(s, &y, NULL, TR(BT_AUTO_OFF_IDS[i]), NULL,
                                 NULL, 0, bt_auto_off_cb, s);
         lv_obj_set_user_data(r.row, (void *)(intptr_t)BT_AUTO_OFF_VALUES[i]);
-        ui_label_dot(r.title, 360, 34, LV_TEXT_ALIGN_LEFT);
-        if (active) {
-            lv_obj_set_style_text_color(r.title, C_ACCENT, 0);
-            ui_label_new(r.row, LV_SYMBOL_OK, s->fonts->icon_lg, C_ACCENT,
-                         424, 26);
-        }
-        y += 84;
+        if (active) ui_row_mark(&r);
     }
 }

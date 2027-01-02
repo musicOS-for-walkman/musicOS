@@ -31,27 +31,31 @@
 
 /* Size order is also the creation order; the pixel values live in ui_fonts.c. */
 typedef enum {
-    UI_FONT_XS = 0,   /* 17 px */
-    UI_FONT_SM,       /* 18 px */
-    UI_FONT_MD,       /* 21 px */
-    UI_FONT_BASE,     /* 20 px */
-    UI_FONT_LG,       /* 24 px */
-    UI_FONT_XL,       /* 42 px */
+    UI_FONT_XS = 0,   /* 20 px */
+    UI_FONT_SM,       /* 22 px */
+    UI_FONT_MD,       /* 26 px */
+    UI_FONT_BASE,     /* 24 px */
+    UI_FONT_LG,       /* 30 px */
+    UI_FONT_XL,       /* 38 px */
     UI_FONT_SIZE_COUNT
 } UiFontSize;
 
 typedef struct {
-    lv_font_t *text_xs;    /* 17 px, FreeType; caption / tile sub-lines */
-    lv_font_t *text_sm;    /* 18 px; status bar, secondary rows        */
-    lv_font_t *text_md;    /* 21 px; row values, Bluetooth details     */
-    lv_font_t *text_base;  /* 20 px; row titles, body text            */
-    lv_font_t *text_lg;    /* 24 px; screen titles                    */
-    lv_font_t *text_xl;    /* 42 px; big numerals                     */
+    lv_font_t *text_xs;    /* 20 px, FreeType; caption / tile sub-lines */
+    lv_font_t *text_sm;    /* 22 px; status bar, secondary rows        */
+    lv_font_t *text_md;    /* 26 px; row values, Bluetooth details     */
+    lv_font_t *text_base;  /* 24 px; row titles, body text            */
+    lv_font_t *text_lg;    /* 30 px; screen titles                    */
+    lv_font_t *text_xl;    /* 38 px; big numerals                     */
 
     /* 84 px; the letter shown while a library list scrolls.  Slot 0 only: it
      * draws A-Z and #. */
     const lv_font_t *letter;
     lv_font_t *letter_face;     /* the FreeType object behind it, or NULL */
+
+    /* Use ui_font_number(): made on first use. */
+    lv_font_t *number[2];
+    char primary[UI_FONT_PATH_MAX];
 
     const lv_font_t *icon_xs;   /* 14 px */
     const lv_font_t *icon_sm;   /* 16 px */
@@ -60,6 +64,7 @@ typedef struct {
     const lv_font_t *icon_xl;   /* 28 px */
     const lv_font_t *icon_2xl;  /* 32 px */
     const lv_font_t *icon_3xl;  /* 40 px */
+    const lv_font_t *icon_hero; /* 60 px, play and pause only */
 
     /* 1 when the text faces are FreeType objects that must be deleted. */
     int freetype;
@@ -72,10 +77,28 @@ typedef struct {
     int chain_len;
 } UiFonts;
 
+/* Icons LVGL has no LV_SYMBOL_* for (see ui/fonts/gen-icons.py). */
+#define UI_ICON_CASSETTE   "\xEE\x80\x80"
+#define UI_ICON_BRIGHTNESS "\xEE\x80\x81"
+#define UI_ICON_CLOCK      "\xEE\x80\x82"
+#define UI_ICON_INFO       "\xEE\x80\x83"
+#define UI_ICON_EQUALIZER  "\xEE\x80\x84"
+#define UI_ICON_ALBUM      "\xEE\x80\x85"
+#define UI_ICON_ARTIST     "\xEE\x80\x86"
+#define UI_ICON_STAR       "\xEE\x80\x87"
+#define UI_ICON_GRID       "\xEE\x80\x88"
+#define UI_ICON_HEADPHONES "\xEE\x80\x89"
+#define UI_ICON_SHIFT      "\xEE\x80\x8A"
+
 /* Icon face for a design-size in px (14/16/20/24/28/32/40): the 2x UI needs
  * bigger symbol glyphs, so pages must ask here instead of hardcoding a
- * lv_font_montserrat_XX. */
+ * ui_icons_XX face. */
 const lv_font_t *ui_icon(int design_px);
+
+/* 112 px (xl = 0) or 176 px digits, for the percentage in the sync ring and
+ * the volume.  Slot 0 only, so draw nothing but digits and plain signs with
+ * it.  The face is made on first use: most sessions never need it. */
+const lv_font_t *ui_font_number(int xl);
 
 /* Loads the text faces from `font_chain` (may be NULL) and binds the icon
  * faces.  `font_chain` is a ':'-separated list of up to UI_FONT_CHAIN_MAX

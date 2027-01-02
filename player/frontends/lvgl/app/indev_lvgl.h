@@ -8,6 +8,10 @@
 #include "lvgl/lvgl.h"
 
 typedef void (*IndevKeyCb)(int keycode, void *ctx);
+/* A volume key stayed down for INDEV_LONG_KEY_MS.  Non-zero: the long press did
+ * something, so the key does nothing more until it is released. */
+typedef int  (*IndevLongKeyCb)(int keycode, void *ctx);
+#define INDEV_LONG_KEY_MS 600
 typedef int  (*IndevActivityCb)(void *ctx);
 typedef void (*IndevTouchStateCb)(void *ctx, int down);
 /* moved=1: the HOLD switch settled at `on`.  moved=0: a touch was refused. */
@@ -17,6 +21,8 @@ int  indev_lvgl_init(lv_display_t *disp);
 void indev_lvgl_close(void);
 
 void indev_lvgl_set_key_cb(IndevKeyCb cb, void *ctx);
+/* Not called while HOLD is engaged. */
+void indev_lvgl_set_long_key_cb(IndevLongKeyCb cb, void *ctx);
 void indev_lvgl_poll_keys(void);
 
 /* Called on pointer press; returning non-zero swallows the gesture until

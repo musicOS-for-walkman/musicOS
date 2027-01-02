@@ -34,8 +34,7 @@ typedef struct {
     lv_obj_t *compact_album;
     lv_obj_t *compact_artist;
     lv_obj_t *compact_format;
-    lv_obj_t *expanded_album;
-    lv_obj_t *expanded_artist;
+    lv_obj_t *expanded_sub;
     lv_obj_t *transport_controls;
     lv_obj_t *transport_elapsed;
     lv_obj_t *transport_total;
@@ -44,7 +43,8 @@ typedef struct {
     lv_obj_t *transport_thumb;
     GpuHomeTitle title[2];   /* 0 = compact, 1 = expanded */
     lv_obj_t *quick_layer;
-    lv_obj_t *quick_header;
+    lv_obj_t *quick_grip;
+    lv_obj_t *quick_word;
     lv_obj_t *quick_tiles;
     lv_obj_t *quick_tile[QUICK_TILE_SLOTS];
     int tile_count;
@@ -53,8 +53,8 @@ typedef struct {
     /* Cover art changes asynchronously; the scene re-snapshots the tile when
      * this counter changes even if its geometry did not move. */
     unsigned (*cover_version)(void *ctx);
-    /* Render the cover tile at a fixed preview size (448) and restore the live
-     * layout.  The scene scales that one texture over the whole pull range. */
+    /* Render the cover tile at a fixed size and restore the live layout.  The
+     * scene scales two of these over the whole pull range. */
     lv_draw_buf_t *(*cover_snapshot)(void *ctx, int size);
     /* True while the status-bar scan indicator is animating (60 ms timer). */
     int (*status_scanning)(void *ctx);
@@ -92,9 +92,10 @@ void gpu_home_invalidate(void);
 enum {
     GPU_HOME_DIRTY_TRACK     = 1u << 0, /* cover, track/album/artist, duration */
     GPU_HOME_DIRTY_TRANSPORT = 1u << 1, /* play/pause and play-mode icons */
-    GPU_HOME_DIRTY_PROGRESS  = 1u << 2, /* elapsed, progress fill, mini bar */
-    GPU_HOME_DIRTY_QUICK     = 1u << 3, /* quick header and tile subtitles */
+    GPU_HOME_DIRTY_PROGRESS  = 1u << 2, /* both times, progress fill */
+    GPU_HOME_DIRTY_QUICK     = 1u << 3, /* sheet handle and tiles */
     GPU_HOME_DIRTY_STATUS    = 1u << 4, /* status bar transport line */
+    GPU_HOME_DIRTY_META      = 1u << 5, /* title and artist beside the cover */
 };
 
 /* Marks the matching parts dirty (folded ones included) and wakes the scene.

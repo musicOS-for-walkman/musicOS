@@ -50,6 +50,8 @@ int  periph_battery_pct_set(PlayerUI *ui, int on);
 /* Main-menu arrangement, as SettingsHooks callbacks (ctx is the PlayerUI). */
 void periph_home_tiles_get(void *ctx, HomeTiles *out);
 int  periph_home_tiles_set(void *ctx, const HomeTiles *tiles);
+/* The user changed the order of All Tracks (BrowserHooks.on_tracks_view). */
+void periph_tracks_view_set(void *ctx, int by_title);
 
 void periph_usbdac_status(PlayerUI *ui, UsbDacStatus *out);
 int periph_usbdac_scope(PlayerUI *ui, int32_t *dst, int max_frames,

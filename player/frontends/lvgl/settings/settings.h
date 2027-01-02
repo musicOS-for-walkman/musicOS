@@ -391,6 +391,8 @@ int settings_ui_overlay_modal_active(const SettingsUI *s);
 lv_obj_t *settings_ui_host(const SettingsUI *s);
 lv_obj_t *settings_ui_header(const SettingsUI *s);
 void settings_ui_tick(SettingsUI *s);
+/* The screen is dimmed, off or covered: long values stop scrolling. */
+void settings_ui_set_still(SettingsUI *s, int still);
 /* New Bluetooth or Wi-Fi status: update the page now, not at the next tick. */
 void settings_ui_radio_changed(SettingsUI *s);
 void settings_ui_refresh_opt(SettingsUI *s);

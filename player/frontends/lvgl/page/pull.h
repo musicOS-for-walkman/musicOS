@@ -43,6 +43,10 @@ int pull_is_moving(const Pull *p);
 /* Jumps to `value` without animating; used by --dump and player_ui_set_pull. */
 void pull_set(Pull *p, double value);
 
+/* A tap on the sheet handle: from the middle up, from either end back to the
+ * middle. */
+void pull_step(Pull *p);
+
 /* True once, when the click that ended a drag must be swallowed. */
 int pull_take_suppress_click(Pull *p);
 

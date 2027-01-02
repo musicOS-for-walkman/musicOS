@@ -29,6 +29,7 @@ int volume_fader_get_cb(void *ctx, int source);
 void volume_fader_set_cb(void *ctx, int source, int gain_q20);
 int volume_mix_active_cb(void *ctx);
 int volume_trim_cb(void *ctx);
+int volume_loudness_on_cb(void *ctx);
 void volume_toggle_loudness_cb(void *ctx);
 int volume_level_cb(void *ctx);
 int volume_ext_trim_cb(void *ctx);
@@ -101,5 +102,10 @@ extern double g_home_block_until;
 void ui_volume_refresh(PlayerUI *ui);
 void home_gpu_stop(PlayerUI *ui);
 void library_sync_order(PlayerUI *ui);
+
+/* ui_visualizer.c */
+void ui_visualizer_create(PlayerUI *ui);
+/* In order, shuffle, repeat one, stop after this song. */
+void ui_cycle_mode(PlayerUI *ui);
 
 #endif /* PLAYER_UI_UI_MODULE_H */

@@ -77,7 +77,7 @@ void build_lib_artists(BrowserUI *b, int hires_only) {
     int count, artists = 0;
     int n = browser_lib_order(b, hires_only);
     Credit *c = collect_credits(b, n, b->page.album_artists, &count);
-    char sub[64], val[32];
+    char sub[96];
     for (int i = 0; i < count; artists++) {
         int end = credit_run_end(c, count, i), tracks = 0;
         /* The row's art when there is no artist image: prefer an album with a
@@ -92,16 +92,15 @@ void build_lib_artists(BrowserUI *b, int hires_only) {
             b->queue_buf[tracks++] = idx;
         }
         if (art < 0) art = b->queue_buf[0];
-        snprintf(val, sizeof(val), TR(STR_BR_COUNT_ALBUMS),
-                 browser_count_albums(b->queue_buf, tracks));
-        item_add(b, IT_ARTIST, art, NULL, c[i].name, LV_SYMBOL_DIRECTORY,
-                 album_artist_display(c[i].name), NULL, val, 1);
+        snprintf(sub, sizeof(sub), "%s · %s",
+                 browser_albums_text(browser_count_albums(b->queue_buf, tracks)),
+                 browser_tracks_text(tracks));
+        item_add(b, IT_ARTIST, art, NULL, c[i].name, NULL,
+                 album_artist_display(c[i].name), sub, NULL, 0);
         i = end;
     }
     free(c);
-    snprintf(sub, sizeof(sub), TR(hires_only ? STR_BR_COUNT_HIRES_ARTISTS
-                                             : STR_BR_COUNT_ARTISTS), artists);
-    set_section(b, sub);
+    set_section(b, browser_count_text(TR(STR_BR_COUNT_ARTISTS), artists));
     if (b->item_count == 0)
         set_empty(b, TR(hires_only ? STR_BR_EMPTY_NO_HIRES_ARTISTS
                                    : STR_BR_EMPTY_NOT_SCANNED));

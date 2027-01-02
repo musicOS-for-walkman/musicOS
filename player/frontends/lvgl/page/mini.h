@@ -1,10 +1,9 @@
-/* page_mini.h - the 48 px mini player row.
+/* page_mini.h - play and next in the mini row, above the full menu.
  *
- * Eighth per-page slice.  Six PlayerUI fields (layer, progress, three buttons,
- * the play glyph) plus the fade rule that decides when it replaces the player
- * during the downward pull.
- *
- * The pull gesture itself stays in ui.c; the row only reacts to what it is told.
+ * The cover, the texts and the bar of that row belong to the player
+ * (page/nowplaying.c), which keeps them in sight while the menu travels up;
+ * only the two buttons are separate, because they take the place of the large
+ * ones.
  */
 #ifndef PLAYER_PAGE_MINI_H
 #define PLAYER_PAGE_MINI_H
@@ -15,7 +14,6 @@
 typedef struct MiniPlayer MiniPlayer;
 
 typedef struct {
-    void (*on_prev)(void *ctx);
     void (*on_toggle)(void *ctx);
     void (*on_next)(void *ctx);
     void *ctx;
@@ -25,9 +23,6 @@ MiniPlayer *mini_player_create(lv_obj_t *parent, const UiFonts *fonts,
                                const MiniPlayerHooks *hooks);
 
 void mini_player_set_playing(MiniPlayer *m, int playing);
-
-/* 0..1000, same scale as the transport bar. */
-void mini_player_set_progress(MiniPlayer *m, int per_mille);
 
 /* `pull` < 0 is the mini gesture: the row takes over from 0.5 down and is fully
  * opaque at -1.  Above 0 it stays hidden. */

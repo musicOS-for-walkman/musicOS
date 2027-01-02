@@ -1,13 +1,9 @@
-/* ui_input.h - numeric keypad and simple ASCII keyboard.
+/* ui_input.h - the number pad and the keyboard.
  *
- * The player is touch-only on the device.  LVGL's lv_keyboard is aimed at
- * textareas and has no persistent number row, and its default layout does not
- * match the 480 px player pages.  These two widgets keep the input surface
- * small and themed: a calculator-style number pad for exact PEQ values and a
- * QWERTY pad with a number row for profile names.
- *
- * Both are bottom sheets with their own shade.  The page owns the widget and
- * decides back-key priority; a widget is opened/closed, never recreated.
+ * The player is touch-only, and LVGL's lv_keyboard has no number row and does
+ * not fit the 480 px pages.  Both are pages of their own on top of the page
+ * that asks, with the arrow as the way out (ui_numpad.c, ui_textpad.c).
+ * `parent` is UI_CONTENT_H high; a pad is opened and closed, never recreated.
  */
 #ifndef PLAYER_UI_INPUT_H
 #define PLAYER_UI_INPUT_H
@@ -21,7 +17,8 @@ typedef struct UiNumPad UiNumPad;
 typedef struct UiTextPad UiTextPad;
 
 typedef struct {
-    const char *title;      /* "第 3 段 · 频率" */
+    const char *title;      /* what the number is */
+    const char *sub;        /* where it belongs, may be NULL */
     const char *unit;       /* "Hz", "dB", "" */
     double min, max;
     int decimals;           /* 0..3 */
@@ -31,7 +28,6 @@ typedef struct {
     void *ctx;
 } UiNumPadConfig;
 
-/* Creates the sheet hidden under `parent` (the page body, not the screen). */
 UiNumPad *ui_numpad_create(lv_obj_t *parent, const UiFonts *fonts);
 void ui_numpad_destroy(UiNumPad *pad);
 void ui_numpad_open(UiNumPad *pad, const UiNumPadConfig *cfg);
@@ -39,18 +35,19 @@ void ui_numpad_close(UiNumPad *pad);
 int ui_numpad_is_open(const UiNumPad *pad);
 
 typedef struct {
-    const char *title;        /* "保存配置" */
+    const char *title;
+    const char *sub;          /* quiet line below it, may be NULL */
     const char *placeholder;  /* shown while empty */
     const char *initial;      /* prefilled text, may be NULL */
-    const char *hint;         /* custom hint line, NULL for default */
-    const char *confirm_label;/* confirm button text, NULL for "保存" */
+    const char *hint;         /* quiet line below the text, may be NULL */
+    const char *confirm_label;/* confirm button text, NULL: Save */
     int max_len;              /* hard byte limit, clamped to 64 */
     int password_mode;        /* 1: mask input with show/hide toggle */
     int no_trim;              /* 1: keep leading/trailing spaces */
     /* Optional extra validation (duplicate name, ...).  Return 0 to accept;
-     * otherwise write a message to err and the sheet stays open. */
+     * otherwise write a message to err and the page stays open. */
     int (*validate)(void *ctx, const char *text, char *err, size_t errn);
-    /* Return 0 on success (the sheet closes), -1 with err filled to keep it
+    /* Return 0 on success (the page closes), -1 with err filled to keep it
      * open.  The text has already been length-checked (and trimmed unless no_trim). */
     int (*on_confirm)(void *ctx, const char *text, char *err, size_t errn);
     void *ctx;

@@ -1,6 +1,6 @@
 /* ui/gl_es2.h - the GLES2 subset the GPU scenes use, in one place.
  *
- * The five scene files (gpu_home, gpu_browser, gpu_panel, gpu_fft,
+ * The five scene files (gpu_home, gpu_browser, gpu_panel, gpu_draw,
  * overlay_tex) each carried their own 30-45 line block of `extern void
  * gl...()` declarations and `#define GL_*` constants.  They were identical in
  * meaning and drifted in shape: one declared glBufferData's size as `long`,
@@ -38,6 +38,7 @@
 #define GL_FRAMEBUFFER         0x8D40
 #define GL_FRAMEBUFFER_COMPLETE 0x8CD5
 #define GL_COLOR_BUFFER_BIT    0x4000
+#define GL_TRIANGLES           0x0004
 #define GL_TRIANGLE_STRIP      0x0005
 #define GL_SRC_ALPHA           0x0302
 #define GL_ONE                 0x0001
@@ -98,6 +99,7 @@ void glUniformMatrix4fv(int location, int count, unsigned char transpose,
                         const float *value);
 void glUniform1i(int location, int v0);
 void glUniform1f(int location, float v0);
+void glUniform2f(int location, float v0, float v1);
 void glUniform3f(int location, float v0, float v1, float v2);
 void glUniform4f(int location, float v0, float v1, float v2, float v3);
 void glGenBuffers(int n, unsigned *buffers);
